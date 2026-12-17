@@ -1,26 +1,34 @@
 # MANO-FACTURA — ERP & POS Completo (Dolibarr 24.0.4 + TakePOS + MaxPOS Colombia)
 
-Repositorio **completo y autocontenido** del sistema de punto de venta (TPV) y administración comercial estilo **Mayasis Empresas (SGC)** sobre **Dolibarr 24.0.4 + XAMPP (PHP 8.2 + MariaDB)**, configurado para supermercados y autoservicios mayoristas en Colombia (**COP**, IVA `0% / 5% / 19%`, listas **Detal** y **Mayorista**, báscula electrónica y cero mensualidades).
+Repositorio **completo y listo para funcionar** del sistema de punto de venta (TPV) y administración comercial estilo **Mayasis Empresas (SGC)** sobre **Dolibarr 24.0.4 + XAMPP (PHP 8.2 + MariaDB)**, configurado para supermercados y autoservicios mayoristas en Colombia (**COP**, IVA `0% / 5% / 19%`, listas **Detal** y **Mayorista**, báscula electrónica y cero mensualidades).
+
+> **¿Vas a abrir este repo en otro PC con Antigravity?** Lee [INSTRUCCIONES_ANTIGRAVITY.md](INSTRUCCIONES_ANTIGRAVITY.md) o simplemente dile a Antigravity: *"Lee INSTRUCCIONES_ANTIGRAVITY.md y ejecuta configurar_en_otro_pc.ps1 para poner a funcionar el sistema."*
 
 ---
 
-## Instalación rápida en un PC nuevo (Windows + XAMPP)
+## Instalación automática en 1 paso (Windows + XAMPP)
 
-1. Instala **XAMPP (PHP 8.2 + MariaDB)**.
-2. Clona **directamente este repositorio** dentro de `C:\xampp\htdocs\dolibarr`:
+1. Instala **XAMPP (PHP 8.2 + MariaDB)** en `C:\xampp`.
+2. Clona este repositorio en `C:\xampp\htdocs\dolibarr`:
    ```powershell
    cd C:\xampp\htdocs
    git clone https://github.com/jesusnavas1913/MANO-FACTURA.git dolibarr
+   cd dolibarr
+   .\configurar_en_otro_pc.ps1
    ```
-3. Inicia **Apache** y **MariaDB** en XAMPP y crea la base de datos `dolibarr`.
-4. Configura la conexión de dos formas:
-   - **Opción A (asistente web):** abre `http://localhost/dolibarr/htdocs/install/` para crear el esquema inicial y tu usuario administrador.
-   - **Opción B (restaurando un respaldo `.sql` propio):** importa tu archivo `backup_dolibarr_*.sql` en la base `dolibarr` y copia `htdocs/conf/conf.php.example` como `htdocs/conf/conf.php` ajustando el puerto/credenciales de MariaDB.
-5. Si es una instalación desde cero, importa `sql/schema_maxpos.sql` en la base `dolibarr` (las 6 tablas `llx_maxpos_*` también se crean automáticamente al abrir el Panel Admin).
-6. Abre en el navegador:
+   *(El script inicia MariaDB/Apache, crea la base `dolibarr`, importa la configuración Colombia `sql/base_inicial_colombia.sql`, genera `htdocs/conf/conf.php` automáticamente y deja todo listo.)*
+3. **¿Quieres pasar tus productos y ventas reales desde otro PC?**
+   Desde el PC original haz clic en **Cajeros y Backups → Crear Respaldo Ahora**, copia ese `.sql` en una USB y en el PC nuevo ejecuta:
+   ```powershell
+   .\configurar_en_otro_pc.ps1 -BackupSql "D:\tu_usb\backup_dolibarr_XXXX.sql" -ForceReimport
+   ```
+4. Abre en el navegador:
    - **Caja / TPV:** `http://localhost/dolibarr/htdocs/takepos/index.php`
    - **Panel Admin ERP (8 módulos):** `http://localhost/dolibarr/htdocs/custom/maxpos/index.php`
    - **Dolibarr ERP base:** `http://localhost/dolibarr/htdocs/`
+   - **Acceso inicial (base limpia):** usuario `admin` / clave `Admin1234!` *(cámbiala al iniciar)*.
+
+Para arrancar los servicios cualquier día después de reiniciar Windows, ejecuta `.\iniciar_servidor.ps1`.
 
 ---
 

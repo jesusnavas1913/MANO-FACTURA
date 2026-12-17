@@ -739,7 +739,13 @@ if ($action === 'run_backup') {
 	if (!is_file($dumpExe)) {
 		erp_json(['ok' => false, 'error' => 'No se encontró mysqldump.exe en XAMPP.']);
 	}
-	$cmd = '"'.$dumpExe.'" --host=127.0.0.1 --port=3307 --user=root --single-transaction --routines --triggers dolibarr --result-file="'.$target.'" 2>&1';
+	$dbHost = !empty($dolibarr_main_db_host) ? $dolibarr_main_db_host : '127.0.0.1';
+	$dbPort = !empty($dolibarr_main_db_port) ? (int) $dolibarr_main_db_port : 3306;
+	$dbUser = !empty($dolibarr_main_db_user) ? $dolibarr_main_db_user : 'root';
+	$dbPass = isset($dolibarr_main_db_pass) ? (string) $dolibarr_main_db_pass : '';
+	$dbName = !empty($dolibarr_main_db_name) ? $dolibarr_main_db_name : 'dolibarr';
+	$passArg = ($dbPass !== '') ? ' --password='.escapeshellarg($dbPass) : '';
+	$cmd = '"'.$dumpExe.'" --host='.escapeshellarg($dbHost).' --port='.$dbPort.' --user='.escapeshellarg($dbUser).$passArg.' --single-transaction --routines --triggers '.escapeshellarg($dbName).' --result-file="'.$target.'" 2>&1';
 	$out = [];
 	$ret = 0;
 	exec($cmd, $out, $ret);
