@@ -1,0 +1,21 @@
+# Archivos de configuración local y secretos de Dolibarr
+htdocs/conf/conf.php
+*.env
+
+# Copias de seguridad SQL y datos privados de clientes/inventario
+*.sql.gz
+backups/
+maxpos_backups/
+documents/
+*.xlsx
+*.xls
+*.csv
+
+# Temporales de sistema operativo y editor
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+*.tmp
+.vscode/
+.idea/

@@ -1,0 +1,3398 @@
+<?php
+/* Copyright (C) 2018	Andreu Bisquerra	<jove@bisquerra.com>
+ * Copyright (C) 2019	Josep Lluís Amador	<joseplluis@lliuretic.cat>
+ * Copyright (C) 2020	Thibault FOUCART	<support@ptibogxiv.net>
+ * Copyright (C) 2024-2026	MDW				<mdeweerd@users.noreply.github.com>
+ * Copyright (C) 2024-2025  Frédéric France         <frederic.france@free.fr>
+ *
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ *    \file       htdocs/takepos/index.php
+ *    \ingroup    takepos
+ *    \brief      Main TakePOS screen
+ */
+
+// if (! defined('NOREQUIREUSER')) 		define('NOREQUIREUSER','1'); 		// Not disabled cause need to load personalized language
+// if (! defined('NOREQUIREDB')) 		define('NOREQUIREDB','1'); 			// Not disabled cause need to load personalized language
+// if (! defined('NOREQUIRESOC')) 		define('NOREQUIRESOC','1');
+// if (! defined('NOREQUIRETRAN')) 		define('NOREQUIRETRAN','1');
+
+if (!defined('NOREQUIREMENU')) {
+	define('NOREQUIREMENU', '1');
+}
+if (!defined('NOREQUIREHTML')) {
+	define('NOREQUIREHTML', '1');
+}
+if (!defined('NOREQUIREAJAX')) {
+	define('NOREQUIREAJAX', '1');
+}
+
+// Load Dolibarr environment
+require '../main.inc.php'; // Load $user and permissions
+/**
+ * @var Conf $conf
+ * @var DoliDB $db
+ * @var HookManager $hookmanager
+ * @var Societe $mysoc
+ * @var Translate $langs
+ * @var User $user
+ */
+require_once DOL_DOCUMENT_ROOT.'/core/class/html.form.class.php';
+require_once DOL_DOCUMENT_ROOT.'/core/class/html.formother.class.php';
+require_once DOL_DOCUMENT_ROOT.'/core/class/hookmanager.class.php';
+require_once DOL_DOCUMENT_ROOT.'/core/lib/date.lib.php';
+require_once DOL_DOCUMENT_ROOT.'/categories/class/categorie.class.php';
+require_once DOL_DOCUMENT_ROOT.'/compta/facture/class/facture.class.php';
+require_once DOL_DOCUMENT_ROOT.'/societe/class/societe.class.php';
+
+
+$langs->loadLangs(array("bills", "orders", "commercial", "cashdesk", "receiptprinter", "banks"));
+
+$place = (GETPOST('place', 'aZ09') ? GETPOST('place', 'aZ09') : 0); // $place is id of table for Bar or Restaurant or multiple sales
+$action = GETPOST('action', 'aZ09');
+$setterminal = GETPOSTINT('setterminal');
+$setcurrency = GETPOST('setcurrency', 'aZ09');
+
+$hookmanager->initHooks(array('takeposfrontend'));
+if (empty($_SESSION["takeposterminal"])) {
+	if (getDolGlobalInt('TAKEPOS_NUM_TERMINALS') == 1) {
+		$_SESSION["takeposterminal"] = 1; // Use terminal 1 if there is only 1 terminal
+	} elseif (!empty($_COOKIE["takeposterminal"])) {
+		$_SESSION["takeposterminal"] = preg_replace('/[^a-zA-Z0-9_\-]/', '', $_COOKIE["takeposterminal"]); // Restore takeposterminal from previous session
+	}
+}
+
+if ($setterminal > 0) {
+	$_SESSION["takeposterminal"] = (int) $setterminal;
+	dolSetCookie("takeposterminal", (string) $setterminal, -1); // takeposterminal var in a 1 year cookie
+}
+
+if ($setcurrency != "") {
+	$_SESSION["takeposcustomercurrency"] = $setcurrency;
+	// We will recalculate amount for foreign currency at next call of invoice.php when $_SESSION["takeposcustomercurrency"] differs from invoice->multicurrency_code.
+}
+
+
+$categorie = new Categorie($db);
+
+$maxcategbydefaultforthisdevice = 12;
+$maxproductbydefaultforthisdevice = 24;
+
+$MAXCATEG = getDolGlobalInt('TAKEPOS_NB_MAXCATEG', $maxcategbydefaultforthisdevice);
+$MAXPRODUCT = getDolGlobalInt('TAKEPOS_NB_MAXPRODUCT', $maxproductbydefaultforthisdevice);
+
+$term = empty($_SESSION['takeposterminal']) ? 1 : $_SESSION['takeposterminal'];
+
+$socid = getDolGlobalInt('CASHDESK_ID_THIRDPARTY' . $term);
+
+
+/*
+ $constforcompanyid = 'CASHDESK_ID_THIRDPARTY'.$_SESSION["takeposterminal"];
+ $soc = new Societe($db);
+ if ($invoice->socid > 0) $soc->fetch($invoice->socid);
+ else $soc->fetch(getDolGlobalInt($constforcompanyid));
+ */
+
+// Security check
+$result = restrictedArea($user, 'takepos', 0, '');
+
+
+
+/*
+ * View
+ */
+
+$form = new Form($db);
+
+$disablejs = 0;
+$disablehead = 0;
+$arrayofjs = array('/takepos/js/jquery.colorbox-min.js'); // TODO It seems we don't need this
+$arrayofcss = array('/takepos/css/pos.css.php', '/takepos/css/colorbox.css');
+
+if (getDolGlobalInt('TAKEPOS_COLOR_THEME') == 1) {
+	$arrayofcss[] =  '/takepos/css/colorful.css';
+}
+
+
+// Title
+$title = 'TakePOS - Dolibarr '.DOL_VERSION;
+if (getDolGlobalString('MAIN_APPLICATION_TITLE')) {
+	$title = 'TakePOS - ' . getDolGlobalString('MAIN_APPLICATION_TITLE');
+}
+$head = '<meta name="apple-mobile-web-app-title" content="TakePOS"/>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>';
+
+top_htmlhead($head, $title, $disablejs, $disablehead, $arrayofjs, $arrayofcss);
+
+
+$categories = $categorie->get_full_arbo('product', getDolGlobalInt('TAKEPOS_ROOT_CATEGORY_ID'), 1);
+
+
+// Search root category to know its level
+//$conf->global->TAKEPOS_ROOT_CATEGORY_ID=0;
+$levelofrootcategory = 0;
+if (getDolGlobalInt('TAKEPOS_ROOT_CATEGORY_ID') > 0) {
+	foreach ($categories as $key => $categorycursor) {
+		// @phan-suppress-next-line PhanTypeInvalidDimOffset
+		if ($categorycursor['id'] == getDolGlobalInt('TAKEPOS_ROOT_CATEGORY_ID')) {
+			$levelofrootcategory = $categorycursor['level'];
+			break;
+		}
+	}
+}
+
+$levelofmaincategories = $levelofrootcategory + 1;		// Main categories are categories just under the root categorie of POS products.
+
+$maincategories = array();
+$subcategories = array();
+foreach ($categories as $key => $categorycursor) {
+	if ($categorycursor['level'] == $levelofmaincategories) {
+		$maincategories[$key] = $categorycursor;
+	} elseif ($categorycursor['level'] > $levelofmaincategories) {
+		$subcategories[$key] = $categorycursor;			// If category level 2 or 3 or ...
+	}
+}
+
+$maincategories = dol_sort_array($maincategories, 'label');
+$subcategories = dol_sort_array($subcategories, 'label');
+?>
+<?php
+$keyCodeForEnter = '';
+if (!empty($_SESSION['takeposterminal'])) {
+	$keyCodeForEnter = getDolGlobalInt('CASHDESK_READER_KEYCODE_FOR_ENTER'.$_SESSION['takeposterminal']) > 0 ? getDolGlobalString('CASHDESK_READER_KEYCODE_FOR_ENTER'.$_SESSION['takeposterminal']) : '';
+}
+?>
+
+<body class="bodytakepos" style="overflow: hidden;">
+
+<script>
+var categories = <?php echo json_encode($maincategories); ?>;
+var subcategories = <?php echo json_encode($subcategories); ?>;
+
+var currentcat;
+var pageproducts=0;
+var currentsubcategories=[];	// Subcategories of currentcat, shown before its products in the product grid
+var pagecategories=0;
+var pageactions=0;
+var place="<?php echo $place; ?>";
+var editaction="qty";
+var editnumber="";
+var invoiceid=0;
+var search2_timer=null;
+
+/*
+var app = this;
+app.hasKeyboard = false;
+this.keyboardPress = function() {
+	app.hasKeyboard = true;
+	$(window).unbind("keyup", app.keyboardPress);
+	localStorage.hasKeyboard = true;
+	console.log("has keyboard!")
+}
+$(window).on("keyup", app.keyboardPress)
+if(localStorage.hasKeyboard) {
+	app.hasKeyboard = true;
+	$(window).unbind("keyup", app.keyboardPress);
+	console.log("has keyboard from localStorage")
+}
+*/
+
+function ClearSearch(clearSearchResults) {
+	console.log("ClearSearch");
+	$("#search").val('');
+	$("#qty").html("<?php echo $langs->trans("Qty"); ?>").removeClass('clicked');
+	$("#price").html("<?php echo $langs->trans("Price"); ?>").removeClass('clicked');
+	$("#reduction").html("<?php echo $langs->trans("LineDiscountShort"); ?>").removeClass('clicked');
+	<?php if ($conf->browser->layout == 'classic') { ?>
+	setFocusOnSearchField();
+	<?php } ?>
+	if (clearSearchResults) {
+		$("#search").trigger('keyup');
+	}
+}
+
+// Set the focus on search field but only on desktop. On tablet or smartphone, we don't to avoid to have the keyboard open automatically
+function setFocusOnSearchField() {
+	console.log("Call setFocusOnSearchField in page index.php");
+	<?php if ($conf->browser->layout == 'classic') { ?>
+		console.log("has keyboard from localStorage, so we can force focus on search field");
+		$("#search").focus();
+	<?php } ?>
+}
+
+function PrintCategories(first) {
+	console.log("PrintCategories");
+	for (i = 0; i < <?php echo($MAXCATEG - 2); ?>; i++) {
+		if (typeof (categories[parseInt(i)+parseInt(first)]) == "undefined")
+		{
+			$("#catdivdesc"+i).hide();
+			$("#catdesc"+i).text("");
+			$("#catimg"+i).attr("src","genimg/empty.png");
+			$("#catwatermark"+i).hide();
+			$("#catdiv"+i).attr('class', 'wrapper divempty');
+			continue;
+		}
+		$("#catdivdesc"+i).show();
+		<?php
+		if (getDolGlobalString('TAKEPOS_SHOW_CATEGORY_DESCRIPTION') == 1) { ?>
+			$("#catdesc"+i).html(categories[parseInt(i)+parseInt(first)]['label'].bold() + ' - ' + categories[parseInt(i)+parseInt(first)]['description']);
+		<?php } else { ?>
+			$("#catdesc"+i).text(categories[parseInt(i)+parseInt(first)]['label']);
+		<?php }	?>
+		$("#catimg"+i).attr("src","genimg/index.php?query=cat&id="+categories[parseInt(i)+parseInt(first)]['rowid']);
+		$("#catdiv"+i).data("rowid",categories[parseInt(i)+parseInt(first)]['rowid']);
+		$("#catdiv"+i).attr("data-rowid",categories[parseInt(i)+parseInt(first)]['rowid']);
+		$("#catdiv"+i).attr('class', 'wrapper');
+		$("#catwatermark"+i).show();
+	}
+}
+
+function MoreCategories(moreorless) {
+	console.log("MoreCategories moreorless="+moreorless+" pagecategories="+pagecategories);
+	if (moreorless == "more") {
+		$('#catimg15').animate({opacity: '0.5'}, 1);
+		$('#catimg15').animate({opacity: '1'}, 100);
+		pagecategories=pagecategories+1;
+	}
+	if (moreorless == "less") {
+		$('#catimg14').animate({opacity: '0.5'}, 1);
+		$('#catimg14').animate({opacity: '1'}, 100);
+		if (pagecategories==0) return; //Return if no less pages
+		pagecategories=pagecategories-1;
+	}
+	if (typeof (categories[<?php echo($MAXCATEG - 2); ?> * pagecategories] && moreorless == "more") == "undefined") { // Return if no more pages
+		pagecategories=pagecategories-1;
+		return;
+	}
+
+	for (i = 0; i < <?php echo($MAXCATEG - 2); ?>; i++) {
+		if (typeof (categories[i+(<?php echo($MAXCATEG - 2); ?> * pagecategories)]) == "undefined") {
+			// complete with empty record
+			console.log("complete with empty record");
+			$("#catdivdesc"+i).hide();
+			$("#catdesc"+i).text("");
+			$("#catimg"+i).attr("src","genimg/empty.png");
+			$("#catwatermark"+i).hide();
+			continue;
+		}
+		$("#catdivdesc"+i).show();
+		<?php
+		if (getDolGlobalString('TAKEPOS_SHOW_CATEGORY_DESCRIPTION') == 1) { ?>
+			$("#catdesc"+i).html(categories[i+(<?php echo($MAXCATEG - 2); ?> * pagecategories)]['label'].bold() + ' - ' + categories[i+(<?php echo($MAXCATEG - 2); ?> * pagecategories)]['description']);
+		<?php } else { ?>
+			$("#catdesc"+i).text(categories[i+(<?php echo($MAXCATEG - 2); ?> * pagecategories)]['label']);
+		<?php } ?>
+		$("#catimg"+i).attr("src","genimg/index.php?query=cat&id="+categories[i+(<?php echo($MAXCATEG - 2); ?> * pagecategories)]['rowid']);
+		$("#catdiv"+i).data("rowid",categories[i+(<?php echo($MAXCATEG - 2); ?> * pagecategories)]['rowid']);
+		$("#catdiv"+i).attr("data-rowid",categories[i+(<?php echo($MAXCATEG - 2); ?> * pagecategories)]['rowid']);
+		$("#catwatermark"+i).show();
+	}
+
+	ClearSearch(false);
+}
+
+// Show a subcategory into the tile ishow of the product grid
+function PrintSubCategory(ishow, val) {
+	$("#prodivdesc"+ishow).show();
+	<?php if (getDolGlobalString('TAKEPOS_SHOW_CATEGORY_DESCRIPTION') == 1) { ?>
+		$("#prodesc"+ishow).html(val.label.bold() + ' - ' + val.description);
+	   $("#probutton"+ishow).html(val.label);
+	<?php } else { ?>
+		$("#prodesc"+ishow).text(val.label);
+	  $("#probutton"+ishow).text(val.label);
+	<?php } ?>
+	$("#probutton"+ishow).show();
+	$("#proprice"+ishow).attr("class", "hidden");
+	$("#proprice"+ishow).html("");
+	$("#proimg"+ishow).attr("src","genimg/index.php?query=cat&id="+val.rowid);
+	$("#prodiv"+ishow).data("rowid",val.rowid);
+	$("#prodiv"+ishow).attr("data-rowid",val.rowid);
+	$("#prodiv"+ishow).data("iscat", 1);
+	$("#prodiv"+ishow).attr("data-iscat", 1);
+	$("#prodiv"+ishow).removeClass("divempty");
+	$("#prowatermark"+ishow).show();
+}
+
+// LoadProducts
+function LoadProducts(position, issubcat) {
+	console.log("LoadProducts position="+position+" issubcat="+issubcat);
+	var maxproduct = <?php echo (int) ($MAXPRODUCT - 2); ?>;
+
+	if (position == "supplements") {
+		currentcat = "supplements";
+
+		if (subcategories.count == 0) {
+			alert("No product found into categories level 2 or more");
+		}
+	} else {
+		$('#catimg'+position).animate({opacity: '0.5'}, 1);
+		$('#catimg'+position).animate({opacity: '1'}, 100);
+		if (issubcat == true) {
+			currentcat = $('#prodiv'+position).data('rowid');
+		} else {
+			console.log('#catdiv'+position);
+			currentcat = $('#catdiv'+position).data('rowid');
+			console.log("currentcat="+currentcat);
+		}
+	}
+	if (currentcat == undefined) {
+		return;
+	}
+	pageproducts=0;
+	ishow=0; //product to show counter
+
+	currentsubcategories = [];
+	if (currentcat != "supplements") {
+		console.log("Loop on each category level 2 or more");
+		jQuery.each(subcategories, function(i, val) {
+			if (currentcat == val.fk_parent) {
+				currentsubcategories.push(val);
+			}
+		});
+	}
+	// Show the first subcategories, the next ones are shown by MoreProducts()
+	while (ishow < currentsubcategories.length && ishow < maxproduct) {
+		PrintSubCategory(ishow, currentsubcategories[ishow]);
+		ishow++;
+	}
+
+	idata=0; //product data counter
+	var limit = 0;
+	if (maxproduct >= 1) {
+		limit = maxproduct - 1;
+	}
+
+	// Get socid
+	let socid = jQuery('#thirdpartyid').val();
+	if ((socid === undefined || socid === "") && parseInt("<?php echo dol_escape_js($socid) ?>") > 0) {
+		socid = parseInt("<?php echo dol_escape_js($socid); ?>");
+	}
+
+	// Only show products for sale (tosell=1)
+	$.getJSON('<?php echo DOL_URL_ROOT ?>/takepos/ajax/ajax.php?action=getProducts&token=<?php echo currentToken();?>&thirdpartyid=' + socid + '&category='+currentcat+'&tosell=1&limit='+limit+'&offset=0', function(data) {
+		/* Fill thumbs from ishow to end max of products with products loaded into data array */
+		console.log("Call ajax.php (in LoadProducts) to get Products of category "+currentcat+" then loop on result to fill image thumbs");
+		console.log("Found "+data.length+" record");
+
+		if (data.length == 0 && currentcat == "supplements") {
+			alert("No supplements found into the supplement category. Check the module setup and your product categories.");
+		}
+
+		while (ishow < maxproduct) {
+			console.log("ishow"+ishow+" idata="+idata);
+			console.log(data[idata]);
+
+			if (typeof (data[idata]) == "undefined") {
+				<?php if (!getDolGlobalString('TAKEPOS_HIDE_PRODUCT_IMAGES')) {
+					echo '$("#prodivdesc"+ishow).hide();';
+					echo '$("#prodesc"+ishow).text("");';
+					echo '$("#proimg"+ishow).attr("title","");';
+					echo '$("#proimg"+ishow).attr("src","genimg/empty.png");';
+				} else {
+					echo '$("#probutton"+ishow).hide();';
+					echo '$("#probutton"+ishow).text("");';
+				}?>
+				$("#proprice"+ishow).attr("class", "hidden");
+				$("#proprice"+ishow).html("");
+
+				$("#prodiv"+ishow).data("rowid","");
+				$("#prodiv"+ishow).attr("data-rowid","");
+
+				$("#prodiv"+ishow).data("iscat","0");
+				$("#prodiv"+ishow).attr("data-iscat","0");
+
+				$("#prodiv"+ishow).attr("class","wrapper2 divempty");
+			} else  {
+				<?php
+					$titlestring = "'".dol_escape_js($langs->transnoentities('Ref').': ')."' + data[idata]['ref']";
+				$titlestring .= " + ' - ".dol_escape_js($langs->trans("Barcode").': ')."' + data[idata]['barcode']";
+				?>
+				var titlestring = <?php echo $titlestring; ?>;
+				<?php if (!getDolGlobalString('TAKEPOS_HIDE_PRODUCT_IMAGES')) {
+					echo '$("#prodivdesc"+ishow).show();';
+					if (getDolGlobalInt('TAKEPOS_SHOW_PRODUCT_REFERENCE') == 1) {
+						echo '$("#prodesc"+ishow).html(data[parseInt(idata)][\'ref\'].bold() + \' - \' + data[parseInt(idata)][\'label\']);';
+					} elseif (getDolGlobalInt('TAKEPOS_SHOW_PRODUCT_REFERENCE') == 2) {
+						echo '$("#prodesc"+ishow).html(data[parseInt(idata)][\'ref\'].bold());';
+					} else {
+						echo '$("#prodesc"+ishow).html(data[parseInt(idata)][\'label\']);';
+					}
+					echo '$("#proimg"+ishow).attr("title", titlestring);';
+					echo '$("#proimg"+ishow).attr("src", "genimg/index.php?query=pro&id="+data[idata][\'id\']);';
+				} else {
+					echo '$("#probutton"+ishow).show();';
+					echo '$("#probutton"+ishow).html(data[parseInt(idata)][\'label\']);';
+				}
+				?>
+				if (data[parseInt(idata)]['price_formated']) {
+					$("#proprice" + ishow).attr("class", "productprice");
+					<?php
+					if (getDolGlobalInt('TAKEPOS_CHANGE_PRICE_HT')) {
+						?>
+						$("#proprice" + ishow).html(data[parseInt(idata)]['price_formated']);
+						<?php
+					} else {
+						?>
+						$("#proprice" + ishow).html(data[parseInt(idata)]['price_ttc_formated']);
+						<?php
+					}
+					?>
+				}
+				console.log("#prodiv"+ishow+".data(rowid)="+data[idata]['id']);
+
+				$("#prodiv"+ishow).data("rowid", data[idata]['id']);
+				$("#prodiv"+ishow).attr("data-rowid", data[idata]['id']);
+				console.log($('#prodiv4').data('rowid'));
+
+				$("#prodiv"+ishow).data("iscat", 0);
+				$("#prodiv"+ishow).attr("data-iscat", 0);
+
+				$("#prodiv"+ishow).attr("class","wrapper2");
+
+				<?php
+				// Add js from hooks
+				$parameters = array();
+				$parameters['caller'] = 'loadProducts';
+				$hookmanager->executeHooks('completeJSProductDisplay', $parameters);
+				print $hookmanager->resPrint;
+				?>
+			}
+			$("#prowatermark"+ishow).hide();
+			ishow++; //Next product to show after print data product
+			idata++; //Next data every time
+		}
+	});
+
+	ClearSearch(false);
+}
+
+function MoreProducts(moreorless) {
+	console.log("MoreProducts");
+
+	if ($('#search_pagination').val() != '') {
+		return Search2('<?php echo(isset($keyCodeForEnter) ? $keyCodeForEnter : ''); ?>', moreorless);
+	}
+
+	var maxproduct = <?php echo($MAXPRODUCT - 2); ?>;
+
+	if (moreorless=="more"){
+		$('#proimg31').animate({opacity: '0.5'}, 1);
+		$('#proimg31').animate({opacity: '1'}, 100);
+		pageproducts=pageproducts+1;
+	}
+	if (moreorless=="less"){
+		$('#proimg30').animate({opacity: '0.5'}, 1);
+		$('#proimg30').animate({opacity: '1'}, 100);
+		if (pageproducts==0) return; //Return if no less pages
+		pageproducts=pageproducts-1;
+	}
+
+	ishow=0; //product to show counter
+	idata=0; //product data counter
+	var limit = 0;
+	if (maxproduct >= 1) {
+		limit = maxproduct-1;
+	}
+
+	// The grid shows the subcategories of currentcat first, then its products
+	var first = maxproduct * pageproducts;	// Rank of the first tile of the page into the list of subcategories then products
+	var offset = Math.max(0, first - currentsubcategories.length);
+
+	// Get socid
+	let socid = jQuery('#thirdpartyid').val();
+	if ((socid === undefined || socid === "") && parseInt("<?php echo dol_escape_js($socid) ?>") > 0) {
+		socid = parseInt("<?php echo dol_escape_js($socid); ?>");
+	}
+
+	// Only show products for sale (tosell=1)
+	$.getJSON('<?php echo DOL_URL_ROOT ?>/takepos/ajax/ajax.php?action=getProducts&token=<?php echo currentToken();?>&thirdpartyid=' + socid + '&category='+currentcat+'&tosell=1&limit='+limit+'&offset='+offset, function(data) {
+		console.log("Call ajax.php (in MoreProducts) to get Products of category "+currentcat);
+
+		if (typeof (data[0]) == "undefined" && first >= currentsubcategories.length && moreorless=="more"){ // Return if no more pages
+			pageproducts=pageproducts-1;
+			return;
+		}
+
+		while (ishow < maxproduct && first + ishow < currentsubcategories.length) {
+			PrintSubCategory(ishow, currentsubcategories[first + ishow]);
+			ishow++;
+		}
+
+		while (ishow < maxproduct) {
+			if (typeof (data[idata]) == "undefined") {
+				$("#prodivdesc"+ishow).hide();
+				$("#prodesc"+ishow).text("");
+				$("#probutton"+ishow).text("");
+				$("#probutton"+ishow).hide();
+				$("#proprice"+ishow).attr("class", "");
+				$("#proprice"+ishow).html("");
+				$("#proimg"+ishow).attr("src","genimg/empty.png");
+				$("#prodiv"+ishow).data("rowid","");
+				$("#prodiv"+ishow).attr("data-rowid","");
+				$("#prodiv"+ishow).data("iscat",0);
+				$("#prodiv"+ishow).attr("data-iscat",0);
+			} else {
+				$("#prodivdesc"+ishow).show();
+				<?php if (getDolGlobalInt('TAKEPOS_SHOW_PRODUCT_REFERENCE') == 1) { ?>
+					$("#prodesc"+ishow).html(data[parseInt(idata)]['ref'].bold() + ' - ' + data[parseInt(idata)]['label']);
+				<?php } elseif (getDolGlobalInt('TAKEPOS_SHOW_PRODUCT_REFERENCE') == 2) { ?>
+					$("#prodesc"+ishow).html(data[parseInt(idata)]['ref'].bold());
+				<?php } else { ?>
+					$("#prodesc"+ishow).html(data[parseInt(idata)]['label']);
+				<?php } ?>
+				$("#probutton"+ishow).html(data[parseInt(idata)]['label']);
+				$("#probutton"+ishow).show();
+				if (data[parseInt(idata)]['price_formated']) {
+					$("#proprice" + ishow).attr("class", "productprice");
+					<?php
+					if (getDolGlobalInt('TAKEPOS_CHANGE_PRICE_HT')) {
+						?>
+						$("#proprice" + ishow).html(data[parseInt(idata)]['price_formated']);
+						<?php
+					} else {
+						?>
+						$("#proprice" + ishow).html(data[parseInt(idata)]['price_ttc_formated']);
+						<?php
+					}
+					?>
+				}
+				$("#proimg"+ishow).attr("src","genimg/index.php?query=pro&id="+data[idata]['id']);
+				$("#prodiv"+ishow).data("rowid",data[idata]['id']);
+				$("#prodiv"+ishow).attr("data-rowid",data[idata]['id']);
+				$("#prodiv"+ishow).data("iscat",0);
+				$("#prodiv"+ishow).attr("data-iscat",0);
+			}
+			$("#prowatermark"+ishow).hide();
+			ishow++; //Next product to show after print data product
+			idata++; //Next data every time
+		}
+	});
+
+	ClearSearch(false);
+}
+
+function ClickProduct(position, qty = 1, qty_std = 0) {
+	console.log("ClickProduct at position"+position);
+	if ($('#invoiceid').val() == "") {
+		invoiceid = $('#invoiceid').val();
+		Refresh();
+	}
+	$('#proimg'+position).animate({opacity: '0.5'}, 1);
+	$('#proimg'+position).animate({opacity: '1'}, 100);
+	if ($('#prodiv'+position).data('iscat') == 1){
+		console.log("Click on a category at position "+position);
+		LoadProducts(position, true);
+	}
+	else{
+		invoiceid = $("#invoiceid").val();
+		idproduct=$('#prodiv'+position).data('rowid');
+		console.log("Click on product at position "+position+" for idproduct "+idproduct+", qty="+qty+" invoiceid="+invoiceid);
+		if (idproduct == "") {
+			return;
+		}
+
+		addInvoiceLine = function(qty, qty_std_inner = 0) {
+			// Call page invoice.php to generate the section with product lines
+			  $("#poslines").load("invoice.php?action=addline&token=<?php echo currentToken(); ?>&place="+place+"&idproduct="+idproduct+"&selectedline="+selectedline+"&qty="+qty+"&invoiceid="+invoiceid+(qty_std_inner ? '&qty_std=1' : ''), function() {
+				idproduct = "";
+				<?php if (getDolGlobalString('TAKEPOS_CUSTOMER_DISPLAY')) {
+					echo "CustomerDisplay();";
+				}?>
+			});
+		};
+
+		// call WeighingScale() if product is a product that need to measure weight
+		<?php if (getDolGlobalString('TAKEPOS_WEIGHING_SCALE')) { ?>
+			if ($('#prodiv'+position).data('unit') == 2) {
+				WeighingScale(addInvoiceLine);
+			} else {
+				addInvoiceLine(qty, qty_std);
+			}
+		<?php } else { ?>
+			addInvoiceLine(qty, qty_std);
+		<?php } ?>
+	}
+
+	ClearSearch(false);
+}
+
+function ChangeThirdparty(idcustomer) {
+	 console.log("ChangeThirdparty");
+		// Call page list.php to change customer
+		$("#poslines").load("<?php echo DOL_URL_ROOT ?>/societe/list.php?action=change&token=<?php echo currentToken();?>&type=t&contextpage=poslist&idcustomer="+idcustomer+"&place="+place+"", function() {
+		});
+
+	ClearSearch(false);
+}
+
+function deleteline() {
+	invoiceid = $("#invoiceid").val();
+	console.log("Delete line invoiceid="+invoiceid);
+	$("#poslines").load("invoice.php?action=deleteline&token=<?php echo currentToken(); ?>&place="+place+"&idline="+selectedline+"&invoiceid="+invoiceid, function() {
+		//$('#poslines').scrollTop($('#poslines')[0].scrollHeight);
+	});
+	ClearSearch(false);
+}
+
+function Customer() {
+	console.log("Open box to select the thirdparty place="+place);
+	$.colorbox({href:"../societe/list.php?type=t&contextpage=poslist&nomassaction=1&place="+place, width:"90%", height:"80%", transition:"none", iframe:"true", title:"<?php echo $langs->trans("Customer"); ?>"});
+}
+
+function Contact() {
+	console.log("Open box to select the contact place="+place);
+	$.colorbox({href:"../contact/list.php?type=c&contextpage=poslist&nomassaction=1&place="+place, width:"90%", height:"80%", transition:"none", iframe:"true", title:"<?php echo $langs->trans("Contact"); ?>"});
+}
+
+function History()
+{
+	console.log("Open box to select the history");
+	$.colorbox({href:"../compta/facture/list.php?contextpage=poslist&search_module_source=takepos", width:"90%", height:"80%", transition:"none", iframe:"true", title:"<?php echo $langs->trans("History"); ?>"});
+}
+
+function Reduction() {
+	invoiceid = $("#invoiceid").val();
+	console.log("Open popup to enter reduction on invoiceid="+invoiceid);
+	$.colorbox({href:"reduction.php?place="+place+"&invoiceid="+invoiceid, width:"80%", height:"90%", transition:"none", iframe:"true", title:""});
+}
+
+var closeBillParams="";
+function CloseBill() {
+	<?php
+	$parameters = array();
+	$reshook = $hookmanager->executeHooks('paramsForCloseBill', $parameters, $obj, $action);
+	if (getDolGlobalString('TAKEPOS_FORBID_SALES_TO_DEFAULT_CUSTOMER')) {
+		echo "customerAnchorTag = document.querySelector('a[id=\"customer\"]'); ";
+		echo "if (customerAnchorTag && customerAnchorTag.innerText.trim() === '".dol_escape_js($langs->transnoentitiesnoconv("Customer"))."') { ";
+		echo "alert('".dol_escape_js($langs->transnoentitiesnoconv("NoClientErrorMessage"))."'); ";
+		echo "return; } \n";
+	}
+	?>
+	invoiceid = $("#invoiceid").val();
+	console.log("Open popup to enter payment on invoiceid="+invoiceid);
+	<?php if (getDolGlobalInt("TAKEPOS_NO_GENERIC_THIRDPARTY")) { ?>
+		if ($("#idcustomer").val() == "") {
+			alert("<?php echo dol_escape_js($langs->transnoentitiesnoconv('TakePosCustomerMandatory'), 2); ?>");
+			<?php if (getDolGlobalString('TAKEPOS_CHOOSE_CONTACT')) { ?>
+				Contact();
+			<?php } else { ?>
+				Customer();
+			<?php } ?>
+			return;
+		}
+	<?php }	?>
+	<?php
+	$alternative_payurl = getDolGlobalString('TAKEPOS_ALTERNATIVE_PAYMENT_SCREEN');
+	if (empty($alternative_payurl)) {
+		$payurl = "pay.php";
+	} else {
+		$payurl = dol_buildpath($alternative_payurl, 1);
+	}
+	?>
+	$.colorbox({href:"<?php echo $payurl; ?>?place="+place+"&invoiceid="+invoiceid+closeBillParams, width:"80%", height:"90%", transition:"none", iframe:"true", title:""});
+}
+
+function Split() {
+	invoiceid = $("#invoiceid").val();
+	console.log("Open popup to split on invoiceid="+invoiceid);
+	$.colorbox({href:"split.php?place="+place+"&invoiceid="+invoiceid, width:"80%", height:"90%", transition:"none", iframe:"true", title:""});
+}
+
+function Floors() {
+	console.log("Open box to select floor place="+place);
+	$.colorbox({href:"floors.php?place="+place, width:"90%", height:"90%", transition:"none", iframe:"true", title:"<?php echo $langs->trans("Floors"); ?>"});
+}
+
+function FreeZone() {
+	invoiceid = $("#invoiceid").val();
+	console.log("Open box to enter a free product on invoiceid="+invoiceid);
+	$.colorbox({href:"freezone.php?action=freezone&token=<?php echo newToken(); ?>&place="+place+"&invoiceid="+invoiceid, width:"80%", height:"40%", transition:"none", iframe:"true", title:"<?php echo $langs->trans("FreeZone"); ?>"});
+}
+
+function TakeposOrderNotes() {
+	console.log("Open box to order notes");
+	ModalBox('ModalNote');
+	$("#textinput").focus();
+}
+
+function Refresh() {
+	console.log("Refresh by reloading place="+place+" invoiceid="+invoiceid);
+	$("#poslines").load("invoice.php?place="+place+"&invoiceid="+invoiceid, function() {
+		//$('#poslines').scrollTop($('#poslines')[0].scrollHeight);
+	});
+}
+
+function New() {
+	// If we go here,it means $conf->global->TAKEPOS_BAR_RESTAURANT is not defined
+	invoiceid = $("#invoiceid").val();		// This is a hidden field added by invoice.php
+
+	console.log("New with place = <?php echo $place; ?>, js place="+place+", invoiceid="+invoiceid);
+
+	if (invoiceid == '') {
+		$("#poslines").load("invoice.php?action=delete&token=<?php echo currentToken(); ?>&place=" + place, function () {
+			//$('#poslines').scrollTop($('#poslines')[0].scrollHeight);
+		});
+
+		ClearSearch(false);
+		$("#idcustomer").val("");
+		return;
+	}
+
+	$.getJSON('<?php echo DOL_URL_ROOT ?>/takepos/ajax/ajax.php?action=getInvoice&token=<?php echo currentToken();?>&id='+invoiceid, function(data) {
+		var r;
+
+		if (parseInt(data['paye']) === 1) {
+			r = true;
+		} else {
+			r = confirm('<?php echo($place > 0 ? $langs->transnoentitiesnoconv("ConfirmDeletionOfThisPOSSale") : $langs->transnoentitiesnoconv("ConfirmDiscardOfThisPOSSale")); ?>');
+		}
+
+		if (r == true) {
+			// Reload section with invoice lines
+			$("#poslines").load("invoice.php?action=delete&token=<?php echo currentToken(); ?>&place=" + place, function () {
+				//$('#poslines').scrollTop($('#poslines')[0].scrollHeight);
+			});
+
+			ClearSearch(false);
+			$("#idcustomer").val("");
+		}
+	});
+}
+/**
+ * Search products
+ *
+ * @param   keyCodeForEnter     Key code for "enter" or '' if not
+ * @param   moreorless          "more" or "less"
+ * return   void
+ */
+function Search2(keyCodeForEnter, moreorless) {
+	var eventKeyCode = null;
+
+	if (window.event && window.event.keyCode) {
+		eventKeyCode = window.event.keyCode;
+	}
+	if (eventKeyCode === null && keyCodeForEnter !== '') {
+		// No key code available, exit early if a key code is required
+		return;
+	}
+
+	console.log("Search2 Call ajax search to replace products keyCodeForEnter="+keyCodeForEnter+", eventKeyCode="+eventKeyCode);
+
+	var search_term  = $('#search').val();
+	var search_start = 0;
+	var search_limit = <?php echo $MAXPRODUCT - 2; ?>;
+	if (moreorless != null) {
+		search_term = $('#search_pagination').val();
+		search_start = $('#search_start_'+moreorless).val();
+	}
+
+	console.log("search_term="+search_term);
+
+	if (search_term == '') {
+		$("[id^=prowatermark]").html("");
+		$("[id^=prodesc]").text("");
+		$("[id^=probutton]").text("");
+		$("[id^=probutton]").hide();
+		$("[id^=proprice]").attr("class", "hidden");
+		$("[id^=proprice]").html("");
+		$("[id^=proimg]").attr("src", "genimg/empty.png");
+		$("[id^=prodiv]").data("rowid", "");
+		$("[id^=prodiv]").attr("data-rowid", "");
+		return;
+	}
+
+	var search = false;
+	if (keyCodeForEnter == '' || eventKeyCode == keyCodeForEnter) {
+		search = true;
+	}
+
+	if (search === true) {
+		// if a timer has been already started (search2_timer is a global js variable), we cancel it now
+		// we click onto another key, we will restart another timer just after
+		if (search2_timer) {
+			clearTimeout(search2_timer);
+		}
+
+		// temporization time to give time to type
+		search2_timer = setTimeout(function(){
+			pageproducts = 0;
+			jQuery(".wrapper2 .catwatermark").hide();
+			var nbsearchresults = 0;
+
+			// Only show products for sale (tosell=1)
+			let socid = jQuery('#thirdpartyid').val();
+			if ((socid === undefined || socid === "") && parseInt("<?php echo dol_escape_js($socid) ?>") > 0) {
+				socid = parseInt("<?php echo dol_escape_js($socid); ?>");
+			}
+
+			$.getJSON('<?php echo DOL_URL_ROOT ?>/takepos/ajax/ajax.php?action=search&token=<?php echo currentToken();?>&search_term=' + encodeURIComponent(search_term) + '&thirdpartyid=' + socid + '&search_start=' + search_start + '&search_limit=' + search_limit, function (data) {
+				for (i = 0; i < <?php echo($MAXPRODUCT - 2); ?>; i++) {	// the last 2 slots are the pager arrows, not product slots
+					if (typeof (data[i]) == "undefined") {
+						$("#prowatermark" + i).html("");
+						$("#prodesc" + i).text("");
+						$("#probutton" + i).text("");
+						$("#probutton" + i).hide();
+						$("#proprice" + i).attr("class", "hidden");
+						$("#proprice" + i).html("");
+						$("#proimg" + i).attr("src", "genimg/empty.png");
+						$("#prodiv" + i).data("rowid", "");
+						$("#prodiv" + i).attr("data-rowid", "");
+						continue;
+					}
+					<?php
+					$titlestring = "'".dol_escape_js($langs->transnoentities('Ref').': ')."' + data[i]['ref']";
+					$titlestring .= " + ' - ".dol_escape_js($langs->trans("Barcode").': ')."' + data[i]['barcode']";
+					?>
+					var titlestring = <?php echo $titlestring; ?>;
+					<?php if (getDolGlobalInt('TAKEPOS_SHOW_PRODUCT_REFERENCE') == 1) { ?>
+						$("#prodesc" + i).html(data[i]['ref'].bold() + ' - ' + data[i]['label']);
+					<?php } elseif (getDolGlobalInt('TAKEPOS_SHOW_PRODUCT_REFERENCE') == 2) { ?>
+						$("#prodesc" + i).html(data[i]['ref'].bold());
+					<?php } else { ?>
+						$("#prodesc" + i).html(data[i]['label']);
+					<?php } ?>
+					$("#prodivdesc" + i).show();
+					$("#probutton" + i).html(data[i]['label']);
+					$("#probutton" + i).show();
+					if (data[i]['price_formated']) {
+						$("#proprice" + i).attr("class", "productprice");
+						<?php
+						if (getDolGlobalInt('TAKEPOS_CHANGE_PRICE_HT')) {
+							?>
+							$("#proprice" + i).html(data[i]['price_formated']);
+							<?php
+						} else {
+							?>
+							$("#proprice" + i).html(data[i]['price_ttc_formated']);
+							<?php
+						}
+						?>
+					}
+					$("#proimg" + i).attr("title", titlestring);
+					if( undefined !== data[i]['img']) {
+						$("#proimg" + i).attr("src", data[i]['img']);
+					}
+					else {
+						$("#proimg" + i).attr("src", "genimg/index.php?query=pro&id=" + data[i]['rowid']);
+					}
+					$("#prodiv" + i).data("rowid", data[i]['rowid']);
+					$("#prodiv" + i).attr("data-rowid", data[i]['rowid']);
+					$("#prodiv" + i).data("iscat", 0);
+					$("#prodiv" + i).attr("data-iscat", 0);
+
+					<?php
+					// Add js from hooks
+					$parameters = array();
+					$parameters['caller'] = 'search2';
+					$hookmanager->executeHooks('completeJSProductDisplay', $parameters);
+					print $hookmanager->resPrint;
+					?>
+
+					nbsearchresults++;
+				}
+			}).always(function (data) {
+				// If there is only 1 answer
+				if ($('#search').val().length > 0 && data.length == 1) {
+					console.log($('#search').val()+' - '+data[0]['barcode']);
+					if ($('#search').val() == data[0]['barcode'] && 'thirdparty' == data[0]['object']) {
+						console.log("There is only 1 answer with barcode matching the search, so we change the thirdparty "+data[0]['rowid']);
+						ChangeThirdparty(data[0]['rowid']);
+					}
+					else if ('product' == data[0]['object'] && $('#search').val() == data[0]['barcode']) {
+						console.log("There is only 1 answer and we found search on a barcode, so we add the product in basket, qty="+data[0]['qty']);
+						ClickProduct(0, data[0]['qty'], 1);
+					}
+				}
+				if (eventKeyCode == keyCodeForEnter){
+					if (data.length == 0) {
+						$('#search').val('<?php
+						$langs->load('errors');
+						echo dol_escape_js($langs->transnoentitiesnoconv("ErrorRecordNotFoundShort"));
+						?> ('+search_term+')');
+						$('#search').select();
+					}
+					else ClearSearch(false);
+				}
+				// memorize search_term and start for pagination
+				$("#search_pagination").val($("#search").val());
+				if (search_start == 0) {
+					$("#prodiv<?php echo $MAXPRODUCT - 2; ?> span").hide();
+				}
+				else {
+					$("#prodiv<?php echo $MAXPRODUCT - 2; ?> span").show();
+					var search_start_less = Math.max(0, parseInt(search_start) - parseInt(<?php echo $MAXPRODUCT - 2;?>));
+					$("#search_start_less").val(search_start_less);
+				}
+				if (nbsearchresults != <?php echo $MAXPRODUCT - 2; ?>) {
+					$("#prodiv<?php echo $MAXPRODUCT - 1; ?> span").hide();
+				}
+				else {
+					$("#prodiv<?php echo $MAXPRODUCT - 1; ?> span").show();
+					var search_start_more = parseInt(search_start) + parseInt(<?php echo $MAXPRODUCT - 2;?>);
+					$("#search_start_more").val(search_start_more);
+				}
+			});
+		}, 500); // 500ms delay
+	}
+
+}
+
+/* Function called on an action into the PAD */
+function Edit(number) {
+	console.log("We click on PAD on key="+number);
+
+	if (typeof(selectedtext) == "undefined") {
+		return;	// We click on an action on the number pad but there is no line selected
+	}
+
+	var text=selectedtext+"<br> ";
+
+
+	if (number=='c') {
+		editnumber='';
+		Refresh();
+		$("#qty").html("<?php echo $langs->trans("Qty"); ?>").removeClass('clicked');
+		$("#price").html("<?php echo $langs->trans("Price"); ?>").removeClass('clicked');
+		$("#reduction").html("<?php echo $langs->trans("LineDiscountShort"); ?>").removeClass('clicked');
+		return;
+	} else if (number=='qty') {
+		if (editaction=='qty' && editnumber != '') {
+			$("#poslines").load("invoice.php?action=updateqty&token=<?php echo currentToken(); ?>&place="+place+"&idline="+selectedline+"&number="+editnumber, function() {
+				editnumber="";
+				//$('#poslines').scrollTop($('#poslines')[0].scrollHeight);
+				$("#qty").html("<?php echo $langs->trans("Qty"); ?>").removeClass('clicked');
+			});
+
+			setFocusOnSearchField();
+			return;
+		}
+		else {
+			editaction="qty";
+		}
+	} else if (number=='p') {
+		if (editaction=='p' && editnumber!="") {
+			$("#poslines").load("invoice.php?action=updateprice&token=<?php echo currentToken(); ?>&place="+place+"&idline="+selectedline+"&number="+editnumber, function() {
+				editnumber="";
+				//$('#poslines').scrollTop($('#poslines')[0].scrollHeight);
+				$("#price").html("<?php echo $langs->trans("Price"); ?>").removeClass('clicked');
+			});
+
+			ClearSearch(false);
+			return;
+		}
+		else {
+			editaction="p";
+		}
+	} else if (number=='r') {
+		if (editaction=='r' && editnumber!="") {
+			$("#poslines").load("invoice.php?action=updatereduction&token=<?php echo currentToken(); ?>&place="+place+"&idline="+selectedline+"&number="+editnumber, function() {
+				editnumber="";
+				//$('#poslines').scrollTop($('#poslines')[0].scrollHeight);
+				$("#reduction").html("<?php echo $langs->trans("LineDiscountShort"); ?>").removeClass('clicked');
+			});
+
+			ClearSearch(false);
+			return;
+		}
+		else {
+			editaction="r";
+		}
+	}
+	else {
+		editnumber=editnumber+number;
+	}
+	if (editaction=='qty'){
+		text=text+"<?php echo $langs->trans("Modify")." -> ".$langs->trans("Qty").": "; ?>";
+		$("#qty").html("OK").addClass("clicked");
+		$("#price").html("<?php echo $langs->trans("Price"); ?>").removeClass('clicked');
+		$("#reduction").html("<?php echo $langs->trans("LineDiscountShort"); ?>").removeClass('clicked');
+	}
+	if (editaction=='p'){
+		text=text+"<?php echo $langs->trans("Modify")." -> ".$langs->trans("Price").": "; ?>";
+		$("#qty").html("<?php echo $langs->trans("Qty"); ?>").removeClass('clicked');
+		$("#price").html("OK").addClass("clicked");
+		$("#reduction").html("<?php echo $langs->trans("LineDiscountShort"); ?>").removeClass('clicked');
+	}
+	if (editaction=='r'){
+		text=text+"<?php echo $langs->trans("Modify")." -> ".$langs->trans("LineDiscountShort").": "; ?>";
+		$("#qty").html("<?php echo $langs->trans("Qty"); ?>").removeClass('clicked');
+		$("#price").html("<?php echo $langs->trans("Price"); ?>").removeClass('clicked');
+		$("#reduction").html("OK").addClass("clicked");
+	}
+	$('#'+selectedline).find("td:first").html(text+editnumber);
+}
+
+
+function TakeposPrintingOrder(){
+	console.log("TakeposPrintingOrder output invoice to print order");
+	$("#poslines").load("invoice.php?action=order&token=<?php echo currentToken();?>&place="+place, function() {
+		//$('#poslines').scrollTop($('#poslines')[0].scrollHeight);
+	});
+}
+
+function TakeposPrintingTemp(){
+	console.log("TakeposPrintingTemp");
+	$("#poslines").load("invoice.php?action=temp&token=<?php echo currentToken();?>&place="+place, function() {
+		//$('#poslines').scrollTop($('#poslines')[0].scrollHeight);
+	});
+}
+
+function OpenDrawer(){
+	console.log("OpenDrawer call ajax url http://<?php print getDolGlobalString('TAKEPOS_PRINT_SERVER'); ?>:8111/print");
+	$.ajax({
+		type: "POST",
+		data: { token: 'notrequired' },
+		<?php
+		if (getDolGlobalString('TAKEPOS_PRINT_SERVER') && filter_var($conf->global->TAKEPOS_PRINT_SERVER, FILTER_VALIDATE_URL) == true) {
+			echo "url: '".getDolGlobalString('TAKEPOS_PRINT_SERVER', 'localhost')."/printer/drawer.php',";
+		} else {
+			echo "url: 'http://".getDolGlobalString('TAKEPOS_PRINT_SERVER', 'localhost').":8111/print',";
+		}
+		?>
+		data: "opendrawer"
+	});
+}
+
+/* Click on button to open drawer */
+function DolibarrOpenDrawer() {
+	console.log("DolibarrOpenDrawer call ajax url /takepos/ajax/ajax.php?action=opendrawer&token=<?php echo currentToken();?>&term=<?php print urlencode(empty($_SESSION["takeposterminal"]) ? '' : $_SESSION["takeposterminal"]); ?>");
+	$.ajax({
+		type: "GET",
+		data: { token: '<?php echo currentToken(); ?>' },
+		url: "<?php print DOL_URL_ROOT.'/takepos/ajax/ajax.php?action=opendrawer&token='.currentToken().'&term='.urlencode(empty($_SESSION["takeposterminal"]) ? '' : $_SESSION["takeposterminal"]); ?>",
+	});
+}
+
+function MoreActions(totalactions) {
+	for (i = 0; i <= totalactions; i++) {
+		$("#action" + i).toggle();
+	}
+	$("#actionnext").toggle();
+	$("#actionprevious").toggle();
+}
+
+function ControlCashOpening()
+{
+	$.colorbox({href:"../compta/cashcontrol/cashcontrol_card.php?action=create&contextpage=takepos", width:"90%", height:"60%", transition:"none", iframe:"true", title:"<?php echo $langs->trans("NewCashFence"); ?>"});
+}
+
+function CloseCashFence(rowid)
+{
+	$.colorbox({href:"../compta/cashcontrol/cashcontrol_card.php?id="+rowid+"&contextpage=takepos", width:"90%", height:"90%", transition:"none", iframe:"true", title:"<?php echo $langs->trans("NewCashFence"); ?>"});
+}
+
+function CashReport(rowid)
+{
+	$.colorbox({href:"../compta/cashcontrol/report.php?id="+rowid+"&contextpage=takepos", width:"60%", height:"90%", transition:"none", iframe:"true", title:"<?php echo $langs->trans("CashReport"); ?>"});
+}
+
+/*
+ * TakePOS Popup
+ * Open the <div id='ModalID'>in a popup. Example with ModalID='ModalCreditNote'
+ */
+function ModalBox(ModalID)
+{
+	var modal = document.getElementById(ModalID);
+	modal.style.display = "block";
+}
+
+function DirectPayment(){
+	console.log("DirectPayment");
+	$("#poslines").load("invoice.php?place="+place+"&action=valid&token=<?php echo currentToken(); ?>&pay=LIQ", function() {
+		$('#invoiceid').val("");
+	});
+}
+
+function FullScreen() {
+	document.documentElement.requestFullscreen();
+}
+
+function WeighingScale(callback) {
+	console.log("Weighing Scale: invoiceid = " + placeid + ", lineid = " + selectedline);
+	<?php if (getDolGlobalString('TAKEPOS_CONNECTOR_TO_WHB_SCALE')) {?>
+		<?php if (getDolGlobalString('WEIGHINGSCALE_PROTOCOL') == "diag06") { ?>
+			// Protocole Dialog-06, il a besoin du prix unitaire, le demander s'il manque
+			var urlProduct;
+			if (idproduct == "" && selectedline > 0) {
+				urlProduct = "<?php echo DOL_URL_ROOT; ?>/api/index.php/takeposconnector/invoices/" + placeid + "/lines/" + selectedline + "/product";
+			} else {
+				urlProduct = "<?php echo DOL_URL_ROOT; ?>/api/index.php/products/" + idproduct;
+			}
+			$.ajax({
+				type: "GET",
+				headers: { "DOLAPIKEY": '<?php echo $user->api_key; ?>' },
+				url: urlProduct,
+			})
+			.done(function(product) {
+				if (callback === undefined) {
+					callback = function(qty) {
+						$("#poslines").load("invoice.php?token=<?php echo currentToken(); ?>&action=updateqty&place="+place+"&idline="+selectedline+"&number="+qty);
+					};
+				}
+				if (product.fk_unit == "2") {
+					askForWeight(product.multiprices_ttc[1], callback, function (errorMessage) {
+						console.log("Erreur: " + errorMessage);
+					});
+				}
+			});
+		<?php } else { ?>
+			// Protocole par défaut de takeposconnector: réception continue du poids/stabilité
+			editnumber = globalWeight;
+			$("#poslines").load("invoice.php?token=<?php echo currentToken(); ?>&action=updateqty&place="+place+"&idline="+selectedline+"&number="+editnumber, function() {
+				editnumber="";
+			});
+		<?php } ?>
+	<?php } else { ?> // utilisation du new TakePOS-Connector PHP: envoie "$" à la balance pour avoir le poids
+	$.ajax({
+		type: "POST",
+		data: { token: 'notrequired' },
+		url: '<?php print getDolGlobalString('TAKEPOS_PRINT_SERVER'); ?>/scale/index.php',
+	})
+	.done(function( editnumber ) {
+		$("#poslines").load("invoice.php?token=<?php echo currentToken(); ?>&action=updateqty&place="+place+"&idline="+selectedline+"&number="+editnumber, function() {
+				editnumber="";
+			});
+	});
+	<?php } ?>
+}
+
+$( document ).ready(function() {
+	PrintCategories(0);
+	LoadProducts(0);
+	Refresh();
+	<?php
+	// IF NO TERMINAL SELECTED
+	if (empty($_SESSION["takeposterminal"]) || $_SESSION["takeposterminal"] == "") {
+		print "ModalBox('ModalTerminal');";
+	}
+
+	if (getDolGlobalString('TAKEPOS_CONTROL_CASH_OPENING') && !empty($_SESSION["takeposterminal"])) {
+		// Look for any cash control fence created today on this terminal, regardless of its status,
+		// so the auto-open popup only fires on the first cash control of a calendar day. Without this,
+		// refreshing the browser the same day after closing a fence used to immediately re-fire the
+		// popup because the closed fences were filtered out by the status check (#38597).
+		$sql = "SELECT rowid, status FROM ".MAIN_DB_PREFIX."pos_cash_fence WHERE";
+		$sql .= " entity = ".((int) $conf->entity)." AND ";
+		$sql .= " posnumber = ".((int) $_SESSION["takeposterminal"])." AND ";
+		$sql .= " date_creation > '".$db->idate(dol_get_first_hour(dol_now()))."'";
+		$resql = $db->query($sql);
+		if ($resql) {
+			$obj = $db->fetch_object($resql);
+			// If there is no cash control from today open it
+			if (!isset($obj->rowid) || is_null($obj->rowid)) {
+				print "ControlCashOpening();";
+			}
+		}
+	}
+	?>
+
+	/* For Header Scroll */
+	var elem1 = $("#topnav-left")[0];
+	var elem2 = $("#topnav-right")[0];
+	var checkOverflow = function() {
+		if (scrollBars().horizontal) $("#topnav").addClass("overflow");
+		else  $("#topnav").removeClass("overflow");
+	}
+
+	var scrollBars = function(){
+		var container= $('#topnav')[0];
+		return {
+			vertical:container.scrollHeight > container.clientHeight,
+			horizontal:container.scrollWidth > container.clientWidth
+		}
+	}
+
+	$(window).resize(function(){
+		checkOverflow();
+	});
+
+	   let resizeObserver = new ResizeObserver(() => {
+		   checkOverflow();
+	   });
+		  resizeObserver.observe(elem1);
+	   resizeObserver.observe(elem2);
+	checkOverflow();
+
+	var pressTimer = [];
+	var direction = 1;
+	var step = 200;
+
+	$(".indicator").mousedown(function(){
+		direction = $(this).hasClass("left") ? -1 : 1;
+		scrollTo();
+		pressTimer.push(setInterval(scrollTo, 100));
+	});
+
+	$(".indicator").mouseup(function(){
+		pressTimer.forEach(clearInterval);
+	});
+
+	$("body").mouseup(function(){
+		pressTimer.forEach(clearInterval);
+		console.log("body mouseup");
+	});
+
+	function scrollTo(){
+		console.log("here");
+		var pos = $("#topnav").scrollLeft();
+		document.getElementById("topnav").scrollTo({ left: $("#topnav").scrollLeft() + direction * step, behavior: 'smooth' })
+	}
+
+	$("#topnav").scroll(function(){
+		if (($("#topnav").offsetWidth + $("#topnav").scrollLeft >= $("#topnav").scrollWidth)) {
+			console.log("end");
+		}
+	});
+	/* End Header Scroll */
+});
+</script>
+
+<div class="container">
+
+<?php
+if (!getDolGlobalString('TAKEPOS_HIDE_HEAD_BAR')) {
+	?>
+	<div class="header">
+		<div id="topnav" class="topnav">
+			<div id="topnav-left" class="topnav-left">
+				<div class="inline-block valignmiddle">
+				<a class="topnav-terminalhour" onclick="ModalBox('ModalTerminal')">
+				<span class="fa fa-cash-register"></span>
+				<span class="hideonsmartphone">
+				<?php
+				if (!empty($_SESSION["takeposterminal"])) {
+					echo getDolGlobalString("TAKEPOS_TERMINAL_NAME_".$_SESSION["takeposterminal"], $langs->trans("TerminalName", $_SESSION["takeposterminal"]));
+				}
+				?>
+				</span>
+				<?php
+				echo '<span class="hideonsmartphone"> - '.dol_print_date(dol_now(), "day").'</span>'; ?>
+				</a>
+				<?php
+				if (isModEnabled('multicurrency')) {
+					print '<a class="valignmiddle tdoverflowmax100" id="multicurrency" onclick="ModalBox(\'ModalCurrency\')" title=""><span class="fas fa-coins paddingrightonly"></span>';
+					print '<span class="hideonsmartphone">'.$langs->trans("Currency").'</span>';
+					print '</a>';
+				} ?>
+				</div>
+				<!-- section for customer -->
+				<div class="inline-block valignmiddle" id="customerandsales"></div>
+				<input type="hidden" id="idcustomer" value="">
+				<!-- section for shopping carts -->
+				<div class="inline-block valignmiddle" id="shoppingcart"></div>
+				<!-- More info about customer -->
+				<div class="inline-block valignmiddle tdoverflowmax150onsmartphone" id="moreinfo"></div>
+				<?php
+				if (isModEnabled('stock')) {
+					?>
+				<!-- More info about warehouse -->
+				<div class="inline-block valignmiddle tdoverflowmax150onsmartphone" id="infowarehouse"></div>
+					<?php
+				} ?>
+			</div>
+			<div id="topnav-right" class="topnav-right">
+				<?php
+				$reshook = $hookmanager->executeHooks('takepos_login_block_other');
+				if ($reshook == 0) {  //Search method
+					?>
+					<div class="login_block_other takepos">
+					<input type="text" id="search" name="search" class="input-nobottom" onkeyup="Search2('<?php echo dol_escape_js($keyCodeForEnter); ?>', null);" placeholder="<?php echo dol_escape_htmltag($langs->trans("Search")); ?>" autofocus>
+					<a onclick="ClearSearch(false);" class="nohover"><span class="fa fa-backspace"></span></a>
+					<a href="<?php echo DOL_URL_ROOT.'/'; ?>" target="backoffice" rel="opener"><!-- we need rel="opener" here, we are on same domain and we need to be able to reuse this tab several times -->
+					<span class="fas fa-home"></span></a>
+					<?php if (empty($conf->dol_use_jmobile)) { ?>
+					<a class="hideonsmartphone" onclick="FullScreen();" title="<?php echo dol_escape_htmltag($langs->trans("ClickFullScreenEscapeToLeave")); ?>"><span class="fa fa-expand-arrows-alt"></span></a>
+					<?php } ?>
+					</div>
+					<?php
+				}
+				?>
+				<div class="login_block_user">
+				<?php
+				print top_menu_user(1, DOL_URL_ROOT.'/user/logout.php?token='.newToken().'&urlfrom='.urlencode('/takepos/?setterminal='.((int) $term)));
+				?>
+				</div>
+			</div>
+			<div class="arrows">
+				<span class="indicator left"><i class="fa fa-arrow-left"></i></span>
+				<span class="indicator right"><i class="fa fa-arrow-right"></i></span>
+			</div>
+		</div>
+	</div>
+	<?php
+}
+?>
+
+<!-- Modal terminal box -->
+<div id="ModalTerminal" class="modal">
+	<div class="modal-content">
+		<div class="modal-header">
+		<?php
+		if (!getDolGlobalString('TAKEPOS_FORCE_TERMINAL_SELECT')) {
+			?>
+			<span class="close" href="#" onclick="document.getElementById('ModalTerminal').style.display = 'none';">&times;</span>
+			<?php
+		} ?>
+		<h3><?php print $langs->trans("TerminalSelect"); ?></h3>
+	</div>
+	<div class="modal-body">
+		<button type="button" class="block" onclick="location.href='index.php?setterminal=1'"><?php print getDolGlobalString("TAKEPOS_TERMINAL_NAME_1", $langs->trans("TerminalName", 1)); ?></button>
+		<?php
+		$nbloop = getDolGlobalInt('TAKEPOS_NUM_TERMINALS');
+		for ($i = 2; $i <= $nbloop; $i++) {
+			print '<button type="button" class="block" onclick="location.href=\'index.php?setterminal='.$i.'\'">'.getDolGlobalString("TAKEPOS_TERMINAL_NAME_".$i, $langs->trans("TerminalName", $i)).'</button>';
+		}
+		?>
+	</div>
+</div>
+</div>
+
+<!-- Modal multicurrency box -->
+<?php if (isModEnabled('multicurrency')) { ?>
+<div id="ModalCurrency" class="modal">
+	<div class="modal-content">
+		<div class="modal-header">
+			<span class="close" href="#" onclick="document.getElementById('ModalCurrency').style.display = 'none';">&times;</span>
+			<h3><?php print $langs->trans("SetMultiCurrencyCode"); ?></h3>
+		</div>
+		<div class="modal-body">
+			<?php
+			$sql = 'SELECT code FROM '.MAIN_DB_PREFIX.'multicurrency';
+			$sql .= " WHERE entity IN ('".getEntity('multicurrency')."')";
+			$resql = $db->query($sql);
+			if ($resql) {
+				while ($obj = $db->fetch_object($resql)) {
+					print '<button type="button" class="block" onclick="location.href=\'index.php?setcurrency='.urlencode($obj->code).'\'">'.$obj->code.'</button>';
+				}
+			}
+			?>
+		</div>
+	</div>
+</div>
+<?php } ?>
+
+<!-- Modal popup to create a Credit Note -->
+<div id="ModalCreditNote" class="modal">
+	<div class="modal-content">
+		<div class="modal-header">
+		<span class="close" href="#" onclick="document.getElementById('ModalCreditNote').style.display = 'none';">&times;</span>
+		<h3><?php print $langs->trans("invoiceAvoirWithLines"); ?></h3>
+	</div>
+	<div class="modal-body">
+		<button type="button" class="block" onclick="CreditNote(); document.getElementById('ModalCreditNote').style.display = 'none';"><?php print $langs->trans("Yes"); ?></button>
+		<button type="button" class="block" onclick="document.getElementById('ModalCreditNote').style.display = 'none';"><?php print $langs->trans("No"); ?></button>
+	</div>
+</div>
+</div>
+
+<!-- Modal Note -->
+<div id="ModalNote" class="modal">
+	<div class="modal-content">
+		<div class="modal-header">
+		<span class="close" href="#" onclick="document.getElementById('ModalNote').style.display = 'none';">&times;</span>
+		<h3><?php print $langs->trans("Note"); ?></h3>
+	</div>
+	<div class="modal-body">
+		<input type="text" class="block" id="textinput">
+		<button type="button" class="block" onclick="SetNote(); document.getElementById('ModalNote').style.display = 'none';">OK</button>
+	</div>
+</div>
+</div>
+
+	<div class="row1<?php if (!getDolGlobalString('TAKEPOS_HIDE_HEAD_BAR')) {
+		print 'withhead';
+					} ?>">
+
+		<div id="poslines" class="div1">
+		</div>
+
+		<div class="div2">
+			<button type="button" class="calcbutton" onclick="Edit(7);">7</button>
+			<button type="button" class="calcbutton" onclick="Edit(8);">8</button>
+			<button type="button" class="calcbutton" onclick="Edit(9);">9</button>
+			<button type="button" id="qty" class="calcbutton2" onclick="Edit('qty')"><?php echo $langs->trans("Qty"); ?></button>
+			<button type="button" class="calcbutton" onclick="Edit(4);">4</button>
+			<button type="button" class="calcbutton" onclick="Edit(5);">5</button>
+			<button type="button" class="calcbutton" onclick="Edit(6);">6</button>
+			<button type="button" id="price" class="calcbutton2" onclick="Edit('p')"><?php echo $langs->trans("Price"); ?></button>
+			<button type="button" class="calcbutton" onclick="Edit(1);">1</button>
+			<button type="button" class="calcbutton" onclick="Edit(2);">2</button>
+			<button type="button" class="calcbutton" onclick="Edit(3);">3</button>
+			<button type="button" id="reduction" class="calcbutton2" onclick="Edit('r')"><?php echo $langs->trans("LineDiscountShort"); ?></button>
+			<button type="button" class="calcbutton" onclick="Edit(0);">0</button>
+			<button type="button" class="calcbutton" onclick="Edit('.')">.</button>
+			<button type="button" class="calcbutton poscolorblue" onclick="Edit('c')">C</button>
+			<?php if ($user->hasRight('takepos', 'editlines')) { ?>
+			<button type="button" class="calcbutton2 poscolordelete" id="delete" onclick="deleteline()"><span class="fa fa-trash"></span></button>
+			<?php } ?>
+		</div>
+
+<?php
+
+// Dependency modulecheck
+if (!isModEnabled('invoice')) {
+	setEventMessages($langs->trans("ErrorModuleSetupNotComplete", $langs->transnoentitiesnoconv("Invoice")), null, 'errors');
+}
+
+// TakePOS setup check
+if (isset($_SESSION["takeposterminal"]) && $_SESSION["takeposterminal"]) {
+	$sql = "SELECT code, libelle FROM " . MAIN_DB_PREFIX . "c_paiement";
+	$sql .= " WHERE entity IN (" . getEntity('c_paiement') . ")";
+	$sql .= " AND active = 1";
+	$sql .= " ORDER BY libelle";
+
+	$resql = $db->query($sql);
+	$paiementsModes = array();
+	if ($resql) {
+		while ($obj = $db->fetch_object($resql)) {
+			$paycode = $obj->code;
+			if ($paycode == 'LIQ') {
+				$paycode = 'CASH';
+			}
+			if ($paycode == 'CHQ') {
+				$paycode = 'CHEQUE';
+			}
+
+			$constantforkey = "CASHDESK_ID_BANKACCOUNT_" . $paycode . $_SESSION["takeposterminal"];
+			//var_dump($constantforkey.' '.getDolGlobalInt($constantforkey));
+			if (getDolGlobalInt($constantforkey) > 0) {
+				array_push($paiementsModes, $obj);
+			}
+		}
+	}
+
+	if (empty($paiementsModes) && isModEnabled("bank")) {
+		$langs->load('errors');
+		setEventMessages($langs->trans("ErrorModuleSetupNotComplete", $langs->transnoentitiesnoconv("TakePOS")), null, 'errors');
+		setEventMessages($langs->trans("ProblemIsInSetupOfTerminal", $_SESSION["takeposterminal"]), null, 'errors');
+	}
+}
+
+if (count($maincategories) == 0) {
+	if (getDolGlobalInt('TAKEPOS_ROOT_CATEGORY_ID') > 0) {
+		$tmpcategory = new Categorie($db);
+		$tmpcategory->fetch(getDolGlobalInt('TAKEPOS_ROOT_CATEGORY_ID'));
+		setEventMessages($langs->trans("TakeposNeedsAtLeastOnSubCategoryIntoParentCategory", $tmpcategory->label), null, 'errors');
+	} else {
+		setEventMessages($langs->trans("TakeposNeedsCategories"), null, 'errors');
+	}
+}
+// User menu and external TakePOS modules
+$menus = array();
+$r = 0;
+
+if (! getDolGlobalString('TAKEPOS_HIDE_HISTORY')) {
+	$menus[$r++] = array('title' => '<span class="fa fa-history paddingrightonly"></span><div class="trunc">'.$langs->trans("History").'</div>', 'action' => 'History();');
+}
+
+if (getDolGlobalString('TAKEPOS_HIDE_HEAD_BAR')) {
+	if (getDolGlobalString('TAKEPOS_CHOOSE_CONTACT')) {
+		$menus[$r++] = array('title' => '<span class="far fa-building paddingrightonly"></span><div class="trunc">'.$langs->trans("Contact").'</div>', 'action' => 'Contact();');
+	} else {
+		$menus[$r++] = array('title' => '<span class="far fa-building paddingrightonly"></span><div class="trunc">'.$langs->trans("Customer").'</div>', 'action' => 'Customer();');
+	}
+}
+
+if (!getDolGlobalString('TAKEPOS_BAR_RESTAURANT')) {
+	$menus[$r++] = array('title' => '<span class="fa fa-layer-group paddingrightonly"></span><div class="trunc">'.$langs->trans("New").'</div>', 'action' => 'New();');
+} else {
+	// BAR RESTAURANT specific menu
+	$menus[$r++] = array('title' => '<span class="fa fa-layer-group paddingrightonly"></span><div class="trunc">'.$langs->trans("Place").'</div>', 'action' => 'Floors();');
+}
+
+// Add a non predefined product
+if (!getDolGlobalString('TAKEPOS_NO_FREE_ZONE_PRODUCT')) {
+	$menus[$r++] = array('title' => '<span class="fa fa-cube paddingrightonly"></span><div class="trunc">'.$langs->trans("FreeZone").'</div>', 'action' => 'FreeZone();');
+}
+
+// BAR RESTAURANT specific menu "Print on kitchen/order printer"
+if (getDolGlobalString('TAKEPOS_BAR_RESTAURANT')) {
+	if (getDolGlobalString('TAKEPOS_SUPPLEMENTS')) {
+		$menus[$r++] = array('title' => '<span class="fa fa-cube  paddingrightonly"></span><div class="trunc">'.$langs->trans("ProductSupplements").'</div>', 'action' => 'LoadProducts(\'supplements\');');
+	}
+
+	if (getDolGlobalString('TAKEPOS_ORDER_PRINTERS')) {
+		$menus[$r++] = array('title' => '<span class="fa fa-blender-phone paddingrightonly"></span><div class="trunc">'.$langs->trans("SentOrderToKitchen").'</span>', 'action' => 'TakeposPrintingOrder();');
+	}
+}
+
+// Add a discount
+$menus[$r++] = array('title' => '<span class="fa fa-percent paddingrightonly"></span><div class="trunc">'.$langs->trans("InvoiceDiscountShort").'</div>', 'action' => 'Reduction();');
+
+if (!getDolGlobalString('TAKEPOS_NO_SPLIT_SALE')) {
+	$menus[$r++] = array('title' => '<span class="fas fa-cut paddingrightonly"></span><div class="trunc">'.$langs->trans("SplitSale").'</div>', 'action' => 'Split();');
+}
+
+// Last action that close the sell (payments)
+$menus[$r++] = array('title' => '<span class="far fa-money-bill-alt paddingrightonly"></span><div class="trunc">'.$langs->trans("Payment").'</div>', 'action' => 'CloseBill();');
+if (getDolGlobalString('TAKEPOS_DIRECT_PAYMENT')) {
+	$menus[$r++] = array('title' => '<span class="far fa-money-bill-alt paddingrightonly"></span><div class="trunc">'.$langs->trans("DirectPayment").' <span class="opacitymedium">('.$langs->trans("Cash").')</span></div>', 'action' => 'DirectPayment();');
+}
+
+$customprinterallowed = false;
+$customprinttemplateallowed = true;
+
+// BAR RESTAURANT specific menu
+if (getDolGlobalString('TAKEPOS_BAR_RESTAURANT')) {
+	// Button to print receipt before payment
+	$customprinterallowed = true;
+	$customprinttemplateallowed = true;
+}
+
+include_once DOL_DOCUMENT_ROOT.'/blockedlog/lib/blockedlog.lib.php';
+if (isALNERunningVersion()) {
+	// Custom printer may be allowed if mandatory information in template are guaranteed. For the moment, we prefer not allow this.
+	$customprinttemplateallowed = false;
+}
+
+// Button to print receipt
+// This section should be same than into invoice.php
+if (getDolGlobalString('TAKEPOS_PRINT_METHOD') == "takeposconnector") {		// deprecated method
+	if (getDolGlobalString('TAKEPOS_PRINT_SERVER') && filter_var(getDolGlobalString('TAKEPOS_PRINT_SERVER'), FILTER_VALIDATE_URL) == true) {
+		// If TAKEPOS_PRINT_SERVER is an URL
+		$menus[$r++] = array('title' => '<span class="fa fa-receipt paddingrightonly"></span><div class="trunc">'.$langs->trans("PrintTicket").'</div>', 'action' => 'PrintByESCPOSOld(placeid);');
+	} else {
+		// If TAKEPOS_PRINT_SERVER is an IP
+		// Print by calling the receipt.php to get HTML content and send the HTML content to TAKEPOS_PRINT_SERVER:8111/print
+		$menus[$r++] = array('title' => '<span class="fa fa-receipt paddingrightonly"></span><div class="trunc">'.$langs->trans("PrintTicket").'</div>', 'action' => 'PrintHTMLToSlashPrint(placeid);');
+	}
+} elseif ($customprinterallowed && $customprinttemplateallowed && (isModEnabled('receiptprinter') && getDolGlobalInt('TAKEPOS_PRINTER_TO_USE'.$term) > 0) || getDolGlobalString('TAKEPOS_PRINT_METHOD') == "receiptprinter") {		// @phpstan-ignore-line
+	// Button Print Receipt on special custom printer using custom template
+	$nameOfPrinter = dol_getIdFromCode($db, getDolGlobalInt('TAKEPOS_PRINTER_TO_USE'.$term), 'printer_receipt', 'rowid', 'name', 1);
+	$menus[$r++] = array('title' => '<div title="'.dolPrintHTMLForAttribute($langs->trans("PrintOn", $nameOfPrinter)).'"><span class="fa fa-receipt paddingrightonly"></span><div class="trunc">'.$langs->trans("PrintTicket").'</div></div>', 'action' => 'PrintByESCPOS(placeid);');
+} else {
+	// Button Print Receipt on browser
+	$menus[$r++] = array('title' => '<span class="fa fa-receipt paddingrightonly"></span><div class="trunc">'.$langs->trans("PrintTicket").'</div>', 'action' => 'PrintByBrowser(placeid);');
+}
+
+if (getDolGlobalString('TAKEPOS_PRINT_METHOD') == "takeposconnector" && getDolGlobalString('TAKEPOS_ORDER_NOTES') == 1) {
+	$menus[$r++] = array('title' => '<span class="fa fa-sticky-note paddingrightonly"></span><div class="trunc">'.$langs->trans("OrderNotes").'</div>', 'action' => 'TakeposOrderNotes();');
+}
+
+
+if (getDolGlobalString('TAKEPOS_PRINT_METHOD') == "takeposconnector") {
+	$menus[$r++] = array('title' => '<span class="fa fa-receipt paddingrightonly"></span><div class="trunc">'.$langs->trans("DOL_OPEN_DRAWER").'</div>', 'action' => 'OpenDrawer();');
+}
+if (getDolGlobalInt('TAKEPOS_ADD_BUTTON_OPEN_DRAWER'.$term) > 0) {
+	$menus[$r++] = array(
+		'title' => '<span class="fa fa-receipt paddingrightonly"></span><div class="trunc">'.$langs->trans("DOL_OPEN_DRAWER").'</div>',
+		'action' => 'DolibarrOpenDrawer();',
+	);
+}
+
+// If there is an open cash control started
+$sql = "SELECT rowid, status, entity FROM ".MAIN_DB_PREFIX."pos_cash_fence WHERE";
+$sql .= " entity = ".((int) $conf->entity)." AND ";
+$sql .= " posnumber = ".((int) empty($_SESSION["takeposterminal"]) ? 0 : $_SESSION["takeposterminal"])." AND ";
+$sql .= " date_creation > '".$db->idate(dol_get_first_hour(dol_now()))."'";
+$sql .= " AND status = 0";
+
+$resql = $db->query($sql);
+if ($resql) {
+	$num = $db->num_rows($resql);
+	if ($num) {
+		$obj = $db->fetch_object($resql);
+		$menus[$r++] = array('title' => '<span class="fas fa-file-invoice-dollar paddingrightonly"></span><div class="trunc">'.$langs->trans("CashReport").'</div>', 'action' => 'CashReport('.$obj->rowid.');');
+		if ($obj->status == 0) {
+			$menus[$r++] = array('title' => '<span class="fas fa-cash-register paddingrightonly"></span><div class="trunc">'.$langs->trans("CloseCashFence").'</div>', 'action' => 'CloseCashFence('.$obj->rowid.');');
+		}
+	}
+}
+
+if (getDolGlobalString('TAKEPOS_HIDE_HEAD_BAR')) {
+	$menus[$r++] = array('title' => '<span class="fa fa-sign-out-alt pictofixedwidth"></span><div class="trunc">'.$langs->trans("Logout").'</div>', 'action' => 'window.location.href=\''.DOL_URL_ROOT.'/user/logout.php?token='.newToken().'\';');
+}
+
+if (getDolGlobalString('TAKEPOS_WEIGHING_SCALE')) {
+	$menus[$r++] = array('title' => '<span class="fa fa-balance-scale pictofixedwidth"></span><div class="trunc">'.$langs->trans("WeighingScale").'</div>', 'action' => 'WeighingScale();');
+}
+
+$parameters = array('menus' => $menus);
+$reshook = $hookmanager->executeHooks('ActionButtons', $parameters);
+if ($reshook == 0) {  //add buttons
+	if (is_array($hookmanager->resArray)) {
+		foreach ($hookmanager->resArray as $resArray) {
+			foreach ($resArray as $butmenu) {
+				$menus[$r++] = $butmenu;
+			}
+		}
+	}
+} elseif ($reshook == 1) {
+	$r = 0; //replace buttons
+	if (is_array($hookmanager->resArray)) {
+		foreach ($hookmanager->resArray as $resArray) {
+			foreach ($resArray as $butmenu) {
+				$menus[$r++] = $butmenu;
+			}
+		}
+	}
+}
+
+?>
+		<!-- Show buttons -->
+		<div id="dialogforpopuptakepos"></div>
+		<style>
+		/* Style de la popup */
+		#dialogforpopuptakepos {
+			display: none;
+			position: fixed;
+			top: 20px;
+			right: 20px;
+			background: #333;
+			color: #fff;
+			padding: 15px 20px;
+			border-radius: 8px;
+			box-shadow: 0 0 10px rgba(0,0,0,0.3);
+			z-index: 1000;
+			font-family: sans-serif;
+		}
+		</style>
+
+		<div class="div3">
+		<?php
+		$i = 0;
+		foreach ($menus as $menu) {
+			$i++;
+			if (count($menus) > 12 and $i == 12) {
+				echo '<button style="'.(empty($menu['style']) ? '' : $menu['style']).'" type="button" id="actionnext" class="actionbutton" onclick="MoreActions('.count($menus).')">'.$langs->trans("Next").'</button>';
+				echo '<button style="display: none;" type="button" id="actionprevious" class="actionbutton" onclick="MoreActions('.count($menus).')">'.$langs->trans("Previous").'</button>';
+				echo '<button style="display: none;" type="button" id="action'.$i.'" class="actionbutton" onclick="'.(empty($menu['action']) ? '' : $menu['action']).'">'.$menu['title'].'</button>';
+			} elseif ($i > 12) {
+				echo '<button style="display: none;" type="button" id="action'.$i.'" class="actionbutton" onclick="'.(empty($menu['action']) ? '' : $menu['action']).'">'.$menu['title'].'</button>';
+				// TODO keep style but hide button
+			} else {
+				echo '<button style="'.(empty($menu['style']) ? '' : $menu['style']).'" type="button" id="action'.$i.'" class="actionbutton" onclick="'.(empty($menu['action']) ? '' : $menu['action']).'">'.$menu['title'].'</button>';
+			}
+		}
+
+		if (getDolGlobalString('TAKEPOS_HIDE_HEAD_BAR') && !getDolGlobalString('TAKEPOS_HIDE_SEARCH')) {
+			print '<!-- Show the search input text -->'."\n";
+			print '<div class="margintoponly">';
+			print '<input type="text" id="search" class="input-search-takepos input-nobottom" name="search" onkeyup="Search2(\''.dol_escape_js($keyCodeForEnter).'\', null);" style="width: 80%; width:calc(100% - 51px); font-size: 150%;" placeholder="'.dol_escape_htmltag($langs->trans("Search")).'" autofocus> ';
+			print '<a class="marginleftonly hideonsmartphone" onclick="ClearSearch(false);">'.img_picto('', 'searchclear.png').'</a>';
+			print '</div>';
+		}
+		?>
+		</div>
+	</div>
+
+	<div class="row2<?php if (!getDolGlobalString('TAKEPOS_HIDE_HEAD_BAR')) {
+		print 'withhead';
+					} ?>">
+
+		<!--  Show categories -->
+		<?php
+		if (getDolGlobalInt('TAKEPOS_HIDE_CATEGORIES') == 1) {
+			print '<div class="div4" style= "display: none;">';
+		} else {
+			print '<div class="div4">';
+		}
+
+		$count = 0;
+		while ($count < $MAXCATEG) {
+			?>
+			<div class="wrapper" <?php if ($count == ($MAXCATEG - 2)) {
+				echo 'onclick="MoreCategories(\'less\')"';
+								 } elseif ($count == ($MAXCATEG - 1)) {
+									 echo 'onclick="MoreCategories(\'more\')"';
+								 } else {
+									 echo 'onclick="LoadProducts('.$count.')"';
+								 } ?> id="catdiv<?php echo $count; ?>">
+				<?php
+				if ($count == ($MAXCATEG - 2)) {
+					//echo '<img class="imgwrapper" src="img/arrow-prev-top.png" height="100%" id="catimg'.$count.'" />';
+					echo '<span class="fa fa-chevron-left centerinmiddle" style="font-size: 5em; cursor: pointer;"></span>';
+				} elseif ($count == ($MAXCATEG - 1)) {
+					//echo '<img class="imgwrapper" src="img/arrow-next-top.png" height="100%" id="catimg'.$count.'" />';
+					echo '<span class="fa fa-chevron-right centerinmiddle" style="font-size: 5em; cursor: pointer;"></span>';
+				} else {
+					if (!getDolGlobalString('TAKEPOS_HIDE_CATEGORY_IMAGES')) {
+						echo '<img class="imgwrapper" id="catimg'.$count.'" />';
+					}
+				} ?>
+						<?php if ($count != $MAXCATEG - 2 && $count != $MAXCATEG - 1) { ?>
+				<div class="description" id="catdivdesc<?php echo $count; ?>">
+					<div class="description_content" id="catdesc<?php echo $count; ?>"></div>
+				</div>
+						<?php } ?>
+				<div class="catwatermark" id='catwatermark<?php echo $count; ?>'>...</div>
+			</div>
+					<?php
+					$count++;
+		}
+		?>
+		</div>
+
+		<!--  Show product -->
+		<div class="div5<?php if (getDolGlobalInt('TAKEPOS_HIDE_CATEGORIES') == 1) {
+			print ' centpercent';
+						} ?>">
+	<?php
+	$count = 0;
+
+	while ($count < $MAXPRODUCT) {
+		print '<div class="wrapper2'.(($count >= ($MAXPRODUCT - 2)) ? ' arrow' : '').'" id="prodiv'.$count.'" '; ?>
+															<?php if ($count == ($MAXPRODUCT - 2)) {
+																?> onclick="MoreProducts('less')" <?php
+															}
+															if ($count == ($MAXPRODUCT - 1)) {
+																?> onclick="MoreProducts('more')" <?php
+															} else {
+																echo 'onclick="ClickProduct('.((int) $count).')"';
+															} ?>>
+					<?php
+					if ($count == ($MAXPRODUCT - 2)) {
+						//echo '<img class="imgwrapper" src="img/arrow-prev-top.png" height="100%" id="proimg'.$count.'" />';
+						print '<span class="fa fa-chevron-left centerinmiddle" style="font-size: 5em; cursor: pointer;"></span>';
+					} elseif ($count == ($MAXPRODUCT - 1)) {
+						//echo '<img class="imgwrapper" src="img/arrow-next-top.png" height="100%" id="proimg'.$count.'" />';
+						print '<span class="fa fa-chevron-right centerinmiddle" style="font-size: 5em; cursor: pointer;"></span>';
+					} else {
+						if (!getDolGlobalString('TAKEPOS_HIDE_PRODUCT_PRICES')) {
+							print '<div class="" id="proprice'.$count.'"></div>';
+						}
+						if (getDolGlobalString('TAKEPOS_HIDE_PRODUCT_IMAGES')) {
+							print '<button type="button" id="probutton'.$count.'" class="productbutton" style="display: none;"></button>';
+						} else {
+							print '<img class="imgwrapper" title="" id="proimg'.$count.'">';
+						}
+					} ?>
+						<?php if ($count != $MAXPRODUCT - 2 && $count != $MAXPRODUCT - 1 && !getDolGlobalString('TAKEPOS_HIDE_PRODUCT_IMAGES')) { ?>
+					<div class="description" id="prodivdesc<?php echo $count; ?>">
+						<div class="description_content" id="prodesc<?php echo $count; ?>"></div>
+					</div>
+						<?php } ?>
+					<div class="catwatermark" id='prowatermark<?php echo $count; ?>'>...</div>
+				</div>
+						<?php
+						$count++;
+	}
+	?>
+				<input type="hidden" id="search_start_less" value="0">
+				<input type="hidden" id="search_start_more" value="0">
+				<input type="hidden" id="search_pagination" value="">
+		</div>
+	</div>
+</div>
+
+<!-- Max Ahorro Mayorista: Atajos rápidos TPV (F12 Buscar, F5 Peso manual, F8 Báscula, F7 Precio, Editar, Av Pág / Intro Cobrar e Imprimir) -->
+<style>
+#maxpos-shortcut-bar {
+	position: fixed;
+	bottom: 8px;
+	left: 10px;
+	right: 10px;
+	z-index: 950;
+	display: flex;
+	gap: 6px;
+	flex-wrap: wrap;
+	align-items: center;
+	font-family: Arial, sans-serif;
+	pointer-events: none;
+}
+#maxpos-shortcut-bar > * {
+	pointer-events: auto;
+}
+.maxpos-pill {
+	background: #1f3b5c;
+	color: #fff;
+	border: 1px solid #355c8a;
+	border-radius: 6px;
+	padding: 6px 10px;
+	font-size: 13px;
+	font-weight: 600;
+	cursor: pointer;
+	box-shadow: 0 2px 6px rgba(0,0,0,0.25);
+	transition: background 0.15s, transform 0.1s;
+}
+.maxpos-pill:hover {
+	background: #2c5282;
+}
+.maxpos-pill kbd {
+	background: #f6c945;
+	color: #111;
+	border-radius: 4px;
+	padding: 1px 5px;
+	margin-right: 5px;
+	font-size: 12px;
+	font-weight: 700;
+}
+.maxpos-pill.edit-btn {
+	background: #475569;
+	border-color: #64748b;
+}
+.maxpos-pill.edit-btn.active {
+	background: #d97706;
+	border-color: #f59e0b;
+	color: #fff;
+	box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.45);
+}
+.maxpos-pill.pay-btn {
+	background: #15803d;
+	border-color: #22c55e;
+}
+.maxpos-pill.pay-btn:hover {
+	background: #166534;
+}
+.maxpos-pill.scale-btn {
+	background: #0f766e;
+	border-color: #14b8a6;
+}
+.maxpos-pill.scale-btn:hover {
+	background: #115e59;
+}
+#maxpos-edit-banner {
+	display: none;
+	position: fixed;
+	top: 52px;
+	left: 12px;
+	z-index: 980;
+	background: #fff7ed;
+	border: 2px solid #f59e0b;
+	color: #78350f;
+	border-radius: 8px;
+	padding: 8px 12px;
+	font-family: Arial, sans-serif;
+	font-size: 13px;
+	font-weight: 700;
+	box-shadow: 0 6px 18px rgba(0,0,0,0.22);
+	max-width: 520px;
+}
+#maxpos-edit-banner.open {
+	display: block;
+}
+.maxpos-edit-banner-actions {
+	margin-top: 6px;
+	display: flex;
+	gap: 5px;
+	flex-wrap: wrap;
+}
+.maxpos-mini-btn {
+	background: #1f3b5c;
+	color: #fff;
+	border: none;
+	border-radius: 4px;
+	padding: 4px 8px;
+	font-size: 12px;
+	font-weight: 700;
+	cursor: pointer;
+}
+.maxpos-mini-btn.danger {
+	background: #dc2626;
+}
+.maxpos-mini-btn.close-edit {
+	background: #d97706;
+}
+body.maxpos-edit-mode .posinvoiceline {
+	cursor: pointer !important;
+	outline: 1px dashed #f59e0b;
+}
+body.maxpos-edit-mode .posinvoiceline:hover {
+	background-color: #fef3c7 !important;
+}
+body.maxpos-edit-mode .posinvoiceline.selected {
+	background-color: #fde68a !important;
+	outline: 2px solid #d97706 !important;
+}
+#maxpos-toast {
+	display: none;
+	position: fixed;
+	bottom: 54px;
+	left: 12px;
+	z-index: 10100;
+	background: #1e293b;
+	color: #fff;
+	border-left: 4px solid #f59e0b;
+	border-radius: 6px;
+	padding: 10px 14px;
+	font-family: Arial, sans-serif;
+	font-size: 13px;
+	font-weight: 600;
+	box-shadow: 0 8px 20px rgba(0,0,0,0.3);
+	max-width: 440px;
+}
+.maxpos-overlay {
+	display: none;
+	position: fixed;
+	inset: 0;
+	background: rgba(0, 0, 0, 0.58);
+	z-index: 10050;
+	align-items: center;
+	justify-content: center;
+	font-family: Arial, sans-serif;
+}
+.maxpos-overlay.open {
+	display: flex;
+}
+.maxpos-dialog {
+	background: #fff;
+	color: #222;
+	width: 92%;
+	max-width: 680px;
+	border-radius: 10px;
+	box-shadow: 0 12px 32px rgba(0,0,0,0.38);
+	overflow: hidden;
+	max-height: 94vh;
+	display: flex;
+	flex-direction: column;
+}
+.maxpos-dialog.compact {
+	max-width: 470px;
+}
+.maxpos-dialog.checkout {
+	max-width: 560px;
+}
+.maxpos-dialog.receipt {
+	max-width: 520px;
+}
+.maxpos-dialog-header {
+	background: #1f3b5c;
+	color: #fff !important;
+	padding: 12px 16px;
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	font-size: 16px;
+	font-weight: 700;
+}
+.maxpos-dialog-header span,
+.maxpos-dialog-header button {
+	color: #fff !important;
+}
+.maxpos-dialog-header.green {
+	background: #15803d;
+}
+.maxpos-dialog-header.teal {
+	background: #0f766e;
+}
+.maxpos-dialog-close {
+	background: transparent;
+	border: none;
+	color: #fff;
+	font-size: 24px;
+	line-height: 1;
+	cursor: pointer;
+}
+.maxpos-dialog-body {
+	padding: 16px;
+	overflow-y: auto;
+}
+.maxpos-input {
+	width: 100%;
+	box-sizing: border-box;
+	font-size: 22px;
+	padding: 10px 12px;
+	border: 2px solid #2c5282;
+	border-radius: 6px;
+	outline: none;
+}
+.maxpos-input:focus {
+	border-color: #0d6efd;
+	box-shadow: 0 0 0 3px rgba(13,110,253,0.18);
+}
+#maxpos-search-results {
+	margin-top: 10px;
+	max-height: 320px;
+	overflow-y: auto;
+	border: 1px solid #ddd;
+	border-radius: 6px;
+}
+.maxpos-search-table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 14px;
+}
+.maxpos-search-table th {
+	background: #f1f5f9;
+	text-align: left;
+	padding: 8px 10px;
+	position: sticky;
+	top: 0;
+	border-bottom: 1px solid #ddd;
+}
+.maxpos-search-table td {
+	padding: 8px 10px;
+	border-bottom: 1px solid #eee;
+	cursor: pointer;
+}
+.maxpos-search-table tr.active td,
+.maxpos-search-table tr:hover td {
+	background: #dbeafe;
+}
+.maxpos-prod-badge {
+	background: #eef4ff;
+	border: 1px solid #bfd7ff;
+	border-radius: 6px;
+	padding: 8px 10px;
+	margin-bottom: 12px;
+	font-size: 14px;
+	font-weight: 600;
+	color: #16325c;
+}
+.maxpos-prod-badge.editing {
+	background: #fff7ed;
+	border-color: #f59e0b;
+	color: #92400e;
+}
+.maxpos-quick-weights {
+	display: flex;
+	gap: 6px;
+	flex-wrap: wrap;
+	margin-top: 10px;
+}
+.maxpos-quick-btn {
+	background: #e2e8f0;
+	border: 1px solid #cbd5e1;
+	border-radius: 5px;
+	padding: 6px 10px;
+	font-size: 13px;
+	font-weight: 700;
+	cursor: pointer;
+	color: #1e293b;
+}
+.maxpos-quick-btn:hover {
+	background: #cbd5e1;
+}
+.maxpos-scale-lcd {
+	background: #0b1f1a;
+	color: #4ade80;
+	font-family: 'Courier New', Courier, monospace;
+	font-size: 38px;
+	font-weight: 700;
+	text-align: right;
+	padding: 12px 16px;
+	border-radius: 8px;
+	border: 2px solid #14b8a6;
+	letter-spacing: 1px;
+	margin-bottom: 10px;
+}
+.maxpos-scale-row {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	flex-wrap: wrap;
+	margin-bottom: 10px;
+}
+.maxpos-scale-status {
+	font-size: 12px;
+	font-weight: 700;
+	padding: 4px 8px;
+	border-radius: 4px;
+	background: #f1f5f9;
+	color: #475569;
+}
+.maxpos-scale-status.ok {
+	background: #dcfce7;
+	color: #166534;
+}
+.maxpos-scale-status.err {
+	background: #fee2e2;
+	color: #991b1b;
+}
+.maxpos-pay-summary {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 10px;
+	margin-bottom: 12px;
+}
+.maxpos-pay-box {
+	border-radius: 8px;
+	padding: 10px 12px;
+	text-align: center;
+}
+.maxpos-pay-box.total {
+	background: #1f3b5c;
+	color: #fff;
+}
+.maxpos-pay-box.change {
+	background: #15803d;
+	color: #fff;
+}
+.maxpos-pay-box.change.due {
+	background: #b45309;
+}
+.maxpos-pay-box-label {
+	font-size: 12px;
+	text-transform: uppercase;
+	opacity: 0.9;
+	letter-spacing: 0.5px;
+}
+.maxpos-pay-box-val {
+	font-size: 28px;
+	font-weight: 800;
+	margin-top: 2px;
+}
+.maxpos-pay-methods {
+	display: grid;
+	grid-template-columns: repeat(4, 1fr);
+	gap: 8px;
+	margin-bottom: 12px;
+}
+.maxpos-method-btn {
+	border: 2px solid #cbd5e1;
+	background: #f8fafc;
+	color: #1e293b;
+	border-radius: 8px;
+	padding: 9px 6px;
+	font-size: 13px;
+	font-weight: 700;
+	cursor: pointer;
+	text-align: center;
+}
+.maxpos-method-btn.active {
+	border-color: #15803d;
+	background: #dcfce7;
+	color: #14532d;
+}
+.maxpos-receipt-banner {
+	background: #dcfce7;
+	border: 1px solid #86efac;
+	border-radius: 8px;
+	padding: 10px 12px;
+	margin-bottom: 10px;
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+	color: #14532d;
+	font-size: 14px;
+	font-weight: 700;
+}
+.maxpos-receipt-frame-wrap {
+	background: #f1f5f9;
+	border: 1px solid #cbd5e1;
+	border-radius: 8px;
+	padding: 10px;
+	display: flex;
+	justify-content: center;
+}
+#maxpos-receipt-iframe {
+	width: 340px;
+	height: 410px;
+	border: 1px solid #94a3b8;
+	background: #fff;
+	border-radius: 4px;
+	box-shadow: 0 2px 10px rgba(0,0,0,0.12);
+}
+.maxpos-dialog-actions {
+	margin-top: 14px;
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+.maxpos-btn-primary {
+	background: #198754;
+	color: #fff;
+	border: none;
+	border-radius: 6px;
+	padding: 9px 16px;
+	font-size: 15px;
+	font-weight: 700;
+	cursor: pointer;
+}
+.maxpos-btn-primary:hover {
+	background: #157347;
+}
+.maxpos-btn-secondary {
+	background: #1f3b5c;
+	color: #fff;
+	border: none;
+	border-radius: 6px;
+	padding: 9px 14px;
+	font-size: 14px;
+	font-weight: 700;
+	cursor: pointer;
+	text-decoration: none;
+}
+.maxpos-btn-cancel {
+	background: #6c757d;
+	color: #fff;
+	border: none;
+	border-radius: 6px;
+	padding: 9px 14px;
+	font-size: 14px;
+	cursor: pointer;
+}
+.maxpos-hint {
+	margin-top: 8px;
+	font-size: 12px;
+	color: #555;
+}
+.maxpos-error {
+	margin-top: 8px;
+	color: #c92a2a;
+	font-size: 13px;
+	font-weight: 600;
+	display: none;
+}
+</style>
+
+<div id="maxpos-toast"></div>
+
+<div id="maxpos-edit-banner">
+	<div id="maxpos-edit-banner-text">✏️ MODO EDICIÓN ACTIVO — Haz clic en el producto del ticket que deseas modificar.</div>
+	<div class="maxpos-edit-banner-actions">
+		<button type="button" class="maxpos-mini-btn" onclick="MaxPosOpenWeight()">F5 Peso manual</button>
+		<button type="button" class="maxpos-mini-btn" onclick="MaxPosOpenScale()">F8 Báscula</button>
+		<button type="button" class="maxpos-mini-btn" onclick="MaxPosOpenPrice()">F7 Precio</button>
+		<button type="button" class="maxpos-mini-btn danger" onclick="MaxPosDeleteSelectedLine()">Eliminar línea</button>
+		<button type="button" class="maxpos-mini-btn close-edit" onclick="MaxPosToggleEditMode(false)">Terminar edición</button>
+	</div>
+</div>
+
+<div id="maxpos-shortcut-bar">
+	<button type="button" class="maxpos-pill" onclick="MaxPosOpenSearch()"><kbd>F12</kbd>Buscar</button>
+	<button type="button" class="maxpos-pill" onclick="MaxPosOpenWeight()"><kbd>F5</kbd>Peso manual</button>
+	<button type="button" class="maxpos-pill scale-btn" onclick="MaxPosOpenScale()"><kbd>F8</kbd>Peso electrónico</button>
+	<button type="button" class="maxpos-pill" onclick="MaxPosOpenPrice()"><kbd>F7</kbd>Cambiar precio</button>
+	<button type="button" id="maxpos-edit-toggle-btn" class="maxpos-pill edit-btn" onclick="MaxPosToggleEditMode()"><kbd>F4</kbd>Editar</button>
+	<button type="button" class="maxpos-pill pay-btn" onclick="MaxPosHandlePayOrPrint()"><kbd>Av Pág / Intro</kbd>Cobrar e Imprimir</button>
+	<?php if ($user->admin || $user->hasRight('produit', 'creer')) { ?>
+	<a class="maxpos-pill" style="background:#334155;border-color:#64748b;text-decoration:none;" href="<?php echo DOL_URL_ROOT; ?>/custom/maxpos/index.php" target="_blank">⚙️ Admin / Cierre Caja</a>
+	<?php } ?>
+</div>
+
+<!-- Modal F12: Buscar Producto -->
+<div id="MaxPosSearchModal" class="maxpos-overlay" role="dialog" aria-modal="true">
+	<div class="maxpos-dialog">
+		<div class="maxpos-dialog-header">
+			<span>Buscar producto (F12)</span>
+			<button type="button" class="maxpos-dialog-close" onclick="MaxPosCloseModals()">&times;</button>
+		</div>
+		<div class="maxpos-dialog-body">
+			<input type="text" id="maxpos-search-input" class="maxpos-input" placeholder="Escribe nombre, referencia o código de barras (ej: arroz, aceite, leche)..." autocomplete="off">
+			<div id="maxpos-search-results">
+				<table class="maxpos-search-table">
+					<thead>
+						<tr>
+							<th>Ref</th>
+							<th>Producto</th>
+							<th>Código barras</th>
+							<th style="text-align:right;">Precio</th>
+						</tr>
+					</thead>
+					<tbody id="maxpos-search-tbody"></tbody>
+				</table>
+			</div>
+			<div class="maxpos-hint">Usa <b>↑ / ↓</b> y <b>Enter</b> para agregar al ticket, o haz clic en un producto. <b>Esc</b> para cerrar.</div>
+		</div>
+	</div>
+</div>
+
+<!-- Modal F5: Peso / Cantidad Manual -->
+<div id="MaxPosWeightModal" class="maxpos-overlay" role="dialog" aria-modal="true">
+	<div class="maxpos-dialog compact">
+		<div class="maxpos-dialog-header">
+			<span>Peso / Cantidad manual (F5)</span>
+			<button type="button" class="maxpos-dialog-close" onclick="MaxPosCloseModals()">&times;</button>
+		</div>
+		<div class="maxpos-dialog-body">
+			<div id="maxpos-weight-prod" class="maxpos-prod-badge"></div>
+			<input type="text" id="maxpos-weight-input" class="maxpos-input" inputmode="decimal" placeholder="Ej: 1.5 o 0.750 (kg / unidades)" autocomplete="off">
+			<div class="maxpos-quick-weights">
+				<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyWeightValue('0.25')">0.25 kg</button>
+				<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyWeightValue('0.5')">0.5 kg</button>
+				<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyWeightValue('1')">1 kg</button>
+				<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyWeightValue('1.5')">1.5 kg</button>
+				<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyWeightValue('2')">2 kg</button>
+				<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyWeightValue('3')">3</button>
+				<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyWeightValue('6')">6</button>
+			</div>
+			<div id="maxpos-weight-error" class="maxpos-error"></div>
+			<div class="maxpos-hint">Escribe la cantidad o el peso manual y presiona <b>Enter</b>. Para báscula electrónica usa <b>F8</b>.</div>
+			<div class="maxpos-dialog-actions">
+				<button type="button" class="maxpos-btn-cancel" onclick="MaxPosCloseModals()">Cancelar (Esc)</button>
+				<button type="button" class="maxpos-btn-primary" onclick="MaxPosSubmitWeight()">Aplicar manual (Enter)</button>
+			</div>
+		</div>
+	</div>
+</div>
+
+<!-- Modal F8: Peso Electrónico (Báscula COM / USB) -->
+<div id="MaxPosScaleModal" class="maxpos-overlay" role="dialog" aria-modal="true">
+	<div class="maxpos-dialog compact">
+		<div class="maxpos-dialog-header teal">
+			<span>⚖️ Peso electrónico - Báscula (F8)</span>
+			<button type="button" class="maxpos-dialog-close" onclick="MaxPosCloseModals()">&times;</button>
+		</div>
+		<div class="maxpos-dialog-body">
+			<div id="maxpos-scale-prod" class="maxpos-prod-badge"></div>
+			<div id="maxpos-scale-lcd" class="maxpos-scale-lcd">0.000 kg</div>
+			<div class="maxpos-scale-row">
+				<button type="button" class="maxpos-btn-secondary" onclick="MaxPosConnectScale()">🔌 Conectar báscula (COM/USB)</button>
+				<button type="button" class="maxpos-quick-btn" onclick="MaxPosRequestScaleReading()">🔄 Leer peso</button>
+				<select id="maxpos-scale-baud" style="padding:6px;border-radius:4px;border:1px solid #cbd5e1;font-size:12px;">
+					<option value="9600">9600 bps</option>
+					<option value="4800">4800 bps</option>
+					<option value="2400">2400 bps</option>
+					<option value="19200">19200 bps</option>
+					<option value="115200">115200 bps</option>
+				</select>
+			</div>
+			<div class="maxpos-scale-row">
+				<span id="maxpos-scale-status" class="maxpos-scale-status">Báscula en espera (COM / USB teclado)</span>
+			</div>
+			<input type="text" id="maxpos-scale-input" class="maxpos-input" inputmode="decimal" placeholder="Lectura automática de báscula (kg)..." autocomplete="off">
+			<div id="maxpos-scale-error" class="maxpos-error"></div>
+			<div class="maxpos-hint">Conecta tu báscula serial (COM1/USB) una sola vez o recibe directo desde báscula USB-teclado. Presiona <b>Enter</b> para aplicar el peso al ticket.</div>
+			<div class="maxpos-dialog-actions">
+				<button type="button" class="maxpos-btn-cancel" onclick="MaxPosCloseModals()">Cancelar (Esc)</button>
+				<button type="button" class="maxpos-btn-primary" onclick="MaxPosSubmitScale()">Aplicar peso electrónico (Enter)</button>
+			</div>
+		</div>
+	</div>
+</div>
+
+<!-- Modal F7: Cambiar Precio -->
+<div id="MaxPosPriceModal" class="maxpos-overlay" role="dialog" aria-modal="true">
+	<div class="maxpos-dialog compact">
+		<div class="maxpos-dialog-header">
+			<span>Cambiar precio unitario (F7)</span>
+			<button type="button" class="maxpos-dialog-close" onclick="MaxPosCloseModals()">&times;</button>
+		</div>
+		<div class="maxpos-dialog-body">
+			<div id="maxpos-price-prod" class="maxpos-prod-badge"></div>
+			<input type="text" id="maxpos-price-input" class="maxpos-input" inputmode="decimal" placeholder="Nuevo precio en COP (ej: 4000)" autocomplete="off">
+			<div id="maxpos-price-error" class="maxpos-error"></div>
+			<div class="maxpos-hint">Ingresa el nuevo precio unitario con IVA incluido y presiona <b>Enter</b>.</div>
+			<div class="maxpos-dialog-actions">
+				<button type="button" class="maxpos-btn-cancel" onclick="MaxPosCloseModals()">Cancelar (Esc)</button>
+				<button type="button" class="maxpos-btn-primary" onclick="MaxPosSubmitPrice()">Aplicar precio (Enter)</button>
+			</div>
+		</div>
+	</div>
+</div>
+
+<!-- Modal Cobrar y Facturar en Caja (Intro / Av Pág) -->
+<div id="MaxPosCheckoutModal" class="maxpos-overlay" role="dialog" aria-modal="true">
+	<div class="maxpos-dialog checkout">
+		<div class="maxpos-dialog-header green">
+			<span>💰 Cobrar y Facturar en Caja (Intro)</span>
+			<button type="button" class="maxpos-dialog-close" onclick="MaxPosCloseModals()">&times;</button>
+		</div>
+		<div class="maxpos-dialog-body">
+			<div id="maxpos-checkout-meta" class="maxpos-prod-badge"></div>
+			<div class="maxpos-pay-summary">
+				<div class="maxpos-pay-box total">
+					<div class="maxpos-pay-box-label">Total a Pagar</div>
+					<div id="maxpos-checkout-total" class="maxpos-pay-box-val">$ 0</div>
+				</div>
+				<div id="maxpos-checkout-change-box" class="maxpos-pay-box change">
+					<div id="maxpos-checkout-change-label" class="maxpos-pay-box-label">Vuelto / Cambio</div>
+					<div id="maxpos-checkout-change" class="maxpos-pay-box-val">$ 0</div>
+				</div>
+			</div>
+
+			<div class="maxpos-pay-methods">
+				<button type="button" class="maxpos-method-btn active" data-pay="LIQ" onclick="MaxPosSelectPayMethod('LIQ')">💵 Efectivo</button>
+				<button type="button" class="maxpos-method-btn" data-pay="CB" onclick="MaxPosSelectPayMethod('CB')">💳 Tarjeta</button>
+				<button type="button" class="maxpos-method-btn" data-pay="VIR" onclick="MaxPosSelectPayMethod('VIR')">📱 Transf. / Nequi</button>
+				<button type="button" class="maxpos-method-btn" data-pay="delayed" onclick="MaxPosSelectPayMethod('delayed')">📝 Crédito / Fiado</button>
+			</div>
+
+			<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+				<label for="maxpos-pay-received" style="font-size:13px;font-weight:700;color:#334155;">Recibido del cliente (COP) — vacío = exacto:</label>
+				<div style="display:flex;align-items:center;gap:5px;">
+					<label for="maxpos-pay-date" style="font-size:12px;font-weight:700;color:#475569;">📅 Fecha factura:</label>
+					<input type="date" id="maxpos-pay-date" value="<?php echo date('Y-m-d'); ?>" style="padding:4px 7px;border:1px solid #94a3b8;border-radius:5px;font-size:13px;font-weight:700;">
+				</div>
+			</div>
+			<input type="text" id="maxpos-pay-received" class="maxpos-input" inputmode="decimal" placeholder="Ej: 50000 (Enter = pago exacto)" autocomplete="off">
+
+			<div class="maxpos-quick-weights">
+				<button type="button" class="maxpos-quick-btn" onclick="MaxPosSetCashAmount('exact')">Exacto</button>
+				<button type="button" class="maxpos-quick-btn" onclick="MaxPosSetCashAmount(2000)">$ 2.000</button>
+				<button type="button" class="maxpos-quick-btn" onclick="MaxPosSetCashAmount(5000)">$ 5.000</button>
+				<button type="button" class="maxpos-quick-btn" onclick="MaxPosSetCashAmount(10000)">$ 10.000</button>
+				<button type="button" class="maxpos-quick-btn" onclick="MaxPosSetCashAmount(20000)">$ 20.000</button>
+				<button type="button" class="maxpos-quick-btn" onclick="MaxPosSetCashAmount(50000)">$ 50.000</button>
+				<button type="button" class="maxpos-quick-btn" onclick="MaxPosSetCashAmount(100000)">$ 100.000</button>
+				<button type="button" class="maxpos-quick-btn" onclick="MaxPosSetCashAmount('clear')">Limpiar</button>
+			</div>
+
+			<div id="maxpos-checkout-error" class="maxpos-error"></div>
+			<div class="maxpos-hint">Presiona <b>Intro (Enter)</b> o <b>Av Pág</b> para registrar la factura en caja, descontar inventario y abrir la <b>vista previa del ticket</b>. <a href="javascript:void(0)" onclick="MaxPosOpenClassicPay()" style="color:#1f3b5c;font-weight:700;margin-left:6px;">Pago dividido / clásico</a></div>
+			<div class="maxpos-dialog-actions">
+				<button type="button" class="maxpos-btn-cancel" onclick="MaxPosCloseModals()">Cancelar (Esc)</button>
+				<button type="button" id="maxpos-checkout-confirm-btn" class="maxpos-btn-primary" onclick="MaxPosConfirmCheckout()">✅ Facturar y Ver Ticket (Intro)</button>
+			</div>
+		</div>
+	</div>
+</div>
+
+<!-- Modal Vista Previa del Ticket e Impresión (Av Pág) -->
+<div id="MaxPosReceiptModal" class="maxpos-overlay" role="dialog" aria-modal="true">
+	<div class="maxpos-dialog receipt">
+		<div class="maxpos-dialog-header green">
+			<span id="maxpos-receipt-title">🧾 Vista previa del ticket</span>
+			<button type="button" class="maxpos-dialog-close" onclick="MaxPosFinishAndNewSale()">&times;</button>
+		</div>
+		<div class="maxpos-dialog-body">
+			<div id="maxpos-receipt-banner" class="maxpos-receipt-banner" style="display:none;"></div>
+			<div class="maxpos-receipt-frame-wrap">
+				<iframe id="maxpos-receipt-iframe" src="about:blank" title="Vista previa del ticket"></iframe>
+			</div>
+			<div class="maxpos-hint">Revisa el ticket arriba. Presiona <b>Av Pág</b> o <b>Intro</b> para imprimir, o <b>Esc</b> para cerrar y pasar a una nueva venta.</div>
+			<div class="maxpos-dialog-actions">
+				<a id="maxpos-receipt-card-link" class="maxpos-btn-secondary" href="#" target="_blank" style="display:none;">📄 Ver Factura</a>
+				<button type="button" class="maxpos-btn-cancel" onclick="MaxPosFinishAndNewSale()">✓ Nueva Venta (Esc)</button>
+				<button type="button" id="maxpos-receipt-print-btn" class="maxpos-btn-primary" onclick="MaxPosPrintCurrentReceipt()">🖨️ Imprimir Ticket (Av Pág)</button>
+			</div>
+		</div>
+	</div>
+</div>
+
+<script>
+(function() {
+	var maxposSearchTimer = null;
+	var maxposResults = [];
+	var maxposActiveIdx = 0;
+	var maxposToastTimer = null;
+
+	// Modo Edición global (leído también por invoice.php)
+	window.maxposEditMode = false;
+	window.maxposEditedLineId = 0;
+
+	// Estado de Cobro y Ticket
+	var maxposCheckoutInvoice = null;
+	var maxposPayMethod = 'LIQ';
+	var maxposPayBusy = false;
+	var maxposLastReceiptId = 0;
+	var maxposLastReceiptPaid = false;
+	var maxposClassicCloseBill = (typeof window.CloseBill === 'function') ? window.CloseBill : null;
+
+	// Estado de Báscula Electrónica (Web Serial)
+	var maxposScalePort = null;
+	var maxposScaleReader = null;
+	var maxposScaleReading = false;
+	var maxposScaleBuffer = '';
+	var maxposScaleLastWeight = 0;
+
+	function MaxPosEscapeHtml(str) {
+		return String(str == null ? '' : str)
+			.replace(/&/g, '&amp;')
+			.replace(/</g, '&lt;')
+			.replace(/>/g, '&gt;')
+			.replace(/"/g, '&quot;');
+	}
+
+	function MaxPosFormatCOP(val) {
+		var n = Math.round(parseFloat(val) || 0);
+		return '$ ' + n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+	}
+
+	function MaxPosParseCOP(raw) {
+		var s = String(raw || '').trim().replace(/\$/g, '').replace(/\s+/g, '');
+		if (s === '') return NaN;
+		if (/^\d{1,3}(\.\d{3})+$/.test(s)) {
+			s = s.replace(/\./g, '');
+		} else if (/^\d{1,3}(,\d{3})+$/.test(s)) {
+			s = s.replace(/,/g, '');
+		} else {
+			s = s.replace(',', '.');
+		}
+		return parseFloat(s);
+	}
+
+	function MaxPosParseScaleWeight(rawText) {
+		var s = String(rawText || '').trim();
+		if (!s) return NaN;
+		var m = s.match(/([+-]?\d+(?:[.,]\d+)?)\s*(kg|k|g|gr|lb)?/i);
+		if (!m) return NaN;
+		var val = parseFloat(m[1].replace(',', '.'));
+		if (isNaN(val)) return NaN;
+		var unit = (m[2] || '').toLowerCase();
+		if (unit === 'g' || unit === 'gr') {
+			val = val / 1000.0;
+		}
+		return Math.abs(val);
+	}
+
+	window.MaxPosShowToast = function(msg) {
+		var $t = $('#maxpos-toast');
+		$t.text(msg).fadeIn(120);
+		if (maxposToastTimer) clearTimeout(maxposToastTimer);
+		maxposToastTimer = setTimeout(function() {
+			$t.fadeOut(250);
+		}, 3000);
+	};
+
+	window.MaxPosNotifyNeedEditMode = function() {
+		MaxPosShowToast('⚠️ Por defecto F5, F7 y F8 modifican el ÚLTIMO producto. Activa el botón [Editar] primero para editar otra línea.');
+	};
+
+	window.MaxPosOnLineSelected = function(lineId) {
+		if (!window.maxposEditMode) return;
+		var label = $('#' + lineId).find('td:first').text().replace(/\s+/g, ' ').trim();
+		$('#maxpos-edit-banner-text').text('✏️ EDITANDO: ' + (label || ('Línea #' + lineId)) + ' — Usa F5 (manual), F8 (báscula), F7 (precio) o Eliminar.');
+	};
+
+	window.MaxPosToggleEditMode = function(forceState) {
+		var next = (typeof forceState === 'boolean') ? forceState : !window.maxposEditMode;
+		window.maxposEditMode = next;
+		if (next) {
+			$('body').addClass('maxpos-edit-mode');
+			$('#maxpos-edit-toggle-btn').addClass('active').html('<kbd>F4</kbd>Editar: ACTIVO');
+			$('#maxpos-edit-banner').addClass('open');
+			var cur = (typeof selectedline !== 'undefined' && selectedline && $('#' + selectedline).length) ? selectedline : $('.posinvoiceline').last().attr('id');
+			if (cur) {
+				window.maxposEditedLineId = cur;
+				window.MaxPosOnLineSelected(cur);
+			} else {
+				$('#maxpos-edit-banner-text').text('✏️ MODO EDICIÓN ACTIVO — No hay productos aún en el ticket.');
+			}
+		} else {
+			$('body').removeClass('maxpos-edit-mode');
+			$('#maxpos-edit-toggle-btn').removeClass('active').html('<kbd>F4</kbd>Editar');
+			$('#maxpos-edit-banner').removeClass('open');
+			window.maxposEditedLineId = 0;
+			var $last = $('.posinvoiceline').last();
+			if ($last.length && $last.attr('id')) {
+				$('.posinvoiceline').removeClass('selected');
+				$last.addClass('selected');
+				selectedline = $last.attr('id');
+				selectedtext = $last.find('td:first').html();
+			}
+		}
+	};
+
+	window.MaxPosDeleteSelectedLine = function() {
+		var target = MaxPosGetTargetLine();
+		if (!target) {
+			MaxPosShowToast('No hay líneas para eliminar.');
+			return;
+		}
+		selectedline = target.id;
+		if (typeof deleteline === 'function') {
+			deleteline();
+		}
+		window.maxposEditedLineId = 0;
+	};
+
+	// Regla solicitada:
+	// - Modo normal (Editar OFF): SIEMPRE toma el ÚLTIMO producto del ticket.
+	// - Modo Edición (Editar ON): toma el producto que el usuario seleccionó en el ticket.
+	function MaxPosGetTargetLine() {
+		var $lines = $('.posinvoiceline');
+		if (!$lines.length) {
+			return null;
+		}
+		var $target = null;
+		if (window.maxposEditMode) {
+			if (window.maxposEditedLineId && $('#' + window.maxposEditedLineId).length) {
+				$target = $('#' + window.maxposEditedLineId);
+			} else if (typeof selectedline !== 'undefined' && selectedline && $('#' + selectedline).length) {
+				$target = $('#' + selectedline);
+			}
+		}
+		if (!$target || !$target.length) {
+			$target = $lines.last();
+		}
+		var lineId = $target.attr('id');
+		if (!lineId) return null;
+		$('.posinvoiceline').removeClass('selected');
+		$target.addClass('selected');
+		selectedline = lineId;
+		if (window.maxposEditMode) {
+			window.maxposEditedLineId = lineId;
+		}
+		var label = $target.find('td:first').text().replace(/\s+/g, ' ').trim();
+		return {
+			id: lineId,
+			label: label || ('Línea #' + lineId),
+			isEditMode: !!window.maxposEditMode
+		};
+	}
+
+	window.MaxPosCloseModals = function() {
+		$('.maxpos-overlay').removeClass('open');
+		$('#maxpos-weight-error, #maxpos-scale-error, #maxpos-price-error, #maxpos-checkout-error').hide().text('');
+		if (typeof setFocusOnSearchField === 'function') {
+			setFocusOnSearchField();
+		}
+	};
+
+	/* ===== F12: Buscar Producto ===== */
+	function MaxPosRenderSearchRows() {
+		var $tbody = $('#maxpos-search-tbody');
+		$tbody.empty();
+		if (!maxposResults.length) {
+			$tbody.append('<tr><td colspan="4" style="text-align:center;color:#666;padding:16px;">No se encontraron productos.</td></tr>');
+			return;
+		}
+		for (var i = 0; i < maxposResults.length; i++) {
+			var item = maxposResults[i];
+			var priceTxt = <?php echo getDolGlobalInt('TAKEPOS_CHANGE_PRICE_HT') ? 'item.price_formated || item.price' : 'item.price_ttc_formated || item.price_ttc || item.price_formated'; ?>;
+			var $tr = $('<tr data-idx="' + i + '"></tr>');
+			if (i === maxposActiveIdx) $tr.addClass('active');
+			$tr.html(
+				'<td><b>' + MaxPosEscapeHtml(item.ref || '') + '</b></td>' +
+				'<td>' + MaxPosEscapeHtml(item.label || '') + '</td>' +
+				'<td>' + MaxPosEscapeHtml(item.barcode || '') + '</td>' +
+				'<td style="text-align:right;font-weight:700;">' + (priceTxt || '') + '</td>'
+			);
+			$tr.on('click', function() {
+				var idx = parseInt($(this).attr('data-idx'), 10);
+				if (maxposResults[idx]) {
+					MaxPosAddProductToTicket(maxposResults[idx]);
+				}
+			});
+			$tbody.append($tr);
+		}
+	}
+
+	function MaxPosRunSearch(term) {
+		var query = (term || '').trim();
+		if (query === '') {
+			query = '%';
+		}
+		var soc = jQuery('#thirdpartyid').val();
+		if ((soc === undefined || soc === '') && parseInt("<?php echo dol_escape_js($socid); ?>", 10) > 0) {
+			soc = parseInt("<?php echo dol_escape_js($socid); ?>", 10);
+		}
+		$.getJSON('<?php echo DOL_URL_ROOT; ?>/takepos/ajax/ajax.php?action=search&token=<?php echo currentToken(); ?>&search_term=' + encodeURIComponent(query) + '&thirdpartyid=' + encodeURIComponent(soc || '') + '&search_start=0&search_limit=25', function(data) {
+			maxposResults = [];
+			if (Array.isArray(data)) {
+				for (var i = 0; i < data.length; i++) {
+					if (data[i] && data[i].object === 'product') {
+						maxposResults.push(data[i]);
+					}
+				}
+			}
+			maxposActiveIdx = 0;
+			MaxPosRenderSearchRows();
+		});
+	}
+
+	function MaxPosAddProductToTicket(item) {
+		var curInvoiceId = $('#invoiceid').val() || 0;
+		var curSelectedLine = (typeof selectedline !== 'undefined' && selectedline) ? selectedline : 0;
+		var qty = item.qty || 1;
+		MaxPosToggleEditMode(false);
+		MaxPosCloseModals();
+		$('#poslines').load('invoice.php?action=addline&token=<?php echo currentToken(); ?>&place=' + encodeURIComponent(place) + '&idproduct=' + encodeURIComponent(item.rowid) + '&selectedline=' + encodeURIComponent(curSelectedLine) + '&qty=' + encodeURIComponent(qty) + '&invoiceid=' + encodeURIComponent(curInvoiceId), function() {
+			if (typeof ClearSearch === 'function') {
+				ClearSearch(false);
+			}
+		});
+	}
+
+	window.MaxPosOpenSearch = function() {
+		MaxPosCloseModals();
+		$('#MaxPosSearchModal').addClass('open');
+		var $inp = $('#maxpos-search-input');
+		$inp.val($('#search').val() || '').focus().select();
+		MaxPosRunSearch($inp.val());
+	};
+
+	/* ===== F5: Peso / Cantidad Manual ===== */
+	window.MaxPosOpenWeight = function() {
+		MaxPosCloseModals();
+		var line = MaxPosGetTargetLine();
+		$('#MaxPosWeightModal').addClass('open');
+		var $badge = $('#maxpos-weight-prod').removeClass('editing');
+		if (!line) {
+			$badge.text('No hay productos en el ticket actual.');
+			$('#maxpos-weight-error').text('Primero agrega un producto al ticket (usa F12 para buscar).').show();
+			$('#maxpos-weight-input').val('').prop('disabled', true);
+			return;
+		}
+		if (line.isEditMode) {
+			$badge.addClass('editing').text('✏️ EDITANDO: ' + line.label);
+		} else {
+			$badge.text('Último producto: ' + line.label);
+		}
+		$('#maxpos-weight-error').hide();
+		$('#maxpos-weight-input').prop('disabled', false).val('').focus();
+	};
+
+	window.MaxPosApplyWeightValue = function(val) {
+		$('#maxpos-weight-input').val(val);
+		window.MaxPosSubmitWeight();
+	};
+
+	window.MaxPosSubmitWeight = function() {
+		var line = MaxPosGetTargetLine();
+		if (!line) return;
+		var raw = ($('#maxpos-weight-input').val() || '').trim().replace(',', '.');
+		var num = parseFloat(raw);
+		if (isNaN(num) || num <= 0) {
+			$('#maxpos-weight-error').text('Ingresa un peso o cantidad válido mayor que 0 (ej: 1.25).').show();
+			$('#maxpos-weight-input').focus().select();
+			return;
+		}
+		MaxPosCloseModals();
+		$('#poslines').load('invoice.php?action=updateqty&token=<?php echo currentToken(); ?>&place=' + encodeURIComponent(place) + '&idline=' + encodeURIComponent(line.id) + '&number=' + encodeURIComponent(num), function() {
+			editnumber = '';
+			if (typeof setFocusOnSearchField === 'function') setFocusOnSearchField();
+		});
+	};
+
+	/* ===== F8: Peso Electrónico (Báscula Serial COM/USB + HID) ===== */
+	function MaxPosSetScaleStatus(text, cls) {
+		var $s = $('#maxpos-scale-status');
+		$s.removeClass('ok err').text(text);
+		if (cls) $s.addClass(cls);
+	}
+
+	function MaxPosUpdateScaleLcd(val) {
+		if (!isNaN(val) && val > 0) {
+			maxposScaleLastWeight = val;
+			$('#maxpos-scale-lcd').text(val.toFixed(3) + ' kg');
+		} else {
+			$('#maxpos-scale-lcd').text('0.000 kg');
+		}
+	}
+
+	async function MaxPosStartSerialLoop(port) {
+		if (maxposScaleReading) return;
+		maxposScaleReading = true;
+		try {
+			var decoder = new TextDecoderStream();
+			port.readable.pipeTo(decoder.writable).catch(function() {});
+			maxposScaleReader = decoder.readable.getReader();
+			while (maxposScaleReading) {
+				var res = await maxposScaleReader.read();
+				if (res.done) break;
+				if (res.value) {
+					maxposScaleBuffer += res.value;
+					var lines = maxposScaleBuffer.split(/[\r\n]+/);
+					maxposScaleBuffer = lines.pop() || '';
+					for (var i = 0; i < lines.length; i++) {
+						var w = MaxPosParseScaleWeight(lines[i]);
+						if (!isNaN(w) && w > 0) {
+							MaxPosUpdateScaleLcd(w);
+							if ($('#MaxPosScaleModal').hasClass('open')) {
+								$('#maxpos-scale-input').val(w.toFixed(3));
+								MaxPosSetScaleStatus('Peso estable recibido de báscula', 'ok');
+							}
+						}
+					}
+				}
+			}
+		} catch (err) {
+			MaxPosSetScaleStatus('Lectura detenida: ' + (err && err.message ? err.message : err), 'err');
+		} finally {
+			maxposScaleReading = false;
+		}
+	}
+
+	window.MaxPosConnectScale = async function() {
+		if (!('serial' in navigator)) {
+			MaxPosSetScaleStatus('Tu navegador no soporta puerto serial COM (usa Chrome o Edge, o báscula USB teclado).', 'err');
+			return;
+		}
+		try {
+			var baud = parseInt($('#maxpos-scale-baud').val(), 10) || 9600;
+			localStorage.setItem('maxpos_scale_baud', String(baud));
+			if (maxposScalePort) {
+				try {
+					maxposScaleReading = false;
+					if (maxposScaleReader) await maxposScaleReader.cancel();
+					await maxposScalePort.close();
+				} catch (e) {}
+				maxposScalePort = null;
+			}
+			var port = await navigator.serial.requestPort();
+			await port.open({ baudRate: baud, dataBits: 8, stopBits: 1, parity: 'none' });
+			maxposScalePort = port;
+			MaxPosSetScaleStatus('Báscula conectada (' + baud + ' bps)', 'ok');
+			MaxPosStartSerialLoop(port);
+			window.MaxPosRequestScaleReading();
+		} catch (err) {
+			if (err && err.name === 'NotFoundError') {
+				MaxPosSetScaleStatus('Selección de puerto cancelada.', '');
+			} else {
+				MaxPosSetScaleStatus('No se pudo abrir la báscula: ' + (err && err.message ? err.message : err), 'err');
+			}
+		}
+	};
+
+	window.MaxPosRequestScaleReading = async function() {
+		if (!maxposScalePort && ('serial' in navigator)) {
+			try {
+				var ports = await navigator.serial.getPorts();
+				if (ports && ports.length > 0) {
+					var baud = parseInt(localStorage.getItem('maxpos_scale_baud') || $('#maxpos-scale-baud').val(), 10) || 9600;
+					maxposScalePort = ports[0];
+					if (!maxposScalePort.readable) {
+						await maxposScalePort.open({ baudRate: baud, dataBits: 8, stopBits: 1, parity: 'none' });
+					}
+					MaxPosSetScaleStatus('Báscula reconectada (' + baud + ' bps)', 'ok');
+					MaxPosStartSerialLoop(maxposScalePort);
+				}
+			} catch (e) {}
+		}
+		if (maxposScalePort && maxposScalePort.writable) {
+			try {
+				var writer = maxposScalePort.writable.getWriter();
+				var enc = new TextEncoder();
+				await writer.write(enc.encode('W\r\nP\r\n'));
+				writer.releaseLock();
+				MaxPosSetScaleStatus('Solicitando peso a la báscula...', 'ok');
+			} catch (e) {}
+		} else {
+			MaxPosSetScaleStatus('Conecta tu báscula (COM/USB) o envía el peso directo por teclado USB.', '');
+		}
+	};
+
+	window.MaxPosOpenScale = function() {
+		MaxPosCloseModals();
+		var line = MaxPosGetTargetLine();
+		$('#MaxPosScaleModal').addClass('open');
+		var savedBaud = localStorage.getItem('maxpos_scale_baud');
+		if (savedBaud) $('#maxpos-scale-baud').val(savedBaud);
+		var $badge = $('#maxpos-scale-prod').removeClass('editing');
+		if (!line) {
+			$badge.text('No hay productos en el ticket actual.');
+			$('#maxpos-scale-error').text('Primero agrega un producto al ticket (usa F12 para buscar).').show();
+			$('#maxpos-scale-input').val('').prop('disabled', true);
+			return;
+		}
+		if (line.isEditMode) {
+			$badge.addClass('editing').text('✏️ EDITANDO: ' + line.label);
+		} else {
+			$badge.text('Último producto: ' + line.label);
+		}
+		$('#maxpos-scale-error').hide();
+		$('#maxpos-scale-input').prop('disabled', false).val(maxposScaleLastWeight > 0 ? maxposScaleLastWeight.toFixed(3) : '').focus().select();
+		MaxPosUpdateScaleLcd(maxposScaleLastWeight);
+		window.MaxPosRequestScaleReading();
+	};
+
+	window.MaxPosSubmitScale = function() {
+		var line = MaxPosGetTargetLine();
+		if (!line) return;
+		var val = MaxPosParseScaleWeight($('#maxpos-scale-input').val());
+		if (isNaN(val) || val <= 0) {
+			$('#maxpos-scale-error').text('No hay peso válido leído. Conecta la báscula o verifica que el peso sea mayor que 0.').show();
+			$('#maxpos-scale-input').focus().select();
+			return;
+		}
+		MaxPosCloseModals();
+		$('#poslines').load('invoice.php?action=updateqty&token=<?php echo currentToken(); ?>&place=' + encodeURIComponent(place) + '&idline=' + encodeURIComponent(line.id) + '&number=' + encodeURIComponent(val), function() {
+			editnumber = '';
+			if (typeof setFocusOnSearchField === 'function') setFocusOnSearchField();
+		});
+	};
+
+	/* ===== F7: Cambiar Precio Unitario ===== */
+	window.MaxPosOpenPrice = function() {
+		MaxPosCloseModals();
+		var line = MaxPosGetTargetLine();
+		$('#MaxPosPriceModal').addClass('open');
+		var $badge = $('#maxpos-price-prod').removeClass('editing');
+		if (!line) {
+			$badge.text('No hay productos en el ticket actual.');
+			$('#maxpos-price-error').text('Primero agrega un producto al ticket (usa F12 para buscar).').show();
+			$('#maxpos-price-input').val('').prop('disabled', true);
+			return;
+		}
+		if (line.isEditMode) {
+			$badge.addClass('editing').text('✏️ EDITANDO: ' + line.label);
+		} else {
+			$badge.text('Último producto: ' + line.label);
+		}
+		$('#maxpos-price-error').hide();
+		$('#maxpos-price-input').prop('disabled', false).val('').focus();
+	};
+
+	window.MaxPosSubmitPrice = function() {
+		var line = MaxPosGetTargetLine();
+		if (!line) return;
+		var num = MaxPosParseCOP($('#maxpos-price-input').val());
+		if (isNaN(num) || num < 0) {
+			$('#maxpos-price-error').text('Ingresa un precio válido (ej: 4000).').show();
+			$('#maxpos-price-input').focus().select();
+			return;
+		}
+		MaxPosCloseModals();
+		$('#poslines').load('invoice.php?action=updateprice&token=<?php echo currentToken(); ?>&place=' + encodeURIComponent(place) + '&idline=' + encodeURIComponent(line.id) + '&number=' + encodeURIComponent(num), function() {
+			editnumber = '';
+			if (typeof ClearSearch === 'function') ClearSearch(false);
+		});
+	};
+
+	/* ===== Cobrar / Facturar en Caja (Intro / Av Pág) + Vista Previa del Ticket ===== */
+	window.MaxPosSelectPayMethod = function(code) {
+		maxposPayMethod = code;
+		$('.maxpos-method-btn').removeClass('active');
+		$('.maxpos-method-btn[data-pay="' + code + '"]').addClass('active');
+		if (code === 'delayed') {
+			$('#maxpos-pay-received').val('0').prop('disabled', true);
+		} else {
+			$('#maxpos-pay-received').prop('disabled', false);
+			if (code !== 'LIQ' && maxposCheckoutInvoice) {
+				$('#maxpos-pay-received').val(Math.round(maxposCheckoutInvoice.total_ttc));
+			}
+		}
+		MaxPosRecalcChange();
+		if (code !== 'delayed') {
+			$('#maxpos-pay-received').focus().select();
+		}
+	};
+
+	window.MaxPosSetCashAmount = function(val) {
+		if (!maxposCheckoutInvoice) return;
+		if (val === 'exact') {
+			$('#maxpos-pay-received').val(Math.round(maxposCheckoutInvoice.total_ttc));
+		} else if (val === 'clear') {
+			$('#maxpos-pay-received').val('');
+		} else {
+			$('#maxpos-pay-received').val(val);
+		}
+		MaxPosRecalcChange();
+		$('#maxpos-pay-received').focus();
+	};
+
+	function MaxPosRecalcChange() {
+		if (!maxposCheckoutInvoice) return;
+		var total = parseFloat(maxposCheckoutInvoice.total_ttc) || 0;
+		var raw = ($('#maxpos-pay-received').val() || '').trim();
+		var $box = $('#maxpos-checkout-change-box').removeClass('due');
+		var $lbl = $('#maxpos-checkout-change-label');
+		var $val = $('#maxpos-checkout-change');
+
+		if (maxposPayMethod === 'delayed') {
+			$box.addClass('due');
+			$lbl.text('Saldo a Cartera (Fiado)');
+			$val.text(MaxPosFormatCOP(total));
+			return;
+		}
+		if (raw === '') {
+			$lbl.text('Vuelto (Pago exacto)');
+			$val.text('$ 0');
+			return;
+		}
+		var received = MaxPosParseCOP(raw);
+		if (isNaN(received) || received < 0) {
+			$box.addClass('due');
+			$lbl.text('Valor inválido');
+			$val.text('—');
+			return;
+		}
+		var diff = received - total;
+		if (diff >= -0.01) {
+			$lbl.text('Vuelto / Cambio');
+			$val.text(MaxPosFormatCOP(Math.max(0, diff)));
+		} else {
+			$box.addClass('due');
+			$lbl.text('Falta por pagar');
+			$val.text(MaxPosFormatCOP(Math.abs(diff)));
+		}
+	}
+
+	window.MaxPosOpenClassicPay = function() {
+		MaxPosCloseModals();
+		if (typeof maxposClassicCloseBill === 'function') {
+			maxposClassicCloseBill();
+		}
+	};
+
+	window.MaxPosHandlePayOrPrint = function() {
+		var curId = parseInt($('#invoiceid').val(), 10) || (typeof placeid !== 'undefined' ? parseInt(placeid, 10) : 0) || 0;
+		if (!curId) {
+			if (maxposLastReceiptId > 0) {
+				window.MaxPosOpenReceiptPreview(maxposLastReceiptId, 0);
+			} else {
+				MaxPosShowToast('Agrega al menos un producto al ticket antes de cobrar o imprimir.');
+			}
+			return;
+		}
+		$.getJSON('<?php echo DOL_URL_ROOT; ?>/takepos/ajax/ajax.php?action=getInvoice&token=<?php echo currentToken(); ?>&id=' + curId, function(inv) {
+			if (!inv || !inv.id) {
+				MaxPosShowToast('No se encontró una venta activa para cobrar.');
+				return;
+			}
+			if (parseInt(inv.paye, 10) === 1) {
+				window.MaxPosOpenReceiptPreview(inv.id, 0);
+				return;
+			}
+			if (!inv.lines || !inv.lines.length) {
+				MaxPosShowToast('El ticket no tiene productos. Agrega productos con F12 o lector de barras.');
+				return;
+			}
+			window.MaxPosOpenCheckout(inv);
+		});
+	};
+
+	window.MaxPosOpenCheckout = function(invData) {
+		if (!invData) {
+			window.MaxPosHandlePayOrPrint();
+			return;
+		}
+		MaxPosCloseModals();
+		maxposCheckoutInvoice = invData;
+		maxposPayMethod = 'LIQ';
+		maxposPayBusy = false;
+
+		var customerName = ($('#customer').text() || 'Consumidor Final').replace(/\s+/g, ' ').trim();
+		var itemCount = invData.lines ? invData.lines.length : $('.posinvoiceline').length;
+		$('#maxpos-checkout-meta').html(
+			'<b>Cliente:</b> ' + MaxPosEscapeHtml(customerName) +
+			' &nbsp;|&nbsp; <b>Líneas:</b> ' + itemCount +
+			' &nbsp;|&nbsp; <b>Subtotal:</b> ' + MaxPosFormatCOP(invData.total_ht) +
+			' &nbsp;|&nbsp; <b>IVA:</b> ' + MaxPosFormatCOP(invData.total_tva)
+		);
+		$('#maxpos-checkout-total').text(MaxPosFormatCOP(invData.total_ttc));
+		$('.maxpos-method-btn').removeClass('active');
+		$('.maxpos-method-btn[data-pay="LIQ"]').addClass('active');
+		$('#maxpos-pay-received').prop('disabled', false).val('');
+		$('#maxpos-pay-date').val('<?php echo date('Y-m-d'); ?>');
+		$('#maxpos-checkout-error').hide().text('');
+		$('#maxpos-checkout-confirm-btn').prop('disabled', false).text('✅ Facturar y Ver Ticket (Intro)');
+		MaxPosRecalcChange();
+
+		$('#MaxPosCheckoutModal').addClass('open');
+		setTimeout(function() {
+			$('#maxpos-pay-received').focus();
+		}, 40);
+	};
+
+	window.MaxPosConfirmCheckout = function() {
+		if (maxposPayBusy || !maxposCheckoutInvoice) return;
+		var total = parseFloat(maxposCheckoutInvoice.total_ttc) || 0;
+		var isCredit = (maxposPayMethod === 'delayed');
+		var raw = ($('#maxpos-pay-received').val() || '').trim();
+		var received = isCredit ? 0 : ((raw === '') ? total : MaxPosParseCOP(raw));
+
+		if (isCredit) {
+			var curSocId = parseInt(maxposCheckoutInvoice.socid, 10) || 0;
+			var defaultSocId = <?php echo (int) getDolGlobalInt('CASHDESK_ID_THIRDPARTY1', 2); ?>;
+			if (curSocId === defaultSocId) {
+				$('#maxpos-checkout-error').text('Para vender a Crédito / Fiado selecciona primero un Cliente con nombre (botón "Cliente" arriba en el TPV).').show();
+				return;
+			}
+		} else {
+			if (isNaN(received) || received < 0) {
+				$('#maxpos-checkout-error').text('Ingresa un valor recibido válido (ej: 20000) o déjalo vacío para pago exacto.').show();
+				$('#maxpos-pay-received').focus().select();
+				return;
+			}
+			if (received + 0.01 < total) {
+				$('#maxpos-checkout-error').text('El valor recibido (' + MaxPosFormatCOP(received) + ') es menor al total (' + MaxPosFormatCOP(total) + '). Para pagos divididos usa "Pago dividido / clásico".').show();
+				$('#maxpos-pay-received').focus().select();
+				return;
+			}
+		}
+
+		var excess = (!isCredit && maxposPayMethod === 'LIQ' && received > total) ? Math.round((received - total) * 100) / 100 : 0;
+		var amountToRecord = isCredit ? 0 : (Math.round(total * 100) / 100);
+		var targetInvId = maxposCheckoutInvoice.id;
+		var usedPayMethod = maxposPayMethod;
+
+		maxposPayBusy = true;
+		$('#maxpos-checkout-error').hide();
+		$('#maxpos-checkout-confirm-btn').prop('disabled', true).text(isCredit ? 'Registrando crédito...' : 'Facturando en caja...');
+
+		var url = 'invoice.php?place=' + encodeURIComponent(place)
+			+ '&action=valid&token=<?php echo currentToken(); ?>'
+			+ '&pay=' + encodeURIComponent(usedPayMethod)
+			+ '&amount=' + encodeURIComponent(amountToRecord)
+			+ '&excess=' + encodeURIComponent(excess)
+			+ '&invoiceid=' + encodeURIComponent(targetInvId);
+
+		$('#poslines').load(url, function() {
+			$.getJSON('<?php echo DOL_URL_ROOT; ?>/takepos/ajax/ajax.php?action=getInvoice&token=<?php echo currentToken(); ?>&id=' + targetInvId, function(updatedInv) {
+				maxposPayBusy = false;
+				var okValidated = updatedInv && (isCredit ? (parseInt(updatedInv.status, 10) >= 1 || parseInt(updatedInv.statut, 10) >= 1) : (parseInt(updatedInv.paye, 10) === 1));
+				if (!okValidated) {
+					$('#maxpos-checkout-confirm-btn').prop('disabled', false).text('✅ Facturar y Ver Ticket (Intro)');
+					$('#maxpos-checkout-error').text('No se pudo validar la factura. Revisa el mensaje en el panel izquierdo.').show();
+					return;
+				}
+				MaxPosToggleEditMode(false);
+				maxposLastReceiptId = updatedInv.id;
+				maxposLastReceiptPaid = true;
+				var chosenDate = ($('#maxpos-pay-date').val() || '').trim();
+				var todayStr = '<?php echo date('Y-m-d'); ?>';
+				var paySummary = {
+					ref: updatedInv.ref,
+					total: total,
+					received: received,
+					change: excess,
+					method: isCredit ? 'CRÉDITO / FIADO' : (usedPayMethod === 'LIQ' ? 'Efectivo' : (usedPayMethod === 'CB' ? 'Tarjeta' : 'Transferencia'))
+				};
+				if (chosenDate && chosenDate !== todayStr) {
+					$.post('<?php echo DOL_URL_ROOT; ?>/custom/maxpos/api.php', {
+						action: 'set_invoice_date',
+						token: '<?php echo currentToken(); ?>',
+						facid: updatedInv.id,
+						date: chosenDate
+					}).always(function() {
+						window.MaxPosOpenReceiptPreview(updatedInv.id, 0, paySummary);
+					});
+				} else {
+					window.MaxPosOpenReceiptPreview(updatedInv.id, 0, paySummary);
+				}
+			}).fail(function() {
+				maxposPayBusy = false;
+				$('#maxpos-checkout-confirm-btn').prop('disabled', false).text('✅ Facturar y Ver Ticket (Intro)');
+				$('#maxpos-checkout-error').text('Error consultando la factura validada.').show();
+			});
+		});
+	};
+
+	window.MaxPosOpenReceiptPreview = function(facid, gift, paySummary) {
+		var id = parseInt(facid, 10) || parseInt($('#invoiceid').val(), 10) || maxposLastReceiptId || 0;
+		if (!id) {
+			MaxPosShowToast('No hay ticket disponible para previsualizar.');
+			return;
+		}
+		MaxPosCloseModals();
+		maxposLastReceiptId = id;
+		if (paySummary) {
+			maxposLastReceiptPaid = true;
+			$('#maxpos-receipt-title').text('🧾 Factura ' + paySummary.ref + ' — Vista previa');
+			$('#maxpos-receipt-banner').html(
+				'<span>✅ ' + MaxPosEscapeHtml(paySummary.ref) + ' (' + MaxPosEscapeHtml(paySummary.method) + ')</span>' +
+				'<span>Total: ' + MaxPosFormatCOP(paySummary.total) + '</span>' +
+				'<span>Recibido: ' + MaxPosFormatCOP(paySummary.received) + '</span>' +
+				'<span style="font-size:17px;color:#166534;">VUELTO: ' + MaxPosFormatCOP(paySummary.change) + '</span>'
+			).show();
+		} else {
+			$('#maxpos-receipt-title').text('🧾 Vista previa del ticket');
+			$('#maxpos-receipt-banner').hide();
+		}
+		$('#maxpos-receipt-card-link').attr('href', '<?php echo DOL_URL_ROOT; ?>/compta/facture/card.php?facid=' + id).show();
+		$('#maxpos-receipt-iframe').attr('src', 'receipt.php?facid=' + id + '&gift=' + (gift ? 1 : 0) + '&forcenoautoopen=1&_ts=' + Date.now());
+		$('#MaxPosReceiptModal').addClass('open');
+		setTimeout(function() {
+			$('#maxpos-receipt-print-btn').focus();
+		}, 120);
+	};
+
+	window.MaxPosPrintCurrentReceipt = function() {
+		var iframe = document.getElementById('maxpos-receipt-iframe');
+		if (!iframe || !iframe.contentWindow) return;
+		try {
+			iframe.contentWindow.focus();
+			iframe.contentWindow.print();
+		} catch (err) {
+			window.open(iframe.src, '_blank', 'width=420,height=680');
+		}
+	};
+
+	window.MaxPosFinishAndNewSale = function() {
+		MaxPosCloseModals();
+		$('#maxpos-receipt-iframe').attr('src', 'about:blank');
+		if (maxposLastReceiptPaid) {
+			maxposLastReceiptPaid = false;
+			MaxPosToggleEditMode(false);
+			$('#invoiceid').val('');
+			$('#idcustomer').val('');
+			$('#poslines').load('invoice.php?place=0', function() {
+				if (typeof ClearSearch === 'function') ClearSearch(true);
+				if (typeof setFocusOnSearchField === 'function') setFocusOnSearchField();
+			});
+		}
+	};
+
+	// Redirigir botón nativo "Pagar" de TakePOS a nuestra ventana de cobro con vuelto y previa
+	window.CloseBill = function() {
+		window.MaxPosHandlePayOrPrint();
+	};
+
+	$(document).ready(function() {
+		$('#maxpos-search-input').on('input', function() {
+			var val = $(this).val();
+			if (maxposSearchTimer) clearTimeout(maxposSearchTimer);
+			maxposSearchTimer = setTimeout(function() {
+				MaxPosRunSearch(val);
+			}, 150);
+		});
+
+		$('#maxpos-search-input').on('keydown', function(e) {
+			if (e.key === 'ArrowDown') {
+				e.preventDefault();
+				if (maxposResults.length > 0) {
+					maxposActiveIdx = (maxposActiveIdx + 1) % maxposResults.length;
+					MaxPosRenderSearchRows();
+				}
+			} else if (e.key === 'ArrowUp') {
+				e.preventDefault();
+				if (maxposResults.length > 0) {
+					maxposActiveIdx = (maxposActiveIdx - 1 + maxposResults.length) % maxposResults.length;
+					MaxPosRenderSearchRows();
+				}
+			} else if (e.key === 'Enter') {
+				e.preventDefault();
+				if (maxposResults[maxposActiveIdx]) {
+					MaxPosAddProductToTicket(maxposResults[maxposActiveIdx]);
+				}
+			}
+		});
+
+		$('#maxpos-weight-input').on('keydown', function(e) {
+			if (e.key === 'Enter') {
+				e.preventDefault();
+				MaxPosSubmitWeight();
+			}
+		});
+
+		$('#maxpos-scale-input').on('input', function() {
+			var w = MaxPosParseScaleWeight($(this).val());
+			if (!isNaN(w) && w > 0) {
+				MaxPosUpdateScaleLcd(w);
+			}
+		});
+
+		$('#maxpos-scale-input').on('keydown', function(e) {
+			if (e.key === 'Enter') {
+				e.preventDefault();
+				MaxPosSubmitScale();
+			}
+		});
+
+		$('#maxpos-price-input').on('keydown', function(e) {
+			if (e.key === 'Enter') {
+				e.preventDefault();
+				MaxPosSubmitPrice();
+			}
+		});
+
+		$('#maxpos-pay-received').on('input', function() {
+			MaxPosRecalcChange();
+		});
+
+		$('#maxpos-pay-received').on('keydown', function(e) {
+			if (e.key === 'Enter') {
+				e.preventDefault();
+				e.stopPropagation();
+				MaxPosConfirmCheckout();
+			}
+		});
+
+		$('.maxpos-overlay').on('click', function(e) {
+			if (e.target === this) {
+				if (this.id === 'MaxPosReceiptModal') {
+					MaxPosFinishAndNewSale();
+				} else {
+					MaxPosCloseModals();
+				}
+			}
+		});
+	});
+
+	window.addEventListener('keydown', function(e) {
+		if ($('#colorbox').is(':visible')) {
+			return;
+		}
+		var receiptOpen = $('#MaxPosReceiptModal').hasClass('open');
+		var checkoutOpen = $('#MaxPosCheckoutModal').hasClass('open');
+		var anyModalOpen = $('.maxpos-overlay.open').length > 0;
+
+		if (e.key === 'Escape') {
+			if (receiptOpen) {
+				e.preventDefault();
+				e.stopPropagation();
+				MaxPosFinishAndNewSale();
+				return;
+			}
+			if (anyModalOpen) {
+				e.preventDefault();
+				e.stopPropagation();
+				MaxPosCloseModals();
+				return;
+			}
+			if (window.maxposEditMode) {
+				e.preventDefault();
+				MaxPosToggleEditMode(false);
+				return;
+			}
+		}
+
+		// Av Pág (PageDown): Imprime si la vista previa está abierta, confirma si Cobro está abierto, o abre Cobro / Vista Previa
+		if (e.key === 'PageDown' || e.keyCode === 34) {
+			e.preventDefault();
+			e.stopPropagation();
+			if (receiptOpen) {
+				MaxPosPrintCurrentReceipt();
+			} else if (checkoutOpen) {
+				MaxPosConfirmCheckout();
+			} else {
+				MaxPosHandlePayOrPrint();
+			}
+			return;
+		}
+
+		// Intro (Enter) dentro de Vista Previa o Cobro, o en pantalla principal cuando el buscador está vacío
+		if (e.key === 'Enter' || e.keyCode === 13) {
+			if (receiptOpen) {
+				e.preventDefault();
+				e.stopPropagation();
+				MaxPosPrintCurrentReceipt();
+				return;
+			}
+			if (checkoutOpen && document.activeElement && document.activeElement.id !== 'maxpos-pay-received') {
+				e.preventDefault();
+				e.stopPropagation();
+				MaxPosConfirmCheckout();
+				return;
+			}
+			if (!anyModalOpen) {
+				var activeEl = document.activeElement;
+				var tag = activeEl ? activeEl.tagName : '';
+				var isSearchEmpty = (!$('#search').length || ($('#search').val() || '').trim() === '');
+				var allowEnterPay = false;
+				if (!activeEl || tag === 'BODY') {
+					allowEnterPay = isSearchEmpty;
+				} else if (activeEl.id === 'search' && isSearchEmpty) {
+					allowEnterPay = true;
+				}
+				if (allowEnterPay && $('.posinvoiceline').length > 0) {
+					e.preventDefault();
+					e.stopPropagation();
+					MaxPosHandlePayOrPrint();
+					return;
+				}
+			}
+		}
+
+		if (e.key === 'F12' || e.keyCode === 123) {
+			e.preventDefault();
+			e.stopPropagation();
+			MaxPosOpenSearch();
+		} else if ((e.key === 'F5' || e.keyCode === 116) && !e.ctrlKey && !e.shiftKey) {
+			e.preventDefault();
+			e.stopPropagation();
+			MaxPosOpenWeight();
+		} else if (e.key === 'F8' || e.keyCode === 119) {
+			e.preventDefault();
+			e.stopPropagation();
+			MaxPosOpenScale();
+		} else if (e.key === 'F7' || e.keyCode === 118) {
+			e.preventDefault();
+			e.stopPropagation();
+			MaxPosOpenPrice();
+		} else if (e.key === 'F4' || e.keyCode === 115) {
+			e.preventDefault();
+			e.stopPropagation();
+			MaxPosToggleEditMode();
+		}
+	}, true);
+})();
+</script>
+</body>
+<?php
+
+llxFooter();
+
+$db->close();

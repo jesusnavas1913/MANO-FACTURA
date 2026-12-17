@@ -1,0 +1,968 @@
+<?php
+if (!defined('NOTOKENRENEWAL')) {
+	define('NOTOKENRENEWAL', '1');
+}
+if (!defined('NOREQUIREMENU')) {
+	define('NOREQUIREMENU', '1');
+}
+if (!defined('NOREQUIREHTML')) {
+	define('NOREQUIREHTML', '1');
+}
+if (!defined('NOREQUIREAJAX')) {
+	define('NOREQUIREAJAX', '1');
+}
+if (!defined('NOBROWSERNOTIF')) {
+	define('NOBROWSERNOTIF', '1');
+}
+
+require '../../main.inc.php';
+require_once __DIR__.'/init_db.php';
+require_once DOL_DOCUMENT_ROOT.'/product/class/product.class.php';
+require_once DOL_DOCUMENT_ROOT.'/categories/class/categorie.class.php';
+require_once DOL_DOCUMENT_ROOT.'/societe/class/societe.class.php';
+require_once DOL_DOCUMENT_ROOT.'/fourn/class/fournisseur.product.class.php';
+require_once DOL_DOCUMENT_ROOT.'/compta/facture/class/facture.class.php';
+
+if (!$user->hasRight('takepos', 'run') && !$user->admin) {
+	http_response_code(403);
+	header('Content-Type: application/json; charset=utf-8');
+	echo json_encode(['ok' => false, 'error' => 'Permiso denegado']);
+	exit;
+}
+
+header('Content-Type: application/json; charset=utf-8');
+
+$action = GETPOST('action', 'aZ09');
+$entity = (int) $conf->entity;
+$warehouseId = getDolGlobalInt('CASHDESK_ID_WAREHOUSE1', 1);
+
+if ($action !== 'set_invoice_date' && !$user->admin && !$user->hasRight('produit', 'creer')) {
+	http_response_code(403);
+	echo json_encode(['ok' => false, 'error' => 'Acceso solo para Administradores'], JSON_UNESCAPED_UNICODE);
+	exit;
+}
+
+function maxpos_json($arr) {
+	echo json_encode($arr, JSON_UNESCAPED_UNICODE);
+	exit;
+}
+
+function maxpos_clean($s) {
+	$s = preg_replace('/[\x00-\x1F\x7F]+/', '', (string) $s);
+	$s = preg_replace('/\s+/', ' ', $s);
+	return trim($s);
+}
+
+function maxpos_is_ean13($code) {
+	if (!preg_match('/^\d{13}$/', $code)) return false;
+	$sum = 0;
+	for ($i = 0; $i < 12; $i++) {
+		$d = (int) $code[$i];
+		$sum += ($i % 2 === 0) ? $d : $d * 3;
+	}
+	return ((10 - ($sum % 10)) % 10) === (int) $code[12];
+}
+
+function maxpos_is_ean8($code) {
+	if (!preg_match('/^\d{8}$/', $code)) return false;
+	$sum = 0;
+	for ($i = 0; $i < 7; $i++) {
+		$d = (int) $code[$i];
+		$sum += ($i % 2 === 0) ? $d * 3 : $d;
+	}
+	return ((10 - ($sum % 10)) % 10) === (int) $code[7];
+}
+
+function maxpos_barcode_type($code) {
+	if (maxpos_is_ean13($code)) return 2;
+	if (maxpos_is_ean8($code)) return 1;
+	return 6; // Code 128
+}
+
+function maxpos_generate_ean13($refNum) {
+	$base = '200' . str_pad(preg_replace('/\D/', '', (string) $refNum), 9, '0', STR_PAD_LEFT);
+	$base = substr($base, 0, 12);
+	$sum = 0;
+	for ($i = 0; $i < 12; $i++) {
+		$d = (int) $base[$i];
+		$sum += ($i % 2 === 0) ? $d : $d * 3;
+	}
+	$check = (10 - ($sum % 10)) % 10;
+	return $base . $check;
+}
+
+function maxpos_valid_date($d) {
+	return preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $d) ? $d : date('Y-m-d');
+}
+
+function maxpos_parse_cop($raw) {
+	$s = preg_replace('/[^0-9.,-]/', '', (string) $raw);
+	if ($s === '') return 0.0;
+	if (preg_match('/^-?\d{1,3}(\.\d{3})+(,\d+)?$/', $s)) {
+		$s = str_replace('.', '', $s);
+		$s = str_replace(',', '.', $s);
+	} elseif (preg_match('/^-?\d{1,3}(,\d{3})+(\.\d+)?$/', $s)) {
+		$s = str_replace(',', '', $s);
+	} elseif (substr_count($s, '.') > 1) {
+		$s = str_replace('.', '', $s);
+	} else {
+		$s = str_replace(',', '.', $s);
+	}
+	return (float) $s;
+}
+
+/* ==================== 1. METADATA ==================== */
+if ($action === 'meta') {
+	$nextCode = 2700;
+	$rMax = $db->query("SELECT MAX(CAST(ref AS UNSIGNED)) AS m FROM ".MAIN_DB_PREFIX."product WHERE entity=".$entity." AND ref REGEXP '^[0-9]+$'");
+	if ($rMax && ($om = $db->fetch_object($rMax)) && (int) $om->m > 0) {
+		$nextCode = (int) $om->m + 1;
+	}
+
+	$groups = [];
+	$rG = $db->query("SELECT rowid, label FROM ".MAIN_DB_PREFIX."categorie WHERE type=0 AND fk_parent=0 AND entity=".$entity." ORDER BY label ASC");
+	while ($rG && ($o = $db->fetch_object($rG))) {
+		$groups[] = ['id' => (int) $o->rowid, 'label' => $o->label];
+	}
+
+	$subcats = [];
+	$rS = $db->query("SELECT rowid, fk_parent, label FROM ".MAIN_DB_PREFIX."categorie WHERE type=0 AND fk_parent>0 AND entity=".$entity." ORDER BY label ASC");
+	while ($rS && ($o = $db->fetch_object($rS))) {
+		$subcats[] = ['id' => (int) $o->rowid, 'parent_id' => (int) $o->fk_parent, 'label' => $o->label];
+	}
+
+	$suppliers = [];
+	$rSup = $db->query("SELECT rowid, nom, code_fournisseur FROM ".MAIN_DB_PREFIX."societe WHERE fournisseur=1 AND entity=".$entity." ORDER BY nom ASC");
+	while ($rSup && ($o = $db->fetch_object($rSup))) {
+		$suppliers[] = ['id' => (int) $o->rowid, 'name' => $o->nom, 'code' => $o->code_fournisseur];
+	}
+
+	maxpos_json([
+		'ok' => true,
+		'today' => date('Y-m-d'),
+		'next_code' => (string) $nextCode,
+		'suggested_ean13' => maxpos_generate_ean13($nextCode),
+		'groups' => $groups,
+		'subcats' => $subcats,
+		'suppliers' => $suppliers,
+	]);
+}
+
+/* ==================== 2. SEARCH PRODUCTS ==================== */
+if ($action === 'search_products') {
+	$q = maxpos_clean(GETPOST('q', 'alphanohtml'));
+	$groupId = GETPOSTINT('group_id');
+	$onlyWeighed = GETPOSTINT('only_weighed');
+	$page = max(1, GETPOSTINT('page'));
+	$limit = 50;
+	$offset = ($page - 1) * $limit;
+
+	$where = ["p.entity=".$entity];
+	if ($q !== '') {
+		$esc = $db->escape($q);
+		$where[] = "(p.ref LIKE '%".$esc."%' OR p.barcode LIKE '%".$esc."%' OR p.label LIKE '%".$esc."%')";
+	}
+	if ($groupId > 0) {
+		$where[] = "EXISTS (SELECT 1 FROM ".MAIN_DB_PREFIX."categorie_product cp LEFT JOIN ".MAIN_DB_PREFIX."categorie c ON c.rowid=cp.fk_categorie WHERE cp.fk_product=p.rowid AND (c.rowid=".$groupId." OR c.fk_parent=".$groupId."))";
+	}
+	if ($onlyWeighed === 1) {
+		$where[] = "p.fk_unit=2";
+	}
+	$whereSql = implode(' AND ', $where);
+
+	$total = 0;
+	$rCnt = $db->query("SELECT COUNT(*) AS n FROM ".MAIN_DB_PREFIX."product p WHERE ".$whereSql);
+	if ($rCnt && ($oc = $db->fetch_object($rCnt))) $total = (int) $oc->n;
+
+	$sql = "SELECT p.rowid, p.ref, p.barcode, p.label, p.tva_tx, p.cost_price, p.pmp, p.price_ttc AS detal_ttc, p.price_min_ttc, p.fk_unit, p.tosell, p.tobuy,
+		COALESCE(ps.reel, 0) AS stock,
+		(SELECT pp2.price_ttc FROM ".MAIN_DB_PREFIX."product_price pp2 WHERE pp2.fk_product=p.rowid AND pp2.price_level=2 AND pp2.entity=".$entity." ORDER BY pp2.rowid DESC LIMIT 1) AS mayorista_ttc,
+		(SELECT cp.fk_categorie FROM ".MAIN_DB_PREFIX."categorie_product cp WHERE cp.fk_product=p.rowid LIMIT 1) AS cat_id,
+		(SELECT pfp.fk_soc FROM ".MAIN_DB_PREFIX."product_fournisseur_price pfp WHERE pfp.fk_product=p.rowid ORDER BY pfp.rowid DESC LIMIT 1) AS supplier_id
+		FROM ".MAIN_DB_PREFIX."product p
+		LEFT JOIN ".MAIN_DB_PREFIX."product_stock ps ON ps.fk_product=p.rowid AND ps.fk_entrepot=".$warehouseId."
+		WHERE ".$whereSql."
+		ORDER BY CASE WHEN p.barcode='".$db->escape($q)."' OR p.ref='".$db->escape($q)."' THEN 0 ELSE 1 END, p.label ASC
+		LIMIT ".$limit." OFFSET ".$offset;
+
+	$res = $db->query($sql);
+	$catLookup = [];
+	$rCat = $db->query("SELECT c.rowid, c.label, c.fk_parent, p.label AS parent_label FROM ".MAIN_DB_PREFIX."categorie c LEFT JOIN ".MAIN_DB_PREFIX."categorie p ON p.rowid=c.fk_parent WHERE c.type=0 AND c.entity=".$entity);
+	while ($rCat && ($oc = $db->fetch_object($rCat))) {
+		$catLookup[(int) $oc->rowid] = [
+			'label' => $oc->label,
+			'parent_id' => (int) $oc->fk_parent,
+			'parent_label' => $oc->parent_label,
+		];
+	}
+
+	$items = [];
+	while ($res && ($o = $db->fetch_object($res))) {
+		$iva = (float) $o->tva_tx;
+		$costHt = (float) $o->cost_price;
+		if ($costHt <= 0) $costHt = (float) $o->pmp;
+		$costTtc = round($costHt * (1 + $iva / 100), 2);
+		$detal = round((float) $o->detal_ttc, 2);
+		$mayor = $o->mayorista_ttc !== null ? round((float) $o->mayorista_ttc, 2) : $detal;
+		$minp = round((float) $o->price_min_ttc, 2);
+		$catId = (int) $o->cat_id;
+		$catInfo = $catLookup[$catId] ?? null;
+		$groupIdRow = 0;
+		$subcatIdRow = 0;
+		$catDisplay = 'Sin categoría';
+		if ($catInfo) {
+			if ($catInfo['parent_id'] > 0) {
+				$groupIdRow = $catInfo['parent_id'];
+				$subcatIdRow = $catId;
+				$catDisplay = $catInfo['parent_label'] . ' / ' . $catInfo['label'];
+			} else {
+				$groupIdRow = $catId;
+				$catDisplay = $catInfo['label'];
+			}
+		}
+
+		$items[] = [
+			'id' => (int) $o->rowid,
+			'ref' => $o->ref,
+			'barcode' => (string) ($o->barcode ?? ''),
+			'label' => $o->label,
+			'iva' => $iva,
+			'cost_ht' => round($costHt, 2),
+			'cost_ttc' => $costTtc,
+			'detal_ttc' => $detal,
+			'mayorista_ttc' => $mayor,
+			'min_ttc' => $minp,
+			'fk_unit' => (int) $o->fk_unit,
+			'is_kg' => ((int) $o->fk_unit === 2),
+			'stock' => round((float) $o->stock, 3),
+			'group_id' => $groupIdRow,
+			'subcat_id' => $subcatIdRow,
+			'cat_display' => $catDisplay,
+			'supplier_id' => (int) $o->supplier_id,
+			'tosell' => (int) $o->tosell,
+		];
+	}
+
+	maxpos_json([
+		'ok' => true,
+		'total' => $total,
+		'page' => $page,
+		'pages' => max(1, (int) ceil($total / $limit)),
+		'items' => $items,
+	]);
+}
+
+/* ==================== 3. CREATE OR UPDATE PRODUCT ==================== */
+if ($action === 'create_product' || $action === 'update_product') {
+	if (!$user->hasRight('produit', 'creer') && !$user->admin) {
+		maxpos_json(['ok' => false, 'error' => 'No tienes permiso para crear o editar productos.']);
+	}
+
+	$pid         = GETPOSTINT('id');
+	$ref         = maxpos_clean(GETPOST('ref', 'alphanohtml'));
+	$barcode     = maxpos_clean(GETPOST('barcode', 'alphanohtml'));
+	$label       = maxpos_clean(GETPOST('label', 'alphanohtml'));
+	$iva         = (float) GETPOST('iva', 'alpha');
+	$costHtIn    = maxpos_parse_cop(GETPOST('cost_ht', 'alphanohtml'));
+	$costTtc     = maxpos_parse_cop(GETPOST('cost_ttc', 'alphanohtml'));
+	$detalTtc    = round(maxpos_parse_cop(GETPOST('detal_ttc', 'alphanohtml')), 2);
+	$mayorTtc    = round(maxpos_parse_cop(GETPOST('mayorista_ttc', 'alphanohtml')), 2);
+	$minTtc      = round(maxpos_parse_cop(GETPOST('min_ttc', 'alphanohtml')), 2);
+	$isKg        = GETPOSTINT('is_kg') === 1;
+	$groupId     = GETPOSTINT('group_id');
+	$subcatId    = GETPOSTINT('subcat_id');
+	$newSubcat   = maxpos_clean(GETPOST('new_subcat', 'alphanohtml'));
+	$supplierId  = GETPOSTINT('supplier_id');
+	$tosell      = GETPOSTISSET('tosell') ? GETPOSTINT('tosell') : 1;
+	$stockMode   = GETPOST('stock_mode', 'aZ09'); // 'none', 'set', 'add', 'sub'
+	$stockVal    = (float) str_replace(',', '.', preg_replace('/[^0-9.,-]/', '', (string) GETPOST('stock_val', 'alphanohtml')));
+
+	if ($label === '') {
+		maxpos_json(['ok' => false, 'error' => 'El nombre del producto es obligatorio.']);
+	}
+	if ($detalTtc <= 0) {
+		maxpos_json(['ok' => false, 'error' => 'El precio Detal debe ser mayor a 0.']);
+	}
+	if ($mayorTtc <= 0) {
+		$mayorTtc = $detalTtc;
+	}
+	if ($minTtc <= 0) {
+		$minTtc = min($detalTtc, $mayorTtc);
+	}
+
+	$minL1 = min($minTtc, $detalTtc);
+	$minL2 = min($minTtc, $mayorTtc);
+	$costHt = ($costHtIn > 0) ? round($costHtIn, 2) : (($costTtc > 0) ? round($costTtc / (1 + $iva / 100), 2) : 0.0);
+	$unitId = $isKg ? 2 : 28;
+
+	// Auto-generate ref if creating without ref
+	if ($action === 'create_product' && $ref === '') {
+		$rMax = $db->query("SELECT MAX(CAST(ref AS UNSIGNED)) AS m FROM ".MAIN_DB_PREFIX."product WHERE entity=".$entity." AND ref REGEXP '^[0-9]+$'");
+		$om = $rMax ? $db->fetch_object($rMax) : null;
+		$ref = (string) ((int) ($om->m ?? 2699) + 1);
+	}
+	if ($barcode === '') {
+		$barcode = $ref;
+	}
+
+	// Duplicate checks
+	$dupRefSql = "SELECT rowid, label FROM ".MAIN_DB_PREFIX."product WHERE entity=".$entity." AND ref='".$db->escape($ref)."'".($pid > 0 ? " AND rowid<>".$pid : "")." LIMIT 1";
+	$rDupRef = $db->query($dupRefSql);
+	if ($rDupRef && ($od = $db->fetch_object($rDupRef))) {
+		maxpos_json(['ok' => false, 'error' => "Ya existe otro producto con la referencia '{$ref}': {$od->label}"]);
+	}
+	$dupBarSql = "SELECT rowid, ref, label FROM ".MAIN_DB_PREFIX."product WHERE entity=".$entity." AND barcode='".$db->escape($barcode)."'".($pid > 0 ? " AND rowid<>".$pid : "")." LIMIT 1";
+	$rDupBar = $db->query($dupBarSql);
+	if ($rDupBar && ($ob = $db->fetch_object($rDupBar))) {
+		maxpos_json(['ok' => false, 'error' => "El código de barras '{$barcode}' ya pertenece a [{$ob->ref}] {$ob->label}"]);
+	}
+
+	$barcodeType = maxpos_barcode_type($barcode);
+	$prod = new Product($db);
+
+	if ($action === 'create_product') {
+		$prod->ref = $ref;
+		$prod->label = $label;
+		$prod->type = Product::TYPE_PRODUCT;
+		$prod->status = $tosell ? 1 : 0;
+		$prod->status_buy = 1;
+		$prod->price_base_type = 'TTC';
+		$prod->price_ttc = $detalTtc;
+		$prod->tva_tx = $iva;
+		$prod->cost_price = $costHt;
+		$prod->barcode = $barcode;
+		$prod->barcode_type = $barcodeType;
+		$prod->fk_unit = $unitId;
+		$prod->fk_default_warehouse = $warehouseId;
+		$newId = $prod->create($user);
+		if ($newId < 0 && $barcodeType !== 6) {
+			$prod->barcode_type = 6;
+			$newId = $prod->create($user);
+		}
+		if ($newId < 0) {
+			maxpos_json(['ok' => false, 'error' => 'Error creando producto: '.$prod->error.' '.implode('; ', $prod->errors)]);
+		}
+		$pid = (int) $newId;
+		$prod->fetch($pid);
+	} else {
+		if ($pid <= 0 || $prod->fetch($pid) <= 0) {
+			maxpos_json(['ok' => false, 'error' => 'Producto no encontrado.']);
+		}
+		$sqlUp = "UPDATE ".MAIN_DB_PREFIX."product SET "
+			. "ref='".$db->escape($ref)."', "
+			. "label='".$db->escape($label)."', "
+			. "barcode='".$db->escape($barcode)."', "
+			. "fk_barcode_type=".(int) $barcodeType.", "
+			. "tosell=".($tosell ? 1 : 0).", "
+			. "fk_unit=".(int) $unitId.", "
+			. "tva_tx=".(float) $iva.", "
+			. "cost_price=".(float) $costHt.", "
+			. "pmp=".(float) $costHt." "
+			. "WHERE rowid=".$pid;
+		if (!$db->query($sqlUp)) {
+			maxpos_json(['ok' => false, 'error' => 'Error actualizando datos: '.$db->lasterror()]);
+		}
+		$prod->fetch($pid);
+	}
+
+	$db->query("UPDATE ".MAIN_DB_PREFIX."product SET pmp=".(float) $costHt.", cost_price=".(float) $costHt." WHERE rowid=".$pid);
+
+	// Set Multiprices: Level 1 Detal, Level 2 Mayorista
+	$r1 = $prod->updatePrice($detalTtc, 'TTC', $user, $iva, $minL1, 1);
+	if ($r1 < 0) {
+		maxpos_json(['ok' => false, 'error' => 'Error guardando precio Detal: '.$prod->error]);
+	}
+	$r2 = $prod->updatePrice($mayorTtc, 'TTC', $user, $iva, $minL2, 2);
+	if ($r2 < 0) {
+		maxpos_json(['ok' => false, 'error' => 'Error guardando precio Mayorista: '.$prod->error]);
+	}
+
+	// Category handling (supports optional new subcat or root group creation)
+	$targetCatId = 0;
+	if ($newSubcat !== '') {
+		$parentCat = max(0, $groupId);
+		$rEx = $db->query("SELECT rowid FROM ".MAIN_DB_PREFIX."categorie WHERE type=0 AND fk_parent=".$parentCat." AND label='".$db->escape($newSubcat)."' AND entity=".$entity." LIMIT 1");
+		if ($rEx && ($oe = $db->fetch_object($rEx))) {
+			$targetCatId = (int) $oe->rowid;
+		} else {
+			$cs = new Categorie($db);
+			$cs->type = Categorie::TYPE_PRODUCT;
+			$cs->label = $newSubcat;
+			$cs->fk_parent = $parentCat;
+			$cid = $cs->create($user);
+			if ($cid > 0) $targetCatId = (int) $cid;
+		}
+	} elseif ($subcatId > 0) {
+		$targetCatId = $subcatId;
+	} elseif ($groupId > 0) {
+		$targetCatId = $groupId;
+	}
+
+	if ($targetCatId > 0) {
+		$db->query("DELETE FROM ".MAIN_DB_PREFIX."categorie_product WHERE fk_product=".$pid);
+		$db->query("INSERT IGNORE INTO ".MAIN_DB_PREFIX."categorie_product (fk_categorie, fk_product) VALUES (".$targetCatId.", ".$pid.")");
+	}
+
+	// Supplier buy price
+	if ($supplierId > 0 && $costHt > 0) {
+		$sup = new Societe($db);
+		if ($sup->fetch($supplierId) > 0) {
+			$pf = new ProductFournisseur($db);
+			$pf->id = $pid;
+			$pf->ref = $ref;
+			$pf->update_buyprice(1, $costHt, $user, 'HT', $sup, 0, $ref, $iva);
+		}
+	}
+
+	// Stock handling
+	if ($action === 'create_product' && $stockVal > 0) {
+		$prod->correct_stock($user, $warehouseId, $stockVal, 0, 'Stock inicial Panel Admin Max Ahorro', $costHt);
+	} elseif ($action === 'update_product' && $stockMode !== 'none' && $stockMode !== '') {
+		$curStock = 0.0;
+		$rSt = $db->query("SELECT reel FROM ".MAIN_DB_PREFIX."product_stock WHERE fk_product=".$pid." AND fk_entrepot=".$warehouseId);
+		if ($rSt && ($os = $db->fetch_object($rSt))) $curStock = (float) $os->reel;
+
+		if ($stockMode === 'add' && $stockVal > 0) {
+			$prod->correct_stock($user, $warehouseId, $stockVal, 0, 'Entrada inventario Panel Admin', $costHt);
+		} elseif ($stockMode === 'sub' && $stockVal > 0) {
+			$prod->correct_stock($user, $warehouseId, $stockVal, 1, 'Salida inventario Panel Admin', $costHt);
+		} elseif ($stockMode === 'set') {
+			$diff = round($stockVal - $curStock, 4);
+			if (abs($diff) > 0.0001) {
+				$prod->correct_stock($user, $warehouseId, abs($diff), ($diff > 0 ? 0 : 1), 'Ajuste conteo físico Panel Admin', $costHt);
+			}
+		}
+	}
+
+	maxpos_json([
+		'ok' => true,
+		'id' => $pid,
+		'ref' => $ref,
+		'barcode' => $barcode,
+		'message' => ($action === 'create_product' ? 'Producto creado correctamente.' : 'Producto actualizado correctamente.'),
+	]);
+}
+
+/* ==================== 4. BULK PRICE ADJUSTMENT ==================== */
+if ($action === 'bulk_price_adjust') {
+	if (!$user->hasRight('produit', 'creer') && !$user->admin) {
+		maxpos_json(['ok' => false, 'error' => 'Permiso denegado']);
+	}
+	$groupId = GETPOSTINT('group_id');
+	$pct = (float) str_replace(',', '.', (string) GETPOST('pct', 'alpha'));
+	$targetLevel = GETPOST('level', 'aZ09'); // 'both', 'detal', 'mayorista'
+	$roundTo = max(0, GETPOSTINT('round_to')); // 0, 50, 100
+
+	if ($groupId <= 0) {
+		maxpos_json(['ok' => false, 'error' => 'Selecciona un grupo/categoría para el ajuste masivo.']);
+	}
+	if ($pct == 0 || abs($pct) > 100) {
+		maxpos_json(['ok' => false, 'error' => 'Ingresa un porcentaje válido entre -100% y +100% (distinto de 0).']);
+	}
+
+	$sql = "SELECT p.rowid, p.tva_tx, p.price_ttc, p.price_min_ttc,
+		(SELECT pp2.price_ttc FROM ".MAIN_DB_PREFIX."product_price pp2 WHERE pp2.fk_product=p.rowid AND pp2.price_level=2 AND pp2.entity=".$entity." ORDER BY pp2.rowid DESC LIMIT 1) AS mayor_ttc
+		FROM ".MAIN_DB_PREFIX."product p
+		WHERE p.entity=".$entity." AND p.tosell=1 AND EXISTS (
+			SELECT 1 FROM ".MAIN_DB_PREFIX."categorie_product cp
+			LEFT JOIN ".MAIN_DB_PREFIX."categorie c ON c.rowid=cp.fk_categorie
+			WHERE cp.fk_product=p.rowid AND (c.rowid=".$groupId." OR c.fk_parent=".$groupId.")
+		)";
+	$res = $db->query($sql);
+	$count = 0;
+	$factor = 1 + ($pct / 100.0);
+
+	while ($res && ($o = $db->fetch_object($res))) {
+		$prod = new Product($db);
+		if ($prod->fetch((int) $o->rowid) <= 0) continue;
+		$iva = (float) $o->tva_tx;
+		$curDetal = (float) $o->price_ttc;
+		$curMayor = $o->mayor_ttc !== null ? (float) $o->mayor_ttc : $curDetal;
+		$curMin = (float) $o->price_min_ttc;
+
+		$newDetal = $curDetal;
+		$newMayor = $curMayor;
+		if ($targetLevel === 'both' || $targetLevel === 'detal') {
+			$newDetal = $curDetal * $factor;
+			$newDetal = ($roundTo > 0) ? max($roundTo, round($newDetal / $roundTo) * $roundTo) : round($newDetal, 2);
+		}
+		if ($targetLevel === 'both' || $targetLevel === 'mayorista') {
+			$newMayor = $curMayor * $factor;
+			$newMayor = ($roundTo > 0) ? max($roundTo, round($newMayor / $roundTo) * $roundTo) : round($newMayor, 2);
+		}
+		$newMin = ($curMin > 0) ? min($curMin * ($pct > 0 ? 1 : $factor), $newDetal, $newMayor) : min($newDetal, $newMayor);
+		$newMin = ($roundTo > 0 && $newMin > 0) ? round($newMin / $roundTo) * $roundTo : round($newMin, 2);
+		$minL1 = min($newMin, $newDetal);
+		$minL2 = min($newMin, $newMayor);
+
+		if ($targetLevel === 'both' || $targetLevel === 'detal') {
+			$prod->updatePrice($newDetal, 'TTC', $user, $iva, $minL1, 1);
+		}
+		if ($targetLevel === 'both' || $targetLevel === 'mayorista') {
+			$prod->updatePrice($newMayor, 'TTC', $user, $iva, $minL2, 2);
+		}
+		$count++;
+	}
+
+	maxpos_json(['ok' => true, 'updated' => $count, 'message' => "Se actualizaron {$count} productos correctamente."]);
+}
+
+/* ==================== 5. SET INVOICE DATE FROM TPV ==================== */
+if ($action === 'set_invoice_date') {
+	$facid = GETPOSTINT('facid');
+	$newDate = GETPOST('date', 'alpha');
+	if ($facid <= 0 || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $newDate)) {
+		maxpos_json(['ok' => false, 'error' => 'Parámetros de fecha inválidos.']);
+	}
+	$timePart = date('H:i:s');
+	$newDateTime = $newDate . ' ' . $timePart;
+
+	$db->begin();
+	$ok1 = $db->query("UPDATE ".MAIN_DB_PREFIX."facture SET datef='".$db->escape($newDate)."', date_valid='".$db->escape($newDate)."' WHERE rowid=".$facid." AND entity=".$entity);
+	$ok2 = $db->query("UPDATE ".MAIN_DB_PREFIX."paiement p JOIN ".MAIN_DB_PREFIX."paiement_facture pf ON pf.fk_paiement=p.rowid SET p.datep='".$db->escape($newDateTime)."' WHERE pf.fk_facture=".$facid);
+	$ok3 = $db->query("UPDATE ".MAIN_DB_PREFIX."bank b JOIN ".MAIN_DB_PREFIX."paiement p ON p.fk_bank=b.rowid JOIN ".MAIN_DB_PREFIX."paiement_facture pf ON pf.fk_paiement=p.rowid SET b.dateo='".$db->escape($newDate)."', b.datev='".$db->escape($newDate)."' WHERE pf.fk_facture=".$facid);
+
+	if ($ok1 && $ok2 && $ok3) {
+		$db->commit();
+		maxpos_json(['ok' => true, 'facid' => $facid, 'date' => $newDate]);
+	} else {
+		$db->rollback();
+		maxpos_json(['ok' => false, 'error' => 'Error actualizando fecha: '.$db->lasterror()]);
+	}
+}
+
+/* ==================== 6. DAILY SUMMARY & CASH CLOSURE ==================== */
+if ($action === 'daily_summary') {
+	$date = maxpos_valid_date(GETPOST('date', 'alpha'));
+	$escDate = $db->escape($date);
+
+	// Invoices of the day (validated or paid, excluding drafts)
+	$salesTotal = 0.0; $totalHt = 0.0; $totalTva = 0.0; $invCount = 0; $creditNotes = 0;
+	$invoices = [];
+	$sqlInv = "SELECT f.rowid, f.ref, f.datef, f.tms, f.type, f.total_ht, f.total_tva, f.total_ttc, f.paye, f.fk_statut,
+		s.nom AS customer_name,
+		(SELECT cp.code FROM ".MAIN_DB_PREFIX."paiement_facture pf JOIN ".MAIN_DB_PREFIX."paiement p ON p.rowid=pf.fk_paiement LEFT JOIN ".MAIN_DB_PREFIX."c_paiement cp ON cp.id=p.fk_paiement WHERE pf.fk_facture=f.rowid ORDER BY p.rowid DESC LIMIT 1) AS pay_code,
+		(SELECT COALESCE(SUM(p.pos_change),0) FROM ".MAIN_DB_PREFIX."paiement_facture pf JOIN ".MAIN_DB_PREFIX."paiement p ON p.rowid=pf.fk_paiement WHERE pf.fk_facture=f.rowid) AS pos_change
+		FROM ".MAIN_DB_PREFIX."facture f
+		LEFT JOIN ".MAIN_DB_PREFIX."societe s ON s.rowid=f.fk_soc
+		WHERE f.entity=".$entity." AND f.fk_statut IN (1,2) AND f.datef='".$escDate."'
+		ORDER BY f.rowid DESC";
+	$rInv = $db->query($sqlInv);
+	while ($rInv && ($o = $db->fetch_object($rInv))) {
+		$salesTotal += (float) $o->total_ttc;
+		$totalHt += (float) $o->total_ht;
+		$totalTva += (float) $o->total_tva;
+		if ((int) $o->type === 2) $creditNotes++;
+		else $invCount++;
+
+		$invoices[] = [
+			'id' => (int) $o->rowid,
+			'ref' => $o->ref,
+			'date' => $o->datef,
+			'time' => substr((string) $o->tms, 11, 8),
+			'customer' => $o->customer_name ?: 'Consumidor Final',
+			'total_ht' => round((float) $o->total_ht, 2),
+			'total_tva' => round((float) $o->total_tva, 2),
+			'total_ttc' => round((float) $o->total_ttc, 2),
+			'pay_code' => $o->pay_code ?: 'OTRO',
+			'pos_change' => round((float) $o->pos_change, 2),
+			'paye' => (int) $o->paye,
+		];
+	}
+
+	// Payments breakdown by payment mode for that day's invoices
+	$salesCash = 0.0; $salesCard = 0.0; $salesTransfer = 0.0; $salesOther = 0.0;
+	$sqlPay = "SELECT cp.code, COALESCE(SUM(pf.amount), 0) AS amt
+		FROM ".MAIN_DB_PREFIX."paiement_facture pf
+		JOIN ".MAIN_DB_PREFIX."facture f ON f.rowid=pf.fk_facture
+		JOIN ".MAIN_DB_PREFIX."paiement p ON p.rowid=pf.fk_paiement
+		LEFT JOIN ".MAIN_DB_PREFIX."c_paiement cp ON cp.id=p.fk_paiement
+		WHERE f.entity=".$entity." AND f.fk_statut IN (1,2) AND f.datef='".$escDate."'
+		GROUP BY cp.code";
+	$rPay = $db->query($sqlPay);
+	while ($rPay && ($op = $db->fetch_object($rPay))) {
+		if ($op->code === 'LIQ') $salesCash += (float) $op->amt;
+		elseif ($op->code === 'CB') $salesCard += (float) $op->amt;
+		elseif ($op->code === 'VIR') $salesTransfer += (float) $op->amt;
+		else $salesOther += (float) $op->amt;
+	}
+
+	// VAT breakdown + Cost of Goods Sold (COGS)
+	$vatBreakdown = [];
+	$totalCostHt = 0.0;
+	$sqlDet = "SELECT fd.tva_tx, COALESCE(SUM(fd.total_ht),0) AS base_ht, COALESCE(SUM(fd.total_tva),0) AS iva_amt, COALESCE(SUM(fd.total_ttc),0) AS tot_ttc,
+		COALESCE(SUM(fd.qty * COALESCE(NULLIF(fd.buy_price_ht,0), p.cost_price, p.pmp, 0)), 0) AS cost_ht
+		FROM ".MAIN_DB_PREFIX."facturedet fd
+		JOIN ".MAIN_DB_PREFIX."facture f ON f.rowid=fd.fk_facture
+		LEFT JOIN ".MAIN_DB_PREFIX."product p ON p.rowid=fd.fk_product
+		WHERE f.entity=".$entity." AND f.fk_statut IN (1,2) AND f.datef='".$escDate."'
+		GROUP BY fd.tva_tx ORDER BY fd.tva_tx ASC";
+	$rDet = $db->query($sqlDet);
+	while ($rDet && ($od = $db->fetch_object($rDet))) {
+		$totalCostHt += (float) $od->cost_ht;
+		$vatBreakdown[] = [
+			'rate' => (float) $od->tva_tx,
+			'base_ht' => round((float) $od->base_ht, 2),
+			'iva' => round((float) $od->iva_amt, 2),
+			'total_ttc' => round((float) $od->tot_ttc, 2),
+		];
+	}
+	$grossProfit = $totalHt - $totalCostHt;
+	$marginPct = ($totalHt > 0) ? round(($grossProfit / $totalHt) * 100, 2) : 0.0;
+
+	// Cash movements of the day (opening, expenses, withdrawals, inflows)
+	$opening = 0.0; $expenses = 0.0; $withdrawals = 0.0; $inflows = 0.0;
+	$movements = [];
+	$rMov = $db->query("SELECT rowid, date_mov, datetime_mov, mov_type, amount, pct_applied, base_type, base_amount, concept FROM ".MAIN_DB_PREFIX."maxpos_cash_movement WHERE entity=".$entity." AND date_mov='".$escDate."' ORDER BY rowid DESC");
+	while ($rMov && ($om = $db->fetch_object($rMov))) {
+		$amt = (float) $om->amount;
+		if ($om->mov_type === 'OPENING') $opening += $amt;
+		elseif ($om->mov_type === 'EXPENSE') $expenses += $amt;
+		elseif ($om->mov_type === 'WITHDRAWAL_PCT') $withdrawals += $amt;
+		elseif ($om->mov_type === 'INFLOW') $inflows += $amt;
+		$movements[] = [
+			'id' => (int) $om->rowid,
+			'time' => substr((string) $om->datetime_mov, 11, 8),
+			'type' => $om->mov_type,
+			'amount' => round($amt, 2),
+			'pct' => $om->pct_applied !== null ? (float) $om->pct_applied : null,
+			'base_type' => $om->base_type,
+			'base_amount' => $om->base_amount !== null ? round((float) $om->base_amount, 2) : null,
+			'concept' => $om->concept,
+		];
+	}
+
+	$expectedCash = $opening + $salesCash + $inflows - $expenses - $withdrawals;
+
+	// Saved closures for that date
+	$closures = [];
+	$rCl = $db->query("SELECT * FROM ".MAIN_DB_PREFIX."maxpos_cash_closure WHERE entity=".$entity." AND date_closure='".$escDate."' ORDER BY rowid DESC");
+	while ($rCl && ($ocl = $db->fetch_object($rCl))) {
+		$closures[] = [
+			'id' => (int) $ocl->rowid,
+			'date_closure' => $ocl->date_closure,
+			'date_creation' => $ocl->date_creation,
+			'sales_total' => round((float) $ocl->sales_total, 2),
+			'sales_cash' => round((float) $ocl->sales_cash, 2),
+			'withdraw_pct' => (float) $ocl->withdraw_pct,
+			'withdraw_amount' => round((float) $ocl->withdraw_amount, 2),
+			'expected_cash' => round((float) $ocl->expected_cash, 2),
+			'counted_cash' => round((float) $ocl->counted_cash, 2),
+			'diff_cash' => round((float) $ocl->diff_cash, 2),
+			'notes' => (string) ($ocl->notes ?? ''),
+		];
+	}
+
+	maxpos_json([
+		'ok' => true,
+		'date' => $date,
+		'summary' => [
+			'invoices_count' => $invCount,
+			'credit_notes' => $creditNotes,
+			'sales_total' => round($salesTotal, 2),
+			'total_ht' => round($totalHt, 2),
+			'total_tva' => round($totalTva, 2),
+			'sales_cash' => round($salesCash, 2),
+			'sales_card' => round($salesCard, 2),
+			'sales_transfer' => round($salesTransfer, 2),
+			'sales_other' => round($salesOther, 2),
+			'total_cost_ht' => round($totalCostHt, 2),
+			'gross_profit' => round($grossProfit, 2),
+			'margin_pct' => $marginPct,
+			'opening' => round($opening, 2),
+			'inflows' => round($inflows, 2),
+			'expenses' => round($expenses, 2),
+			'withdrawals' => round($withdrawals, 2),
+			'expected_cash' => round($expectedCash, 2),
+		],
+		'vat_breakdown' => $vatBreakdown,
+		'movements' => $movements,
+		'closures' => $closures,
+		'invoices' => $invoices,
+	]);
+}
+
+/* ==================== 7. CASH MOVEMENTS (OPENING / EXPENSE / % WITHDRAWAL) ==================== */
+if ($action === 'add_cash_movement') {
+	$date = maxpos_valid_date(GETPOST('date', 'alpha'));
+	$movType = GETPOST('mov_type', 'aZ09');
+	$amount = round((float) str_replace(',', '.', (string) GETPOST('amount', 'alpha')), 2);
+	$concept = maxpos_clean(GETPOST('concept', 'alphanohtml'));
+	$pct = GETPOSTISSET('pct_applied') && GETPOST('pct_applied', 'alpha') !== '' ? (float) str_replace(',', '.', (string) GETPOST('pct_applied', 'alpha')) : null;
+	$baseType = GETPOST('base_type', 'aZ09');
+	$baseAmount = GETPOSTISSET('base_amount') && GETPOST('base_amount', 'alpha') !== '' ? (float) str_replace(',', '.', (string) GETPOST('base_amount', 'alpha')) : null;
+
+	if (!in_array($movType, ['OPENING', 'EXPENSE', 'WITHDRAWAL_PCT', 'INFLOW'], true)) {
+		maxpos_json(['ok' => false, 'error' => 'Tipo de movimiento inválido.']);
+	}
+	if ($amount <= 0) {
+		maxpos_json(['ok' => false, 'error' => 'El valor debe ser mayor que 0.']);
+	}
+	if ($concept === '') {
+		$defaults = [
+			'OPENING' => 'Base inicial de caja',
+			'EXPENSE' => 'Gasto de caja',
+			'WITHDRAWAL_PCT' => 'Retiro porcentaje del día',
+			'INFLOW' => 'Ingreso adicional a caja',
+		];
+		$concept = $defaults[$movType];
+	}
+
+	$sql = "INSERT INTO ".MAIN_DB_PREFIX."maxpos_cash_movement (entity, date_mov, datetime_mov, terminal, mov_type, amount, pct_applied, base_type, base_amount, concept, fk_user) VALUES ("
+		. $entity . ", "
+		. "'" . $db->escape($date) . "', "
+		. "'" . $db->escape($date . ' ' . date('H:i:s')) . "', "
+		. "1, "
+		. "'" . $db->escape($movType) . "', "
+		. (float) $amount . ", "
+		. ($pct !== null ? (float) $pct : "NULL") . ", "
+		. ($baseType !== '' ? "'" . $db->escape($baseType) . "'" : "NULL") . ", "
+		. ($baseAmount !== null ? (float) $baseAmount : "NULL") . ", "
+		. "'" . $db->escape($concept) . "', "
+		. (int) $user->id . ")";
+
+	if (!$db->query($sql)) {
+		maxpos_json(['ok' => false, 'error' => 'Error guardando movimiento: '.$db->lasterror()]);
+	}
+	maxpos_json(['ok' => true, 'id' => (int) $db->last_insert_id(MAIN_DB_PREFIX.'maxpos_cash_movement')]);
+}
+
+if ($action === 'delete_cash_movement') {
+	$mid = GETPOSTINT('id');
+	if ($mid <= 0) maxpos_json(['ok' => false, 'error' => 'ID inválido']);
+	$db->query("DELETE FROM ".MAIN_DB_PREFIX."maxpos_cash_movement WHERE rowid=".$mid." AND entity=".$entity);
+	maxpos_json(['ok' => true]);
+}
+
+/* ==================== 8. SAVE OFFICIAL CASH CLOSURE (Z) ==================== */
+if ($action === 'save_closure') {
+	$date = maxpos_valid_date(GETPOST('date', 'alpha'));
+	$escDate = $db->escape($date);
+	$countedCash = round((float) str_replace(',', '.', (string) GETPOST('counted_cash', 'alpha')), 2);
+	$withdrawPct = (float) str_replace(',', '.', (string) GETPOST('withdraw_pct', 'alpha'));
+	$withdrawBase = GETPOST('withdraw_base', 'aZ09') ?: 'SALES';
+	$withdrawAmount = round((float) str_replace(',', '.', (string) GETPOST('withdraw_amount', 'alpha')), 2);
+	$notes = maxpos_clean(GETPOST('notes', 'alphanohtml'));
+
+	// Recompute authoritative numbers from DB
+	$rTot = $db->query("SELECT COUNT(*) AS cnt, COALESCE(SUM(total_ht),0) AS ht, COALESCE(SUM(total_tva),0) AS tva, COALESCE(SUM(total_ttc),0) AS ttc FROM ".MAIN_DB_PREFIX."facture WHERE entity=".$entity." AND fk_statut IN (1,2) AND datef='".$escDate."'");
+	$ot = $rTot ? $db->fetch_object($rTot) : null;
+	$invCnt = (int) ($ot->cnt ?? 0);
+	$totalHt = (float) ($ot->ht ?? 0);
+	$totalTva = (float) ($ot->tva ?? 0);
+	$salesTotal = (float) ($ot->ttc ?? 0);
+
+	$salesCash = 0.0; $salesCard = 0.0; $salesTransfer = 0.0; $salesOther = 0.0;
+	$rPay = $db->query("SELECT cp.code, COALESCE(SUM(pf.amount),0) AS amt FROM ".MAIN_DB_PREFIX."paiement_facture pf JOIN ".MAIN_DB_PREFIX."facture f ON f.rowid=pf.fk_facture JOIN ".MAIN_DB_PREFIX."paiement p ON p.rowid=pf.fk_paiement LEFT JOIN ".MAIN_DB_PREFIX."c_paiement cp ON cp.id=p.fk_paiement WHERE f.entity=".$entity." AND f.fk_statut IN (1,2) AND f.datef='".$escDate."' GROUP BY cp.code");
+	while ($rPay && ($op = $db->fetch_object($rPay))) {
+		if ($op->code === 'LIQ') $salesCash += (float) $op->amt;
+		elseif ($op->code === 'CB') $salesCard += (float) $op->amt;
+		elseif ($op->code === 'VIR') $salesTransfer += (float) $op->amt;
+		else $salesOther += (float) $op->amt;
+	}
+
+	$rCost = $db->query("SELECT COALESCE(SUM(fd.qty * COALESCE(NULLIF(fd.buy_price_ht,0), p.cost_price, p.pmp, 0)),0) AS c FROM ".MAIN_DB_PREFIX."facturedet fd JOIN ".MAIN_DB_PREFIX."facture f ON f.rowid=fd.fk_facture LEFT JOIN ".MAIN_DB_PREFIX."product p ON p.rowid=fd.fk_product WHERE f.entity=".$entity." AND f.fk_statut IN (1,2) AND f.datef='".$escDate."'");
+	$totalCost = $rCost && ($oc = $db->fetch_object($rCost)) ? (float) $oc->c : 0.0;
+	$grossProfit = $totalHt - $totalCost;
+
+	$opening = 0.0; $inflows = 0.0; $expenses = 0.0; $withdrawalsMov = 0.0;
+	$rMov = $db->query("SELECT mov_type, COALESCE(SUM(amount),0) AS amt FROM ".MAIN_DB_PREFIX."maxpos_cash_movement WHERE entity=".$entity." AND date_mov='".$escDate."' GROUP BY mov_type");
+	while ($rMov && ($om = $db->fetch_object($rMov))) {
+		if ($om->mov_type === 'OPENING') $opening = (float) $om->amt;
+		elseif ($om->mov_type === 'INFLOW') $inflows = (float) $om->amt;
+		elseif ($om->mov_type === 'EXPENSE') $expenses = (float) $om->amt;
+		elseif ($om->mov_type === 'WITHDRAWAL_PCT') $withdrawalsMov = (float) $om->amt;
+	}
+
+	$effectiveWithdraw = ($withdrawalsMov > 0) ? $withdrawalsMov : $withdrawAmount;
+	$expectedCash = $opening + $salesCash + $inflows - $expenses - $withdrawalsMov;
+	$diffCash = round($countedCash - $expectedCash, 2);
+
+	$sql = "INSERT INTO ".MAIN_DB_PREFIX."maxpos_cash_closure
+		(entity, date_closure, terminal, opening_amount, sales_cash, sales_card, sales_transfer, sales_other, sales_total, total_ht, total_tva, total_cost, gross_profit, inflows_total, expenses_total, withdraw_pct, withdraw_base, withdraw_amount, expected_cash, counted_cash, diff_cash, invoices_count, notes, fk_user, date_creation)
+		VALUES ("
+		.$entity.", '".$escDate."', 1, ".(float)$opening.", ".(float)$salesCash.", ".(float)$salesCard.", ".(float)$salesTransfer.", ".(float)$salesOther.", ".(float)$salesTotal.", ".(float)$totalHt.", ".(float)$totalTva.", ".(float)$totalCost.", ".(float)$grossProfit.", ".(float)$inflows.", ".(float)$expenses.", ".(float)$withdrawPct.", '".$db->escape($withdrawBase)."', ".(float)$effectiveWithdraw.", ".(float)$expectedCash.", ".(float)$countedCash.", ".(float)$diffCash.", ".(int)$invCnt.", '".$db->escape($notes)."', ".(int)$user->id.", NOW())";
+
+	if (!$db->query($sql)) {
+		maxpos_json(['ok' => false, 'error' => 'Error guardando cierre: '.$db->lasterror()]);
+	}
+	$cid = (int) $db->last_insert_id(MAIN_DB_PREFIX.'maxpos_cash_closure');
+	maxpos_json(['ok' => true, 'closure_id' => $cid]);
+}
+
+/* ==================== 9. MONTHLY / DATE RANGE REPORT ==================== */
+if ($action === 'monthly_report') {
+	$from = maxpos_valid_date(GETPOST('from', 'alpha') ?: date('Y-m-01'));
+	$to   = maxpos_valid_date(GETPOST('to', 'alpha') ?: date('Y-m-t'));
+	if ($from > $to) {
+		$tmp = $from; $from = $to; $to = $tmp;
+	}
+	$escFrom = $db->escape($from);
+	$escTo   = $db->escape($to);
+
+	// Totals & day-by-day map
+	$days = [];
+	$rDays = $db->query("SELECT f.datef AS d, COUNT(*) AS cnt, COALESCE(SUM(f.total_ht),0) AS ht, COALESCE(SUM(f.total_tva),0) AS tva, COALESCE(SUM(f.total_ttc),0) AS ttc
+		FROM ".MAIN_DB_PREFIX."facture f
+		WHERE f.entity=".$entity." AND f.fk_statut IN (1,2) AND f.datef BETWEEN '".$escFrom."' AND '".$escTo."'
+		GROUP BY f.datef ORDER BY f.datef DESC");
+	while ($rDays && ($od = $db->fetch_object($rDays))) {
+		$days[$od->d] = [
+			'date' => $od->d,
+			'invoices' => (int) $od->cnt,
+			'ht' => round((float) $od->ht, 2),
+			'tva' => round((float) $od->tva, 2),
+			'total' => round((float) $od->ttc, 2),
+			'cash' => 0.0,
+			'card' => 0.0,
+			'transfer' => 0.0,
+			'cost' => 0.0,
+			'profit' => 0.0,
+			'expenses' => 0.0,
+			'withdrawals' => 0.0,
+			'closed' => false,
+		];
+	}
+
+	// Payments by day
+	$rPayD = $db->query("SELECT f.datef AS d, cp.code, COALESCE(SUM(pf.amount),0) AS amt
+		FROM ".MAIN_DB_PREFIX."paiement_facture pf
+		JOIN ".MAIN_DB_PREFIX."facture f ON f.rowid=pf.fk_facture
+		JOIN ".MAIN_DB_PREFIX."paiement p ON p.rowid=pf.fk_paiement
+		LEFT JOIN ".MAIN_DB_PREFIX."c_paiement cp ON cp.id=p.fk_paiement
+		WHERE f.entity=".$entity." AND f.fk_statut IN (1,2) AND f.datef BETWEEN '".$escFrom."' AND '".$escTo."'
+		GROUP BY f.datef, cp.code");
+	while ($rPayD && ($op = $db->fetch_object($rPayD))) {
+		if (!isset($days[$op->d])) continue;
+		if ($op->code === 'LIQ') $days[$op->d]['cash'] += round((float) $op->amt, 2);
+		elseif ($op->code === 'CB') $days[$op->d]['card'] += round((float) $op->amt, 2);
+		elseif ($op->code === 'VIR') $days[$op->d]['transfer'] += round((float) $op->amt, 2);
+	}
+
+	// Cost by day
+	$rCostD = $db->query("SELECT f.datef AS d, COALESCE(SUM(fd.qty * COALESCE(NULLIF(fd.buy_price_ht,0), p.cost_price, p.pmp, 0)),0) AS c
+		FROM ".MAIN_DB_PREFIX."facturedet fd
+		JOIN ".MAIN_DB_PREFIX."facture f ON f.rowid=fd.fk_facture
+		LEFT JOIN ".MAIN_DB_PREFIX."product p ON p.rowid=fd.fk_product
+		WHERE f.entity=".$entity." AND f.fk_statut IN (1,2) AND f.datef BETWEEN '".$escFrom."' AND '".$escTo."'
+		GROUP BY f.datef");
+	while ($rCostD && ($oc = $db->fetch_object($rCostD))) {
+		if (!isset($days[$oc->d])) continue;
+		$days[$oc->d]['cost'] = round((float) $oc->c, 2);
+		$days[$oc->d]['profit'] = round($days[$oc->d]['ht'] - $days[$oc->d]['cost'], 2);
+	}
+
+	// Cash movements by day
+	$rMovD = $db->query("SELECT date_mov AS d, mov_type, COALESCE(SUM(amount),0) AS amt
+		FROM ".MAIN_DB_PREFIX."maxpos_cash_movement
+		WHERE entity=".$entity." AND date_mov BETWEEN '".$escFrom."' AND '".$escTo."'
+		GROUP BY date_mov, mov_type");
+	while ($rMovD && ($om = $db->fetch_object($rMovD))) {
+		if (!isset($days[$om->d])) {
+			$days[$om->d] = ['date'=>$om->d,'invoices'=>0,'ht'=>0,'tva'=>0,'total'=>0,'cash'=>0,'card'=>0,'transfer'=>0,'cost'=>0,'profit'=>0,'expenses'=>0,'withdrawals'=>0,'closed'=>false];
+		}
+		if ($om->mov_type === 'EXPENSE') $days[$om->d]['expenses'] += round((float) $om->amt, 2);
+		elseif ($om->mov_type === 'WITHDRAWAL_PCT') $days[$om->d]['withdrawals'] += round((float) $om->amt, 2);
+	}
+
+	// Closures presence
+	$rClD = $db->query("SELECT DISTINCT date_closure AS d FROM ".MAIN_DB_PREFIX."maxpos_cash_closure WHERE entity=".$entity." AND date_closure BETWEEN '".$escFrom."' AND '".$escTo."'");
+	while ($rClD && ($ocl = $db->fetch_object($rClD))) {
+		if (isset($days[$ocl->d])) $days[$ocl->d]['closed'] = true;
+	}
+
+	krsort($days);
+
+	$totals = ['invoices'=>0,'ht'=>0,'tva'=>0,'total'=>0,'cash'=>0,'card'=>0,'transfer'=>0,'cost'=>0,'profit'=>0,'expenses'=>0,'withdrawals'=>0,'margin_pct'=>0];
+	foreach ($days as $drow) {
+		$totals['invoices'] += $drow['invoices'];
+		$totals['ht'] += $drow['ht'];
+		$totals['tva'] += $drow['tva'];
+		$totals['total'] += $drow['total'];
+		$totals['cash'] += $drow['cash'];
+		$totals['card'] += $drow['card'];
+		$totals['transfer'] += $drow['transfer'];
+		$totals['cost'] += $drow['cost'];
+		$totals['profit'] += $drow['profit'];
+		$totals['expenses'] += $drow['expenses'];
+		$totals['withdrawals'] += $drow['withdrawals'];
+	}
+	$totals['margin_pct'] = ($totals['ht'] > 0) ? round(($totals['profit'] / $totals['ht']) * 100, 2) : 0.0;
+
+	// Top 20 products
+	$topProducts = [];
+	$rTop = $db->query("SELECT p.ref, COALESCE(p.label, fd.description) AS label,
+		ROUND(SUM(fd.qty), 3) AS qty_sold,
+		ROUND(SUM(fd.total_ttc), 2) AS sales_ttc,
+		ROUND(SUM(fd.total_ht) - SUM(fd.qty * COALESCE(NULLIF(fd.buy_price_ht,0), p.cost_price, p.pmp, 0)), 2) AS profit_ht
+		FROM ".MAIN_DB_PREFIX."facturedet fd
+		JOIN ".MAIN_DB_PREFIX."facture f ON f.rowid=fd.fk_facture
+		LEFT JOIN ".MAIN_DB_PREFIX."product p ON p.rowid=fd.fk_product
+		WHERE f.entity=".$entity." AND f.fk_statut IN (1,2) AND f.datef BETWEEN '".$escFrom."' AND '".$escTo."'
+		GROUP BY fd.fk_product, p.ref, label
+		ORDER BY sales_ttc DESC LIMIT 20");
+	while ($rTop && ($ot = $db->fetch_object($rTop))) {
+		$topProducts[] = [
+			'ref' => $ot->ref ?: '-',
+			'label' => $ot->label,
+			'qty' => (float) $ot->qty_sold,
+			'sales_ttc' => (float) $ot->sales_ttc,
+			'profit_ht' => (float) $ot->profit_ht,
+		];
+	}
+
+	// Sales by Group
+	$byGroup = [];
+	$rGrp = $db->query("SELECT COALESCE(gp.label, c.label, 'Sin Grupo') AS grp_name,
+		ROUND(SUM(fd.total_ttc), 2) AS sales_ttc,
+		ROUND(SUM(fd.total_ht) - SUM(fd.qty * COALESCE(NULLIF(fd.buy_price_ht,0), p.cost_price, p.pmp, 0)), 2) AS profit_ht
+		FROM ".MAIN_DB_PREFIX."facturedet fd
+		JOIN ".MAIN_DB_PREFIX."facture f ON f.rowid=fd.fk_facture
+		LEFT JOIN ".MAIN_DB_PREFIX."product p ON p.rowid=fd.fk_product
+		LEFT JOIN ".MAIN_DB_PREFIX."categorie_product cp ON cp.fk_product=p.rowid
+		LEFT JOIN ".MAIN_DB_PREFIX."categorie c ON c.rowid=cp.fk_categorie
+		LEFT JOIN ".MAIN_DB_PREFIX."categorie gp ON gp.rowid=c.fk_parent
+		WHERE f.entity=".$entity." AND f.fk_statut IN (1,2) AND f.datef BETWEEN '".$escFrom."' AND '".$escTo."'
+		GROUP BY grp_name ORDER BY sales_ttc DESC");
+	while ($rGrp && ($og = $db->fetch_object($rGrp))) {
+		$byGroup[] = [
+			'group' => $og->grp_name,
+			'sales_ttc' => (float) $og->sales_ttc,
+			'profit_ht' => (float) $og->profit_ht,
+		];
+	}
+
+	// Invoices in period
+	$invList = [];
+	$rInvL = $db->query("SELECT f.rowid, f.ref, f.datef, f.total_ht, f.total_tva, f.total_ttc, f.paye, s.nom AS customer_name,
+		(SELECT cp.code FROM ".MAIN_DB_PREFIX."paiement_facture pf JOIN ".MAIN_DB_PREFIX."paiement p ON p.rowid=pf.fk_paiement LEFT JOIN ".MAIN_DB_PREFIX."c_paiement cp ON cp.id=p.fk_paiement WHERE pf.fk_facture=f.rowid ORDER BY p.rowid DESC LIMIT 1) AS pay_code
+		FROM ".MAIN_DB_PREFIX."facture f
+		LEFT JOIN ".MAIN_DB_PREFIX."societe s ON s.rowid=f.fk_soc
+		WHERE f.entity=".$entity." AND f.fk_statut IN (1,2) AND f.datef BETWEEN '".$escFrom."' AND '".$escTo."'
+		ORDER BY f.datef DESC, f.rowid DESC LIMIT 200");
+	while ($rInvL && ($oi = $db->fetch_object($rInvL))) {
+		$invList[] = [
+			'id' => (int) $oi->rowid,
+			'ref' => $oi->ref,
+			'date' => $oi->datef,
+			'customer' => $oi->customer_name ?: 'Consumidor Final',
+			'total_ht' => round((float) $oi->total_ht, 2),
+			'total_tva' => round((float) $oi->total_tva, 2),
+			'total_ttc' => round((float) $oi->total_ttc, 2),
+			'pay_code' => $oi->pay_code ?: 'OTRO',
+		];
+	}
+
+	maxpos_json([
+		'ok' => true,
+		'from' => $from,
+		'to' => $to,
+		'totals' => $totals,
+		'days' => array_values($days),
+		'top_products' => $topProducts,
+		'by_group' => $byGroup,
+		'invoices' => $invList,
+	]);
+}
+
+maxpos_json(['ok' => false, 'error' => 'Acción desconocida: '.$action]);
