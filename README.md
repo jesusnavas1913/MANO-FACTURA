@@ -1,77 +1,46 @@
-# MANO-FACTURA — ERP & POS Local para Autoservicio / Supermercado (Colombia)
+# MANO-FACTURA — ERP & POS Completo (Dolibarr 24.0.4 + TakePOS + MaxPOS Colombia)
 
-Sistema de punto de venta (TPV) y administración comercial estilo **Mayasis Empresas (SGC)** construido sobre **Dolibarr 24.0 + XAMPP (PHP 8.2 + MariaDB)**, pensado para supermercados y autoservicios mayoristas en Colombia (**COP**, IVA `0% / 5% / 19%`, listas **Detal** y **Mayorista**, báscula electrónica y 0 mensualidades).
-
----
-
-## Módulos incluidos
-
-### 1. Caja / Punto de Venta (`htdocs/takepos/`)
-- **`F12` — Búsqueda rápida en vivo:** por código de barras, código interno (`codmer`) o nombre, respetando automáticamente la tarifa **Detal (Nivel 1)** o **Mayorista (Nivel 2)** del cliente seleccionado.
-- **`F5` — Peso / cantidad manual:** aplica directo al último producto del ticket.
-- **`F8` — Báscula electrónica:** soporte para puerto serial COM/USB (Web Serial API) y modo teclado HID.
-- **`F7` — Cambiar precio unitario:** cambia el precio del último producto agregado.
-- **`F4` / Editar:** modo edición para seleccionar y modificar o eliminar cualquier línea anterior del ticket.
-- **`Intro` / `Av Pág` — Cobrar e imprimir:**
-  - Cálculo en vivo de **Vuelto / Cambio** con botones rápidos en COP.
-  - **4 medios de pago:** Efectivo (Caja), Tarjeta / Datáfono, Transferencia / Nequi y **Crédito / Fiado** (cartera).
-  - Selector de fecha de factura editable desde caja.
-  - **Vista previa del ticket 80mm** obligatoria antes de imprimir.
-- **Permite facturar sin stock / inventario negativo** sin bloquear la cola de caja.
-
-### 2. Panel Administrativo ERP de 8 pestañas (`htdocs/custom/maxpos/`)
-1. **Productos y Costos:** crear/editar productos con código de barras (o generarlo EAN-13), **Costo sin IVA / con IVA sincronizados**, precios **Detal (N1)**, **Mayorista (N2)** y **Mínimo**, cálculo de márgenes en vivo y ajuste masivo de precios por porcentaje y categoría.
-2. **Compras, Costos, Proveedores y CxP:** ingreso de facturas de compra (`CMP-YYMM-XXXX`) escaneando productos, comparación de costo anterior vs nuevo costo, actualización automática de costos/precios/stock, gestión de proveedores y abonos de Cuentas por Pagar.
-3. **Clientes y Cartera (Fiado):** directorio de clientes con nivel de precio (`Detal N1` / `Mayorista N2`) y cupo de crédito, control de facturas fiadas con días de mora y registro de abonos a Caja o Banco.
-4. **Conteo Físico, Mermas y Kardex:** conteo físico rápido con pistola (estilo SGC Conteo), registro de mermas/vencidos y Kardex detallado por producto.
-5. **Habladores / Etiquetas de Precio (`labels_print.php`):** impresión en grilla de 3 columnas con precio Detal grande, precio Mayorista y código de barras vectorial **Code 128** (100% offline).
-6. **Cierre de Caja & Retiro % (`closure_print.php`):** arqueo por denominaciones de billetes COP, base inicial, gastos, ingresos, calculadora de retiro del **15%** (o cualquier `%` sobre ventas, efectivo o utilidad), utilidad bruta real descontando costos y tirilla térmica Z de 80mm.
-7. **Reporte Mensual y Facturas:** consolidado por rango de fechas, top 20 productos más vendidos, ventas/utilidad por departamento y exportación a CSV para Excel.
-8. **Seguridad (Cajeros Solo TPV) y Copias de Seguridad SQL:** creación de cajeros con permisos exclusivos para facturar (bloqueados del Panel Admin, costos y utilidades) y respaldo completo de la base de datos con `mysqldump` en 1 clic.
+Repositorio **completo y autocontenido** del sistema de punto de venta (TPV) y administración comercial estilo **Mayasis Empresas (SGC)** sobre **Dolibarr 24.0.4 + XAMPP (PHP 8.2 + MariaDB)**, configurado para supermercados y autoservicios mayoristas en Colombia (**COP**, IVA `0% / 5% / 19%`, listas **Detal** y **Mayorista**, báscula electrónica y cero mensualidades).
 
 ---
 
-## Estructura del repositorio
-
-```text
-MANO-FACTURA/
-├── htdocs/
-│   ├── custom/maxpos/
-│   │   ├── init_db.php          # Creación automática de las 6 tablas llx_maxpos_*
-│   │   ├── index.php            # Panel Administrativo ERP (8 módulos)
-│   │   ├── erp_modules.js       # Lógica frontend de Compras, Cartera, Conteo, Kardex y Backups
-│   │   ├── api.php              # API de Productos, Costos, Multiprecios, Cierre de Caja y Reportes
-│   │   ├── api_erp.php          # API de Compras, CxP, Clientes, Cartera, Conteo, Cajeros y Backups
-│   │   ├── labels_print.php     # Impresión de habladores con código de barras Code 128 SVG
-│   │   └── closure_print.php    # Tirilla térmica 80mm de Cierre de Caja Z
-│   └── takepos/
-│       ├── index.php            # TPV mejorado (F12, F5, F8, F7, F4, Intro/Av Pág, Fiado)
-│       ├── invoice.php          # Manejo de precios/cantidades en TPV
-│       └── receipt.php          # Plantilla térmica 80mm del ticket de venta
-├── sql/
-│   └── schema_maxpos.sql        # Tablas llx_maxpos_* y constantes recomendadas de Dolibarr
-├── instalar.ps1                 # Instalador automático sobre XAMPP / Dolibarr 24.0
-└── .gitignore
-```
-
----
-
-## Instalación en un PC nuevo (Windows + XAMPP)
+## Instalación rápida en un PC nuevo (Windows + XAMPP)
 
 1. Instala **XAMPP (PHP 8.2 + MariaDB)**.
-2. Clona **Dolibarr 24.0** en `C:\xampp\htdocs\dolibarr`:
+2. Clona **directamente este repositorio** dentro de `C:\xampp\htdocs\dolibarr`:
    ```powershell
    cd C:\xampp\htdocs
-   git clone -b 24.0 --depth 1 https://github.com/Dolibarr/dolibarr.git
+   git clone https://github.com/jesusnavas1913/MANO-FACTURA.git dolibarr
    ```
-3. Completa el asistente inicial de Dolibarr y asegúrate de activar los módulos **Productos**, **Terceros**, **Facturas**, **Stock**, **Bancos/Cajas**, **Códigos de barras** y **TakePOS**.
-4. Clona este repositorio y ejecuta el instalador:
-   ```powershell
-   git clone https://github.com/jesusnavas1913/MANO-FACTURA.git
-   cd MANO-FACTURA
-   .\instalar.ps1
-   ```
-5. Aplica `sql/schema_maxpos.sql` en tu base de datos `dolibarr` (las tablas `llx_maxpos_*` también se crean automáticamente al abrir el Panel Admin).
-6. Abre:
-   - **Caja (TPV):** `http://localhost/dolibarr/htdocs/takepos/index.php`
-   - **Panel Admin ERP:** `http://localhost/dolibarr/htdocs/custom/maxpos/index.php`
+3. Inicia **Apache** y **MariaDB** en XAMPP y crea la base de datos `dolibarr`.
+4. Configura la conexión de dos formas:
+   - **Opción A (asistente web):** abre `http://localhost/dolibarr/htdocs/install/` para crear el esquema inicial y tu usuario administrador.
+   - **Opción B (restaurando un respaldo `.sql` propio):** importa tu archivo `backup_dolibarr_*.sql` en la base `dolibarr` y copia `htdocs/conf/conf.php.example` como `htdocs/conf/conf.php` ajustando el puerto/credenciales de MariaDB.
+5. Si es una instalación desde cero, importa `sql/schema_maxpos.sql` en la base `dolibarr` (las 6 tablas `llx_maxpos_*` también se crean automáticamente al abrir el Panel Admin).
+6. Abre en el navegador:
+   - **Caja / TPV:** `http://localhost/dolibarr/htdocs/takepos/index.php`
+   - **Panel Admin ERP (8 módulos):** `http://localhost/dolibarr/htdocs/custom/maxpos/index.php`
+   - **Dolibarr ERP base:** `http://localhost/dolibarr/htdocs/`
+
+---
+
+## Módulos personalizados incluidos
+
+### 1. Caja / Punto de Venta (`htdocs/takepos/`)
+- **`F12` — Buscador en vivo:** por código de barras, código interno (`codmer`) o nombre, aplicando automáticamente precio **Detal (Nivel 1)** o **Mayorista (Nivel 2)** según el cliente.
+- **`F5` — Peso / cantidad manual** al último producto del ticket.
+- **`F8` — Báscula electrónica:** compatible con puerto serial COM/USB (Web Serial API) y teclado HID.
+- **`F7` — Cambiar precio unitario** del último producto.
+- **`F4` / Editar:** permite seleccionar, editar o eliminar cualquier línea anterior del ticket.
+- **`Intro` / `Av Pág` — Cobrar e imprimir:** cálculo de **Vuelto / Cambio**, fecha editable de factura, **Vista Previa del Ticket 80mm** obligatoria y **4 medios de pago** (Efectivo, Tarjeta/Datáfono, Transferencia/Nequi y **Crédito / Fiado**).
+- **Facturación sin bloqueo por stock:** permite vender normalmente aunque el stock esté en 0 o negativo.
+
+### 2. Panel Administrativo ERP (`htdocs/custom/maxpos/`)
+1. **Productos y Costos:** crear/editar productos con código de barras (o generador EAN-13), **Costo sin IVA / con IVA sincronizados**, precios **Detal (N1)**, **Mayorista (N2)** y **Mínimo**, cálculo de márgenes en vivo y ajuste masivo de precios por porcentaje y categoría.
+2. **Compras, Costos, Proveedores y CxP:** facturas de compra (`CMP-YYMM-XXXX`) escaneando productos, costo anterior vs nuevo costo, actualización automática de costos/precios/stock, proveedores y abonos de Cuentas por Pagar.
+3. **Clientes y Cartera (Fiado):** creación de clientes con tarifa (`Detal N1` / `Mayorista N2`) y cupo de crédito, seguimiento de facturas a crédito con días de mora y abonos a Caja o Banco.
+4. **Conteo Físico, Mermas y Kardex:** conteo físico con pistola (estilo SGC Conteo), registro de mermas/daños y Kardex completo por producto.
+5. **Habladores / Etiquetas (`labels_print.php`):** grilla de 3 columnas con precio Detal, precio Mayorista y código de barras vectorial **Code 128** (100% offline).
+6. **Cierre de Caja & 15% (`closure_print.php`):** arqueo por billetes COP, base, gastos, ingresos, calculadora de retiro del **15%** (o cualquier `%`), utilidad bruta real descontando costos y tirilla térmica Z 80mm.
+7. **Reporte Mensual y Facturas:** consolidado por fechas, top 20 productos más vendidos, ventas/utilidad por grupo y exportación a CSV para Excel.
+8. **Seguridad (Cajeros Solo TPV) y Copias de Seguridad SQL:** usuarios cajeros bloqueados del Panel Admin/costos/utilidades y respaldo completo `mysqldump` descargable en 1 clic.

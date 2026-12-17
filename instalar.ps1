@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Instala o actualiza el módulo MaxPOS / Mano-Factura sobre una instalación local de Dolibarr 24.0 en XAMPP.
 .EXAMPLE

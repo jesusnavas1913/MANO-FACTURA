@@ -1,0 +1,30 @@
+<?php
+// Plantilla de configuración local para XAMPP + Dolibarr 24.0 (MANO-FACTURA)
+// Copia este archivo como htdocs/conf/conf.php y ajusta puerto/usuario/clave de tu MariaDB.
+
+$dolibarr_main_url_root='http://localhost/dolibarr/htdocs';
+$dolibarr_main_document_root='C:/xampp/htdocs/dolibarr/htdocs';
+$dolibarr_main_url_root_alt='/custom';
+$dolibarr_main_document_root_alt='C:/xampp/htdocs/dolibarr/htdocs/custom';
+$dolibarr_main_data_root='C:/xampp/htdocs/dolibarr/documents';
+
+$dolibarr_main_db_host='127.0.0.1';
+$dolibarr_main_db_port='3307';
+$dolibarr_main_db_name='dolibarr';
+$dolibarr_main_db_prefix='llx_';
+$dolibarr_main_db_user='root';
+$dolibarr_main_db_pass='';
+$dolibarr_main_db_type='mysqli';
+$dolibarr_main_db_character_set='utf8';
+$dolibarr_main_db_collation='utf8_unicode_ci';
+
+$dolibarr_main_authentication='dolibarr';
+$dolibarr_main_prod='0';
+$dolibarr_main_force_https='0';
+$dolibarr_main_restrict_os_commands='mariadb-dump, mariadb, mysqldump, mysql, pg_dump, pg_restore, clamdscan, clamdscan.exe, ls, tar, gzip, bzip2, zstd';
+$dolibarr_main_restrict_eval_methods='getDolGlobalString, getDolGlobalInt, getDolCurrency, getDolEntity, getDolDBType, fetchNoCompute, hasRight, isAdmin, isModEnabled, isStringVarMatching, dolSort, abs, min, max, round, dol_now, preg_match';
+$dolibarr_nocsrfcheck='0';
+$dolibarr_main_instance_unique_id='CAMBIAR_POR_UNA_CLAVE_UNICA_ALEATORIA_DE_64_CARACTERES';
+$dolibarr_mailing_limit_sendbyweb='0';
+$dolibarr_mailing_limit_sendbycli='0';
+$dolibarr_main_distrib='standard';
