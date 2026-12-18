@@ -1650,6 +1650,17 @@ $(document).ready(function() {
 			price_level: <?php echo (int) ($soc->price_level > 0 ? $soc->price_level : 1); ?>
 		});
 	}
+	// Auto-scroll al fondo del ticket para ver siempre el último producto agregado abajo
+	if (!window.maxposEditMode) {
+		var $scrollHost = $('#poslines').closest('.div1');
+		if ($scrollHost.length) {
+			$scrollHost.scrollTop($scrollHost[0].scrollHeight);
+		}
+		var $posEl = $('#poslines');
+		if ($posEl.length) {
+			$posEl.scrollTop($posEl[0].scrollHeight);
+		}
+	}
 <?php
 
 if ($action == "order" && !empty($order_receipt_printer1)) {
@@ -2228,11 +2239,12 @@ if ($placeid > 0) {
 		return;
 	}
 
-	// Loop on each lines on invoice
+	// Loop on each lines on invoice (orden cronológico: el último producto agregado queda siempre ABAJO para editar rápido con F5/F7)
 	if (is_array($invoice->lines) && count($invoice->lines)) {
 		print '<!-- invoice.php show lines of invoices -->'."\n";
-		$tmplines = array_reverse($invoice->lines);
+		$tmplines = $invoice->lines;
 		$htmlsupplements = array();
+		// Paso 1: construir suplementos hijos primero para adjuntarlos debajo de su línea padre
 		foreach ($tmplines as $line) {
 			if ($line->fk_parent_line != false) {
 				if (!isset($htmlsupplements[$line->fk_parent_line])) {
@@ -2279,6 +2291,11 @@ if ($placeid > 0) {
 					$htmlsupplements[$line->fk_parent_line] .= '<td class="right">'.price($line->total_ttc).'</td>';
 				}
 				$htmlsupplements[$line->fk_parent_line] .= '</tr>'."\n";
+			}
+		}
+		// Paso 2: imprimir líneas principales en orden cronológico (primero arriba, último agregado abajo)
+		foreach ($tmplines as $line) {
+			if ($line->fk_parent_line != false) {
 				continue;
 			}
 			$htmlforlines = '';
