@@ -1230,14 +1230,14 @@ tr:hover td { background: #fafafa; }
 
 		<div class="kpi-grid">
 			<div class="kpi blue">
-				<div class="kpi-label">Ventas Totales del Día</div>
+				<div class="kpi-label">Ventas Cobradas del Día</div>
 				<div class="kpi-val" id="d-sales-total">$ 0</div>
-				<div class="kpi-sub" id="d-inv-count">0 facturas · IVA: $ 0</div>
+				<div class="kpi-sub" id="d-inv-count">0 ventas · IVA: $ 0</div>
 			</div>
 			<div class="kpi green">
-				<div class="kpi-label">Ventas en Efectivo</div>
+				<div class="kpi-label">Recibido en Efectivo</div>
 				<div class="kpi-val" id="d-sales-cash">$ 0</div>
-				<div class="kpi-sub" id="d-opening-sub">Base inicial: $ 0</div>
+				<div class="kpi-sub" id="d-opening-sub">Base inicial: $ 0 · Ingresos: $ 0</div>
 			</div>
 			<div class="kpi">
 				<div class="kpi-label">Tarjeta + Transferencia</div>
@@ -1245,9 +1245,9 @@ tr:hover td { background: #fafafa; }
 				<div class="kpi-sub" id="d-bank-detail">Tarjeta: $ 0 · Transf: $ 0</div>
 			</div>
 			<div class="kpi amber">
-				<div class="kpi-label">Utilidad Bruta Real</div>
-				<div class="kpi-val" id="d-profit">$ 0</div>
-				<div class="kpi-sub" id="d-margin">Costo: $ 0 · Margen: 0%</div>
+				<div class="kpi-label">Fiado Emitido Hoy (Pendiente)</div>
+				<div class="kpi-val" id="d-credit-issued">$ 0</div>
+				<div class="kpi-sub" id="d-credit-sub">No suma a ventas ni al 15% hasta que paguen</div>
 			</div>
 			<div class="kpi green">
 				<div class="kpi-label">Efectivo Esperado en Caja</div>
@@ -1297,12 +1297,12 @@ tr:hover td { background: #fafafa; }
 				</div>
 			</div>
 			<div id="pct-capital-strip" style="margin-top:12px;padding-top:10px;border-top:1px solid #27272a;display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;font-size:12px;color:#d4d4d8;">
-				<span>Capital Surtido (Costo): <b id="cap-cost" style="color:#fff;">$ 0</b></span>
-				<span>IVA Recaudado: <b id="cap-iva" style="color:#fff;">$ 0</b></span>
-				<span>Utilidad Bruta Real: <b id="cap-profit" style="color:#fff;">$ 0</b></span>
-				<span>Crédito / Fiado Hoy: <b id="cap-credit" style="color:#fff;">$ 0</b></span>
+				<span>Contado Hoy: <b id="cap-same-day" style="color:#fff;">$ 0</b></span>
+				<span>Cobros de Fiado Hoy: <b id="cap-credit-in" style="color:#fff;">$ 0</b></span>
+				<span>Fiado Guardado Hoy (No suma): <b id="cap-credit-out" style="color:#fff;">$ 0</b></span>
+				<span>IVA Cobrado: <b id="cap-iva" style="color:#fff;">$ 0</b></span>
+				<span style="display:none;" id="d-profit"></span><span style="display:none;" id="d-margin"></span>
 			</div>
-			<div id="pct-accountant-warn" style="display:none;margin-top:9px;padding:8px 11px;border-radius:6px;background:#fef2f2;color:#991b1b;font-size:12.5px;font-weight:700;"></div>
 		</div>
 
 		<div class="two-col">
@@ -1424,8 +1424,27 @@ tr:hover td { background: #fafafa; }
 			</div>
 		</div>
 
+		<div class="card" id="credit-collections-card" style="display:none;">
+			<div class="card-title">Pagos / Abonos de Fiado Cobrados Hoy (Ya sumados a Ventas del Día y al 15%)</div>
+			<div class="table-wrap">
+				<table>
+					<thead>
+						<tr>
+							<th>Hora</th>
+							<th>Factura Original</th>
+							<th>Fecha Factura</th>
+							<th>Cliente</th>
+							<th>Medio de Pago</th>
+							<th class="num">Valor Pagado Hoy</th>
+						</tr>
+					</thead>
+					<tbody id="credit-col-tbody"></tbody>
+				</table>
+			</div>
+		</div>
+
 		<div class="card">
-			<div class="card-title">🧾 Facturas de esta Fecha</div>
+			<div class="card-title">Facturas Emitidas en esta Fecha</div>
 			<div class="table-wrap">
 				<table>
 					<thead>
@@ -2466,15 +2485,45 @@ async function loadDailySummary() {
 	const s = res.summary;
 
 	document.getElementById('d-sales-total').textContent = cop(s.sales_total);
-	document.getElementById('d-inv-count').textContent = `${s.invoices_count} facturas · IVA: ${cop(s.total_tva)}`;
+	const credInTxt = (s.credit_collected_today > 0) ? ` · Cobro Fiado: ${cop(s.credit_collected_today)}` : '';
+	document.getElementById('d-inv-count').textContent = `Contado: ${cop(s.sales_same_day || 0)}${credInTxt} · IVA: ${cop(s.total_tva)}`;
 	document.getElementById('d-sales-cash').textContent = cop(s.sales_cash);
 	document.getElementById('d-opening-sub').textContent = `Base inicial: ${cop(s.opening)} · Ingresos: ${cop(s.inflows)}`;
 	document.getElementById('d-sales-bank').textContent = cop(s.sales_card + s.sales_transfer + s.sales_other);
 	document.getElementById('d-bank-detail').textContent = `Tarjeta: ${cop(s.sales_card)} · Transf: ${cop(s.sales_transfer)}`;
+	const elCredIss = document.getElementById('d-credit-issued');
+	const elCredSub = document.getElementById('d-credit-sub');
+	if (elCredIss) elCredIss.textContent = cop(s.credit_issued_today || 0);
+	if (elCredSub) elCredSub.textContent = (s.credit_issued_today > 0)
+		? `${s.credit_invoices_count || 1} factura(s) fiadas · NO entran al 15% hasta que paguen`
+		: 'Sin fiados pendientes emitidos hoy';
 	document.getElementById('d-profit').textContent = cop(s.gross_profit);
 	document.getElementById('d-margin').textContent = `Costo: ${cop(s.total_cost_ht)} · Margen: ${s.margin_pct}%`;
 	document.getElementById('d-expected-cash').textContent = cop(s.expected_cash);
 	document.getElementById('d-out-sub').textContent = `Gastos: ${cop(s.expenses)} · Retiros %: ${cop(s.withdrawals)}`;
+
+	// Credit collections received today (from older Fiado invoices)
+	const ccCard = document.getElementById('credit-collections-card');
+	const ccTb = document.getElementById('credit-col-tbody');
+	const ccList = res.credit_collections || [];
+	if (ccCard && ccTb) {
+		if (ccList.length > 0) {
+			ccCard.style.display = 'block';
+			ccTb.innerHTML = ccList.map(c => `
+				<tr>
+					<td>${esc(c.time)}</td>
+					<td><b>${esc(c.ref)}</b></td>
+					<td>${esc(c.invoice_date)}</td>
+					<td>${esc(c.customer)}</td>
+					<td>${payBadge(c.pay_code)}</td>
+					<td class="num"><b>${cop(c.amount)}</b></td>
+				</tr>
+			`).join('');
+		} else {
+			ccCard.style.display = 'none';
+			ccTb.innerHTML = '';
+		}
+	}
 
 	// Movements
 	const mtb = document.getElementById('mov-tbody');
@@ -2524,7 +2573,7 @@ async function loadDailySummary() {
 		<tr>
 			<td>
 				<b>${esc(i.ref)}</b>
-				${i.type === 2 ? ' <span class="badge badge-red">Nota Crédito</span>' : (i.is_annulled ? ' <span class="badge badge-red">Anulada</span>' : '')}
+				${i.type === 2 ? ' <span class="badge badge-red">Nota Crédito</span>' : (i.is_annulled ? ' <span class="badge badge-red">Anulada</span>' : (i.is_credit_unpaid ? ' <span class="badge badge-red">Fiado (No entra hoy)</span>' : ''))}
 			</td>
 			<td>${esc(i.time)}</td>
 			<td>${esc(i.customer)}</td>
@@ -2593,28 +2642,14 @@ function recalcWithdrawal() {
 
 	if (dailyData && dailyData.summary) {
 		const s = dailyData.summary;
-		const paidSum = (s.sales_cash || 0) + (s.sales_card || 0) + (s.sales_transfer || 0) + (s.sales_other || 0);
-		const creditSales = Math.max(0, Math.round((s.sales_total || 0) - paidSum));
-		const marginPct = s.total_ht > 0 ? ((s.gross_profit / s.total_ht) * 100).toFixed(1) : '0.0';
-		const elCost = document.getElementById('cap-cost');
+		const elSame = document.getElementById('cap-same-day');
+		const elCin = document.getElementById('cap-credit-in');
+		const elCout = document.getElementById('cap-credit-out');
 		const elIva = document.getElementById('cap-iva');
-		const elProf = document.getElementById('cap-profit');
-		const elCred = document.getElementById('cap-credit');
-		if (elCost) elCost.textContent = cop(s.total_cost || 0);
+		if (elSame) elSame.textContent = cop(s.sales_same_day || 0);
+		if (elCin) elCin.textContent = cop(s.credit_collected_today || 0);
+		if (elCout) elCout.textContent = cop(s.credit_issued_today || 0);
 		if (elIva) elIva.textContent = cop(s.total_tva || 0);
-		if (elProf) elProf.textContent = `${cop(s.gross_profit || 0)} (${marginPct}%)`;
-		if (elCred) elCred.textContent = cop(creditSales);
-
-		const warn = document.getElementById('pct-accountant-warn');
-		if (warn) {
-			if (c.out > 0 && s.gross_profit >= 0 && c.out > s.gross_profit + 1) {
-				const excess = Math.round(c.out - s.gross_profit);
-				warn.style.display = 'block';
-				warn.innerHTML = `⚠️ Alerta contable: este retiro (${cop(c.out)}) supera tu Utilidad Bruta Real del día (${cop(s.gross_profit)}) por ${cop(excess)}. Estarías tomando capital de surtido. Recomendación: calcula el % sobre <b>Utilidad Bruta Real</b>.`;
-			} else {
-				warn.style.display = 'none';
-			}
-		}
 	}
 }
 

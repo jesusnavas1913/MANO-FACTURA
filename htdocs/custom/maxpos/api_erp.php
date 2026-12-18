@@ -536,16 +536,10 @@ if ($action === 'collect_receivable') {
 	if ($newRemain <= 0.01) {
 		$inv->setPaid($user);
 	}
-	// If paid in cash, also log an INFLOW movement on today's cash drawer if invoice is from a previous day so Cash Closure reflects cash received!
-	if ($payCode === 'LIQ' && date('Y-m-d', (int) $inv->date) !== $datePay) {
-		$cust = new Societe($db);
-		$cust->fetch($inv->socid);
-		$descIn = 'Abono cartera '.$inv->ref.' - '.($cust->name ?: 'Cliente');
-		$db->query("INSERT INTO ".MAIN_DB_PREFIX."maxpos_cash_movement (entity, date_mov, datetime_mov, terminal, mov_type, amount, concept, fk_user) VALUES ("
-			.$entity.", '".$db->escape($datePay)."', '".$db->escape($datePay.' '.date('H:i:s'))."', 1, 'INFLOW', ".(float)$amount.", '".$db->escape($descIn)."', ".(int)$user->id.")");
-	}
+	// Note: Cash-basis accounting in daily_summary / save_closure / monthly_report automatically
+	// counts this payment on $datePay as collected sale & cash/bank income (no duplicate INFLOW needed).
 	$db->commit();
-	erp_json(['ok' => true, 'remain' => max(0.0, $newRemain), 'message' => 'Abono registrado correctamente.']);
+	erp_json(['ok' => true, 'remain' => max(0.0, $newRemain), 'message' => 'Pago / abono registrado: ya entró como venta cobrada del día ' . $datePay . '.']);
 }
 
 /* ==================== 5. CONTEO FÍSICO (SGC CONTEO) Y MERMAS ==================== */

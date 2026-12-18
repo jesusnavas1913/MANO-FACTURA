@@ -547,17 +547,19 @@ if ($action === 'set_invoice_date') {
 	}
 }
 
-/* ==================== 6. DAILY SUMMARY & CASH CLOSURE ==================== */
+/* ==================== 6. DAILY SUMMARY & CASH CLOSURE (100% BASE CAJA / DINERO REAL COBRADO) ==================== */
 if ($action === 'daily_summary') {
 	$date = maxpos_valid_date(GETPOST('date', 'alpha'));
 	$escDate = $db->escape($date);
 
-	// Invoices of the day (validated or paid, excluding drafts)
-	$salesTotal = 0.0; $totalHt = 0.0; $totalTva = 0.0; $invCount = 0; $creditNotes = 0;
+	// 1. Invoices emitted on $date (for listing & tracking Fiado emitted today that has NOT been paid yet)
+	$invCount = 0; $creditNotes = 0; $creditIssuedToday = 0.0; $creditInvoicesCount = 0;
 	$invoices = [];
 	$sqlInv = "SELECT f.rowid, f.ref, f.datef, f.tms, f.type, f.total_ht, f.total_tva, f.total_ttc, f.paye, f.fk_statut,
 		s.nom AS customer_name,
 		(SELECT cp.code FROM ".MAIN_DB_PREFIX."paiement_facture pf JOIN ".MAIN_DB_PREFIX."paiement p ON p.rowid=pf.fk_paiement LEFT JOIN ".MAIN_DB_PREFIX."c_paiement cp ON cp.id=p.fk_paiement WHERE pf.fk_facture=f.rowid ORDER BY p.rowid DESC LIMIT 1) AS pay_code,
+		(SELECT COALESCE(SUM(pf.amount),0) FROM ".MAIN_DB_PREFIX."paiement_facture pf JOIN ".MAIN_DB_PREFIX."paiement p ON p.rowid=pf.fk_paiement WHERE pf.fk_facture=f.rowid AND DATE(p.datep)='".$escDate."') AS paid_on_date,
+		(SELECT COALESCE(SUM(pf.amount),0) FROM ".MAIN_DB_PREFIX."paiement_facture pf WHERE pf.fk_facture=f.rowid) AS paid_total,
 		(SELECT COALESCE(SUM(p.pos_change),0) FROM ".MAIN_DB_PREFIX."paiement_facture pf JOIN ".MAIN_DB_PREFIX."paiement p ON p.rowid=pf.fk_paiement WHERE pf.fk_facture=f.rowid) AS pos_change,
 		EXISTS(SELECT 1 FROM ".MAIN_DB_PREFIX."facture cn WHERE cn.fk_facture_source=f.rowid AND cn.type=2 AND cn.fk_statut>=1) AS is_annulled
 		FROM ".MAIN_DB_PREFIX."facture f
@@ -566,11 +568,23 @@ if ($action === 'daily_summary') {
 		ORDER BY f.rowid DESC";
 	$rInv = $db->query($sqlInv);
 	while ($rInv && ($o = $db->fetch_object($rInv))) {
-		$salesTotal += (float) $o->total_ttc;
-		$totalHt += (float) $o->total_ht;
-		$totalTva += (float) $o->total_tva;
-		if ((int) $o->type === 2) $creditNotes++;
-		else $invCount++;
+		$paidOnDate = round((float) $o->paid_on_date, 2);
+		$paidTotal = round((float) $o->paid_total, 2);
+		$ttc = round((float) $o->total_ttc, 2);
+		$pendingToday = ((int) $o->type === 0) ? max(0.0, round($ttc - $paidOnDate, 2)) : 0.0;
+		$isCreditPending = ((int) $o->type === 0 && $pendingToday > 0.01);
+
+		if ((int) $o->type === 2) {
+			$creditNotes++;
+		} elseif ($isCreditPending && $paidOnDate <= 0.01) {
+			$creditInvoicesCount++;
+			$creditIssuedToday += $pendingToday;
+		} else {
+			$invCount++;
+			if ($isCreditPending) {
+				$creditIssuedToday += $pendingToday;
+			}
+		}
 
 		$invoices[] = [
 			'id' => (int) $o->rowid,
@@ -582,49 +596,99 @@ if ($action === 'daily_summary') {
 			'customer' => $o->customer_name ?: 'Consumidor Final',
 			'total_ht' => round((float) $o->total_ht, 2),
 			'total_tva' => round((float) $o->total_tva, 2),
-			'total_ttc' => round((float) $o->total_ttc, 2),
-			'pay_code' => $o->pay_code ?: (((int) $o->paye === 0 && (int) $o->type === 0) ? 'CREDITO' : 'OTRO'),
+			'total_ttc' => $ttc,
+			'paid_on_date' => $paidOnDate,
+			'pending_balance' => max(0.0, round($ttc - $paidTotal, 2)),
+			'is_credit_unpaid' => ($isCreditPending && $paidOnDate <= 0.01),
+			'pay_code' => ($paidOnDate <= 0.01 && (int) $o->type === 0) ? 'CREDITO' : ($o->pay_code ?: 'OTRO'),
 			'pos_change' => round((float) $o->pos_change, 2),
 			'paye' => (int) $o->paye,
 		];
 	}
 
-	// Payments breakdown by payment mode for that day's invoices
+	// 2. REAL MONEY COLLECTED ON $date (Contado del día + Cobros / Abonos de Fiado pagados en $date - Devoluciones)
 	$salesCash = 0.0; $salesCard = 0.0; $salesTransfer = 0.0; $salesOther = 0.0;
-	$sqlPay = "SELECT cp.code, COALESCE(SUM(pf.amount), 0) AS amt
+	$salesSameDay = 0.0; $creditCollectedToday = 0.0;
+	$totalHt = 0.0; $totalTva = 0.0; $totalCostHt = 0.0;
+	$creditCollections = [];
+	$collectedInvRatios = []; // facid => sum(pf.amount collected on $date) / f.total_ttc
+
+	$sqlPay = "SELECT pf.fk_facture, pf.amount AS amt, p.datep, cp.code,
+		f.ref, f.datef, f.type, f.total_ht, f.total_tva, f.total_ttc,
+		s.nom AS customer_name,
+		(SELECT COALESCE(SUM(fd.qty * COALESCE(NULLIF(fd.buy_price_ht,0), pr.cost_price, pr.pmp, 0)), 0)
+			FROM ".MAIN_DB_PREFIX."facturedet fd LEFT JOIN ".MAIN_DB_PREFIX."product pr ON pr.rowid=fd.fk_product
+			WHERE fd.fk_facture=f.rowid) AS inv_cost_ht
 		FROM ".MAIN_DB_PREFIX."paiement_facture pf
-		JOIN ".MAIN_DB_PREFIX."facture f ON f.rowid=pf.fk_facture
 		JOIN ".MAIN_DB_PREFIX."paiement p ON p.rowid=pf.fk_paiement
+		JOIN ".MAIN_DB_PREFIX."facture f ON f.rowid=pf.fk_facture
 		LEFT JOIN ".MAIN_DB_PREFIX."c_paiement cp ON cp.id=p.fk_paiement
-		WHERE f.entity=".$entity." AND f.fk_statut IN (1,2) AND f.datef='".$escDate."'
-		GROUP BY cp.code";
+		LEFT JOIN ".MAIN_DB_PREFIX."societe s ON s.rowid=f.fk_soc
+		WHERE f.entity=".$entity." AND f.fk_statut IN (1,2) AND DATE(p.datep)='".$escDate."'
+		ORDER BY p.datep DESC, p.rowid DESC";
 	$rPay = $db->query($sqlPay);
 	while ($rPay && ($op = $db->fetch_object($rPay))) {
-		if ($op->code === 'LIQ') $salesCash += (float) $op->amt;
-		elseif ($op->code === 'CB') $salesCard += (float) $op->amt;
-		elseif ($op->code === 'VIR') $salesTransfer += (float) $op->amt;
-		else $salesOther += (float) $op->amt;
+		$amt = (float) $op->amt;
+		if ($op->code === 'LIQ') $salesCash += $amt;
+		elseif ($op->code === 'CB') $salesCard += $amt;
+		elseif ($op->code === 'VIR') $salesTransfer += $amt;
+		else $salesOther += $amt;
+
+		$facTtc = (float) $op->total_ttc;
+		$ratio = (abs($facTtc) > 0.01) ? ($amt / $facTtc) : 0.0;
+		$totalHt += ((float) $op->total_ht) * $ratio;
+		$totalTva += ((float) $op->total_tva) * $ratio;
+		$totalCostHt += ((float) $op->inv_cost_ht) * $ratio;
+
+		$fid = (int) $op->fk_facture;
+		if (!isset($collectedInvRatios[$fid])) $collectedInvRatios[$fid] = 0.0;
+		$collectedInvRatios[$fid] += $ratio;
+
+		if ((string) $op->datef !== $date && (int) $op->type === 0 && $amt > 0) {
+			$creditCollectedToday += $amt;
+			$creditCollections[] = [
+				'facid' => $fid,
+				'ref' => $op->ref,
+				'invoice_date' => $op->datef,
+				'time' => substr((string) $op->datep, 11, 8),
+				'customer' => $op->customer_name ?: 'Cliente',
+				'pay_code' => $op->code ?: 'LIQ',
+				'amount' => round($amt, 2),
+			];
+		} else {
+			$salesSameDay += $amt;
+		}
 	}
 
-	// VAT breakdown + Cost of Goods Sold (COGS)
+	$salesTotal = $salesCash + $salesCard + $salesTransfer + $salesOther;
+
+	// 3. VAT breakdown scaled strictly to collected money on $date
 	$vatBreakdown = [];
-	$totalCostHt = 0.0;
-	$sqlDet = "SELECT fd.tva_tx, COALESCE(SUM(fd.total_ht),0) AS base_ht, COALESCE(SUM(fd.total_tva),0) AS iva_amt, COALESCE(SUM(fd.total_ttc),0) AS tot_ttc,
-		COALESCE(SUM(fd.qty * COALESCE(NULLIF(fd.buy_price_ht,0), p.cost_price, p.pmp, 0)), 0) AS cost_ht
-		FROM ".MAIN_DB_PREFIX."facturedet fd
-		JOIN ".MAIN_DB_PREFIX."facture f ON f.rowid=fd.fk_facture
-		LEFT JOIN ".MAIN_DB_PREFIX."product p ON p.rowid=fd.fk_product
-		WHERE f.entity=".$entity." AND f.fk_statut IN (1,2) AND f.datef='".$escDate."'
-		GROUP BY fd.tva_tx ORDER BY fd.tva_tx ASC";
-	$rDet = $db->query($sqlDet);
-	while ($rDet && ($od = $db->fetch_object($rDet))) {
-		$totalCostHt += (float) $od->cost_ht;
-		$vatBreakdown[] = [
-			'rate' => (float) $od->tva_tx,
-			'base_ht' => round((float) $od->base_ht, 2),
-			'iva' => round((float) $od->iva_amt, 2),
-			'total_ttc' => round((float) $od->tot_ttc, 2),
-		];
+	if (!empty($collectedInvRatios)) {
+		$idsList = implode(',', array_map('intval', array_keys($collectedInvRatios)));
+		$vatMap = [];
+		$sqlDet = "SELECT fd.fk_facture, fd.tva_tx, COALESCE(SUM(fd.total_ht),0) AS base_ht, COALESCE(SUM(fd.total_tva),0) AS iva_amt, COALESCE(SUM(fd.total_ttc),0) AS tot_ttc
+			FROM ".MAIN_DB_PREFIX."facturedet fd
+			WHERE fd.fk_facture IN (".$idsList.")
+			GROUP BY fd.fk_facture, fd.tva_tx";
+		$rDet = $db->query($sqlDet);
+		while ($rDet && ($od = $db->fetch_object($rDet))) {
+			$r = $collectedInvRatios[(int) $od->fk_facture] ?? 0.0;
+			$k = sprintf('%06.2f', (float) $od->tva_tx);
+			if (!isset($vatMap[$k])) $vatMap[$k] = ['rate' => (float) $od->tva_tx, 'base_ht' => 0.0, 'iva' => 0.0, 'total_ttc' => 0.0];
+			$vatMap[$k]['base_ht'] += ((float) $od->base_ht) * $r;
+			$vatMap[$k]['iva'] += ((float) $od->iva_amt) * $r;
+			$vatMap[$k]['total_ttc'] += ((float) $od->tot_ttc) * $r;
+		}
+		ksort($vatMap);
+		foreach ($vatMap as $vm) {
+			$vatBreakdown[] = [
+				'rate' => $vm['rate'],
+				'base_ht' => round($vm['base_ht'], 2),
+				'iva' => round($vm['iva'], 2),
+				'total_ttc' => round($vm['total_ttc'], 2),
+			];
+		}
 	}
 	$grossProfit = $totalHt - $totalCostHt;
 	$marginPct = ($totalHt > 0) ? round(($grossProfit / $totalHt) * 100, 2) : 0.0;
@@ -678,7 +742,11 @@ if ($action === 'daily_summary') {
 		'summary' => [
 			'invoices_count' => $invCount,
 			'credit_notes' => $creditNotes,
+			'credit_invoices_count' => $creditInvoicesCount,
 			'sales_total' => round($salesTotal, 2),
+			'sales_same_day' => round($salesSameDay, 2),
+			'credit_collected_today' => round($creditCollectedToday, 2),
+			'credit_issued_today' => round($creditIssuedToday, 2),
 			'total_ht' => round($totalHt, 2),
 			'total_tva' => round($totalTva, 2),
 			'sales_cash' => round($salesCash, 2),
@@ -695,6 +763,7 @@ if ($action === 'daily_summary') {
 			'expected_cash' => round($expectedCash, 2),
 		],
 		'vat_breakdown' => $vatBreakdown,
+		'credit_collections' => $creditCollections,
 		'movements' => $movements,
 		'closures' => $closures,
 		'invoices' => $invoices,
@@ -763,25 +832,36 @@ if ($action === 'save_closure') {
 	$withdrawAmount = round((float) str_replace(',', '.', (string) GETPOST('withdraw_amount', 'alpha')), 2);
 	$notes = maxpos_clean(GETPOST('notes', 'alphanohtml'));
 
-	// Recompute authoritative numbers from DB
-	$rTot = $db->query("SELECT COUNT(*) AS cnt, COALESCE(SUM(total_ht),0) AS ht, COALESCE(SUM(total_tva),0) AS tva, COALESCE(SUM(total_ttc),0) AS ttc FROM ".MAIN_DB_PREFIX."facture WHERE entity=".$entity." AND fk_statut IN (1,2) AND datef='".$escDate."'");
-	$ot = $rTot ? $db->fetch_object($rTot) : null;
-	$invCnt = (int) ($ot->cnt ?? 0);
-	$totalHt = (float) ($ot->ht ?? 0);
-	$totalTva = (float) ($ot->tva ?? 0);
-	$salesTotal = (float) ($ot->ttc ?? 0);
-
+	// Recompute authoritative cash-basis numbers from real payments collected on $date
 	$salesCash = 0.0; $salesCard = 0.0; $salesTransfer = 0.0; $salesOther = 0.0;
-	$rPay = $db->query("SELECT cp.code, COALESCE(SUM(pf.amount),0) AS amt FROM ".MAIN_DB_PREFIX."paiement_facture pf JOIN ".MAIN_DB_PREFIX."facture f ON f.rowid=pf.fk_facture JOIN ".MAIN_DB_PREFIX."paiement p ON p.rowid=pf.fk_paiement LEFT JOIN ".MAIN_DB_PREFIX."c_paiement cp ON cp.id=p.fk_paiement WHERE f.entity=".$entity." AND f.fk_statut IN (1,2) AND f.datef='".$escDate."' GROUP BY cp.code");
+	$totalHt = 0.0; $totalTva = 0.0; $totalCostHt = 0.0;
+	$paidFacIds = [];
+	$rPay = $db->query("SELECT pf.fk_facture, pf.amount AS amt, cp.code, f.total_ht, f.total_tva, f.total_ttc,
+		(SELECT COALESCE(SUM(fd.qty * COALESCE(NULLIF(fd.buy_price_ht,0), pr.cost_price, pr.pmp, 0)), 0)
+			FROM ".MAIN_DB_PREFIX."facturedet fd LEFT JOIN ".MAIN_DB_PREFIX."product pr ON pr.rowid=fd.fk_product
+			WHERE fd.fk_facture=f.rowid) AS inv_cost_ht
+		FROM ".MAIN_DB_PREFIX."paiement_facture pf
+		JOIN ".MAIN_DB_PREFIX."paiement p ON p.rowid=pf.fk_paiement
+		JOIN ".MAIN_DB_PREFIX."facture f ON f.rowid=pf.fk_facture
+		LEFT JOIN ".MAIN_DB_PREFIX."c_paiement cp ON cp.id=p.fk_paiement
+		WHERE f.entity=".$entity." AND f.fk_statut IN (1,2) AND DATE(p.datep)='".$escDate."'");
 	while ($rPay && ($op = $db->fetch_object($rPay))) {
-		if ($op->code === 'LIQ') $salesCash += (float) $op->amt;
-		elseif ($op->code === 'CB') $salesCard += (float) $op->amt;
-		elseif ($op->code === 'VIR') $salesTransfer += (float) $op->amt;
-		else $salesOther += (float) $op->amt;
-	}
+		$amt = (float) $op->amt;
+		if ($op->code === 'LIQ') $salesCash += $amt;
+		elseif ($op->code === 'CB') $salesCard += $amt;
+		elseif ($op->code === 'VIR') $salesTransfer += $amt;
+		else $salesOther += $amt;
 
-	$rCost = $db->query("SELECT COALESCE(SUM(fd.qty * COALESCE(NULLIF(fd.buy_price_ht,0), p.cost_price, p.pmp, 0)),0) AS c FROM ".MAIN_DB_PREFIX."facturedet fd JOIN ".MAIN_DB_PREFIX."facture f ON f.rowid=fd.fk_facture LEFT JOIN ".MAIN_DB_PREFIX."product p ON p.rowid=fd.fk_product WHERE f.entity=".$entity." AND f.fk_statut IN (1,2) AND f.datef='".$escDate."'");
-	$totalCost = $rCost && ($oc = $db->fetch_object($rCost)) ? (float) $oc->c : 0.0;
+		$facTtc = (float) $op->total_ttc;
+		$ratio = (abs($facTtc) > 0.01) ? ($amt / $facTtc) : 0.0;
+		$totalHt += ((float) $op->total_ht) * $ratio;
+		$totalTva += ((float) $op->total_tva) * $ratio;
+		$totalCostHt += ((float) $op->inv_cost_ht) * $ratio;
+		$paidFacIds[(int) $op->fk_facture] = true;
+	}
+	$invCnt = count($paidFacIds);
+	$salesTotal = $salesCash + $salesCard + $salesTransfer + $salesOther;
+	$totalCost = $totalCostHt;
 	$grossProfit = $totalHt - $totalCost;
 
 	$opening = 0.0; $inflows = 0.0; $expenses = 0.0; $withdrawalsMov = 0.0;
@@ -850,57 +930,57 @@ if ($action === 'monthly_report') {
 	$escFrom = $db->escape($from);
 	$escTo   = $db->escape($to);
 
-	// Totals & day-by-day map
+	// Totals & day-by-day map (100% cash-basis by actual payment date DATE(p.datep))
 	$days = [];
-	$rDays = $db->query("SELECT f.datef AS d, COUNT(*) AS cnt, COALESCE(SUM(f.total_ht),0) AS ht, COALESCE(SUM(f.total_tva),0) AS tva, COALESCE(SUM(f.total_ttc),0) AS ttc
-		FROM ".MAIN_DB_PREFIX."facture f
-		WHERE f.entity=".$entity." AND f.fk_statut IN (1,2) AND f.datef BETWEEN '".$escFrom."' AND '".$escTo."'
-		GROUP BY f.datef ORDER BY f.datef DESC");
-	while ($rDays && ($od = $db->fetch_object($rDays))) {
-		$days[$od->d] = [
-			'date' => $od->d,
-			'invoices' => (int) $od->cnt,
-			'ht' => round((float) $od->ht, 2),
-			'tva' => round((float) $od->tva, 2),
-			'total' => round((float) $od->ttc, 2),
-			'cash' => 0.0,
-			'card' => 0.0,
-			'transfer' => 0.0,
-			'cost' => 0.0,
-			'profit' => 0.0,
-			'expenses' => 0.0,
-			'withdrawals' => 0.0,
-			'closed' => false,
-		];
-	}
-
-	// Payments by day
-	$rPayD = $db->query("SELECT f.datef AS d, cp.code, COALESCE(SUM(pf.amount),0) AS amt
+	$dayFacSeen = [];
+	$rPayD = $db->query("SELECT DATE(p.datep) AS d, pf.fk_facture, pf.amount AS amt, cp.code, f.total_ht, f.total_tva, f.total_ttc,
+		(SELECT COALESCE(SUM(fd.qty * COALESCE(NULLIF(fd.buy_price_ht,0), pr.cost_price, pr.pmp, 0)), 0)
+			FROM ".MAIN_DB_PREFIX."facturedet fd LEFT JOIN ".MAIN_DB_PREFIX."product pr ON pr.rowid=fd.fk_product
+			WHERE fd.fk_facture=f.rowid) AS inv_cost_ht
 		FROM ".MAIN_DB_PREFIX."paiement_facture pf
-		JOIN ".MAIN_DB_PREFIX."facture f ON f.rowid=pf.fk_facture
 		JOIN ".MAIN_DB_PREFIX."paiement p ON p.rowid=pf.fk_paiement
+		JOIN ".MAIN_DB_PREFIX."facture f ON f.rowid=pf.fk_facture
 		LEFT JOIN ".MAIN_DB_PREFIX."c_paiement cp ON cp.id=p.fk_paiement
-		WHERE f.entity=".$entity." AND f.fk_statut IN (1,2) AND f.datef BETWEEN '".$escFrom."' AND '".$escTo."'
-		GROUP BY f.datef, cp.code");
+		WHERE f.entity=".$entity." AND f.fk_statut IN (1,2) AND DATE(p.datep) BETWEEN '".$escFrom."' AND '".$escTo."'
+		ORDER BY DATE(p.datep) DESC");
 	while ($rPayD && ($op = $db->fetch_object($rPayD))) {
-		if (!isset($days[$op->d])) continue;
-		if ($op->code === 'LIQ') $days[$op->d]['cash'] += round((float) $op->amt, 2);
-		elseif ($op->code === 'CB') $days[$op->d]['card'] += round((float) $op->amt, 2);
-		elseif ($op->code === 'VIR') $days[$op->d]['transfer'] += round((float) $op->amt, 2);
-	}
+		$d = (string) $op->d;
+		if (!isset($days[$d])) {
+			$days[$d] = [
+				'date' => $d, 'invoices' => 0, 'ht' => 0.0, 'tva' => 0.0, 'total' => 0.0,
+				'cash' => 0.0, 'card' => 0.0, 'transfer' => 0.0, 'cost' => 0.0, 'profit' => 0.0,
+				'expenses' => 0.0, 'withdrawals' => 0.0, 'closed' => false,
+			];
+			$dayFacSeen[$d] = [];
+		}
+		$amt = (float) $op->amt;
+		$days[$d]['total'] += $amt;
+		if ($op->code === 'LIQ') $days[$d]['cash'] += $amt;
+		elseif ($op->code === 'CB') $days[$d]['card'] += $amt;
+		elseif ($op->code === 'VIR') $days[$d]['transfer'] += $amt;
 
-	// Cost by day
-	$rCostD = $db->query("SELECT f.datef AS d, COALESCE(SUM(fd.qty * COALESCE(NULLIF(fd.buy_price_ht,0), p.cost_price, p.pmp, 0)),0) AS c
-		FROM ".MAIN_DB_PREFIX."facturedet fd
-		JOIN ".MAIN_DB_PREFIX."facture f ON f.rowid=fd.fk_facture
-		LEFT JOIN ".MAIN_DB_PREFIX."product p ON p.rowid=fd.fk_product
-		WHERE f.entity=".$entity." AND f.fk_statut IN (1,2) AND f.datef BETWEEN '".$escFrom."' AND '".$escTo."'
-		GROUP BY f.datef");
-	while ($rCostD && ($oc = $db->fetch_object($rCostD))) {
-		if (!isset($days[$oc->d])) continue;
-		$days[$oc->d]['cost'] = round((float) $oc->c, 2);
-		$days[$oc->d]['profit'] = round($days[$oc->d]['ht'] - $days[$oc->d]['cost'], 2);
+		$facTtc = (float) $op->total_ttc;
+		$ratio = (abs($facTtc) > 0.01) ? ($amt / $facTtc) : 0.0;
+		$days[$d]['ht'] += ((float) $op->total_ht) * $ratio;
+		$days[$d]['tva'] += ((float) $op->total_tva) * $ratio;
+		$days[$d]['cost'] += ((float) $op->inv_cost_ht) * $ratio;
+		$fid = (int) $op->fk_facture;
+		if (!isset($dayFacSeen[$d][$fid])) {
+			$dayFacSeen[$d][$fid] = true;
+			$days[$d]['invoices']++;
+		}
 	}
+	foreach ($days as $dk => &$dv) {
+		$dv['ht'] = round($dv['ht'], 2);
+		$dv['tva'] = round($dv['tva'], 2);
+		$dv['total'] = round($dv['total'], 2);
+		$dv['cash'] = round($dv['cash'], 2);
+		$dv['card'] = round($dv['card'], 2);
+		$dv['transfer'] = round($dv['transfer'], 2);
+		$dv['cost'] = round($dv['cost'], 2);
+		$dv['profit'] = round($dv['ht'] - $dv['cost'], 2);
+	}
+	unset($dv);
 
 	// Cash movements by day
 	$rMovD = $db->query("SELECT date_mov AS d, mov_type, COALESCE(SUM(amount),0) AS amt
