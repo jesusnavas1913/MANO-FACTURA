@@ -544,6 +544,122 @@ async function annulInvoicePrompt(facid, ref) {
 	if (typeof loadReceivablesList === 'function') loadReceivablesList();
 }
 
+/* ==================== HISTORIAL COMPLETO DE CIERRES DE CAJA (DÍA / MES / AÑO / HORA) ==================== */
+let closuresHistoryCache = [];
+let closuresPresetRange = null;
+
+function setClosuresPreset(mode) {
+	const today = document.getElementById('closure-date').value || new Date().toISOString().slice(0, 10);
+	const y = parseInt(today.slice(0, 4), 10);
+	const m = parseInt(today.slice(5, 7), 10);
+	const ySel = document.getElementById('ch-year');
+	const mSel = document.getElementById('ch-month');
+	closuresPresetRange = null;
+
+	if (mode === 'today') {
+		closuresPresetRange = { from: today, to: today };
+		if (ySel) ySel.value = String(y);
+		if (mSel) mSel.value = String(m);
+	} else if (mode === 'month') {
+		if (ySel) ySel.value = String(y);
+		if (mSel) mSel.value = String(m);
+	} else if (mode === 'year') {
+		if (ySel) ySel.value = String(y);
+		if (mSel) mSel.value = '0';
+	} else {
+		if (ySel) ySel.value = '0';
+		if (mSel) mSel.value = '0';
+	}
+	loadClosuresHistory(mode === 'today' ? 'range' : 'ym');
+}
+
+async function loadClosuresHistory(source) {
+	if (source === 'ym') closuresPresetRange = null;
+	const params = { action: 'closures_history' };
+	if (closuresPresetRange) {
+		params.from = closuresPresetRange.from;
+		params.to = closuresPresetRange.to;
+	} else {
+		const ySel = document.getElementById('ch-year');
+		const mSel = document.getElementById('ch-month');
+		if (ySel && parseInt(ySel.value, 10) > 0) params.year = ySel.value;
+		if (mSel && parseInt(mSel.value, 10) > 0) params.month = mSel.value;
+	}
+	const res = await apiGet(params);
+	if (!res || !res.ok) return;
+
+	// Populate years selector dynamically keeping current choice
+	const ySel = document.getElementById('ch-year');
+	if (ySel && Array.isArray(res.years)) {
+		const prevY = ySel.value;
+		ySel.innerHTML = '<option value="0">Todos los años</option>' +
+			res.years.map(yr => `<option value="${yr}">${yr}</option>`).join('');
+		ySel.value = prevY;
+	}
+
+	closuresHistoryCache = res.items || [];
+	const t = res.totals || {};
+	document.getElementById('ch-kpi-count').textContent = String(t.count || 0);
+	document.getElementById('ch-kpi-invs').textContent = `${t.invoices || 0} facturas en cierres`;
+	document.getElementById('ch-kpi-sales').textContent = cop(t.sales_total || 0);
+	document.getElementById('ch-kpi-split').textContent = `Efectivo: ${cop(t.sales_cash || 0)} · Banco: ${cop(t.sales_bank || 0)}`;
+	document.getElementById('ch-kpi-profit').textContent = cop(t.gross_profit || 0);
+	document.getElementById('ch-kpi-withdraw').textContent = `Retiros %: ${cop(t.withdraw_amount || 0)} · Gastos: ${cop(t.expenses_total || 0)}`;
+	const diffEl = document.getElementById('ch-kpi-diff');
+	diffEl.textContent = cop(t.diff_cash || 0);
+	diffEl.style.color = (t.diff_cash || 0) < 0 ? '#dc2626' : '#15803d';
+	document.getElementById('ch-kpi-counted').textContent = `Total contado: ${cop(t.counted_cash || 0)}`;
+
+	const tb = document.getElementById('ch-tbody');
+	tb.innerHTML = closuresHistoryCache.length ? closuresHistoryCache.map(c => {
+		const diffBadge = Math.abs(c.diff_cash) < 1
+			? '<span class="badge badge-green">$ 0</span>'
+			: (c.diff_cash > 0
+				? `<span class="badge badge-blue">+${cop(c.diff_cash)}</span>`
+				: `<span class="badge badge-red">${cop(c.diff_cash)}</span>`);
+		return `
+			<tr>
+				<td><b>${esc(c.date_closure)}</b>${c.notes ? `<div style="font-size:11px;color:#64748b;">${esc(c.notes)}</div>` : ''}</td>
+				<td style="font-family:monospace;"><b>${esc(c.time || '—')}</b></td>
+				<td>${esc(c.user)}</td>
+				<td class="num">${c.invoices_count}</td>
+				<td class="num">${cop(c.sales_cash)}</td>
+				<td class="num">${cop(c.sales_bank)}</td>
+				<td class="num"><b>${cop(c.sales_total)}</b></td>
+				<td class="num" style="color:#15803d;font-weight:700;">${cop(c.gross_profit)}</td>
+				<td class="num">${cop(c.withdraw_amount)} <small style="color:#64748b;">(${c.withdraw_pct}%)</small></td>
+				<td class="num">${cop(c.expected_cash)}</td>
+				<td class="num"><b>${cop(c.counted_cash)}</b></td>
+				<td class="num">${diffBadge}</td>
+				<td style="white-space:nowrap;">
+					<a class="btn btn-navy btn-sm" href="closure_print.php?id=${c.id}" target="_blank" title="Reimprimir Tirilla Z">🖨️ Tirilla Z</a>
+					<button type="button" class="btn btn-light btn-sm" onclick="jumpToDayClosure('${esc(c.date_closure)}')" title="Ver detalle y facturas de ese día">📅 Ver Día</button>
+				</td>
+			</tr>
+		`;
+	}).join('') : '<tr><td colspan="13" style="text-align:center;color:#64748b;padding:18px;">No hay cierres de caja guardados para el filtro seleccionado. Pulsa "💾 Guardar Cierre de Caja" arriba para registrar el cierre del día.</td></tr>';
+}
+
+function exportClosuresCsv() {
+	if (!closuresHistoryCache.length) { showToast('No hay cierres para exportar.', 'err'); return; }
+	const header = ['Fecha','Hora','Usuario','Facturas','Base','Efectivo','Tarjeta','Transferencia','Total Ventas','Costo','Utilidad Bruta','Gastos','Retiro %','Monto Retiro','Esperado','Contado','Diferencia','Notas'];
+	const lines = [header.join(';')];
+	closuresHistoryCache.forEach(c => {
+		lines.push([
+			c.date_closure, c.time, c.user, c.invoices_count, c.opening_amount,
+			c.sales_cash, c.sales_card, c.sales_transfer, c.sales_total,
+			c.total_cost, c.gross_profit, c.expenses_total, c.withdraw_pct,
+			c.withdraw_amount, c.expected_cash, c.counted_cash, c.diff_cash,
+			String(c.notes || '').replace(/;/g, ',')
+		].join(';'));
+	});
+	const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+	const a = document.createElement('a');
+	a.href = URL.createObjectURL(blob);
+	a.download = `Historial_Cierres_MaxAhorro_${new Date().toISOString().slice(0,10)}.csv`;
+	a.click();
+}
+
 async function loadUsersList() {
 	const res = await erpGet({ action: 'users_list' });
 	if (!res.ok) return;

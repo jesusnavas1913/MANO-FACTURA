@@ -3831,8 +3831,9 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 				}
 				MaxPosToggleEditMode(false);
 				maxposLastReceiptId = res.id;
-				maxposLastReceiptPaid = true;
+				maxposLastReceiptPaid = false;
 				MaxPosBeep(true);
+				MaxPosResetActiveCajaNow();
 				window.MaxPosOpenReceiptPreview(res.id, 0, {
 					ref: res.ref,
 					total: res.total,
@@ -3897,7 +3898,8 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 				}
 				MaxPosToggleEditMode(false);
 				maxposLastReceiptId = updatedInv.id;
-				maxposLastReceiptPaid = true;
+				maxposLastReceiptPaid = false;
+				MaxPosResetActiveCajaNow();
 				var chosenDate = ($('#maxpos-pay-date').val() || '').trim();
 				var todayStr = '<?php echo date('Y-m-d'); ?>';
 				var paySummary = {
@@ -3968,24 +3970,33 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 		}
 	};
 
+	function MaxPosResetActiveCajaNow() {
+		var curPl = String(place || '0');
+		invoiceid = 0;
+		selectedline = 0;
+		maxposCheckoutInvoice = null;
+		MaxPosToggleEditMode(false);
+		maxposSlotState[curPl] = { lines: 0, total_ttc: 0, price_level: 1, customer: 'Consumidor Final' };
+		$('#invoiceid').val('');
+		$('#idcustomer').val('');
+		$('#thirdpartyid').val('<?php echo (int) getDolGlobalInt('CASHDESK_ID_THIRDPARTY1', 2); ?>');
+		if ($('#customer').length) $('#customer').text('Consumidor Final');
+		MaxPosRenderPriceListUI(1);
+		MaxPosRenderFloatingCajas();
+		$('#poslines').load('invoice.php?place=' + encodeURIComponent(curPl), function() {
+			MaxPosRefreshHoldBadge();
+		});
+	}
+
 	window.MaxPosFinishAndNewSale = function() {
 		MaxPosCloseModals();
 		$('#maxpos-receipt-iframe').attr('src', 'about:blank');
 		if (maxposLastReceiptPaid) {
 			maxposLastReceiptPaid = false;
-			MaxPosToggleEditMode(false);
-			var curPl = String(place || '0');
-			maxposSlotState[curPl] = { lines: 0, total_ttc: 0, price_level: 1, customer: 'Consumidor Final' };
-			$('#invoiceid').val('');
-			$('#idcustomer').val('');
-			MaxPosRenderPriceListUI(1);
-			MaxPosRenderFloatingCajas();
-			$('#poslines').load('invoice.php?place=' + encodeURIComponent(curPl), function() {
-				MaxPosRefreshHoldBadge();
-				if (typeof ClearSearch === 'function') ClearSearch(true);
-				if (typeof setFocusOnSearchField === 'function') setFocusOnSearchField();
-			});
+			MaxPosResetActiveCajaNow();
 		}
+		if (typeof ClearSearch === 'function') ClearSearch(true);
+		if (typeof setFocusOnSearchField === 'function') setFocusOnSearchField();
 	};
 
 	// Redirigir botón nativo "Pagar" de TakePOS a nuestra ventana de cobro con vuelto y previa

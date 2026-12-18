@@ -1191,6 +1191,84 @@ tr:hover td { background: #f8fafc; }
 				</table>
 			</div>
 		</div>
+
+		<div class="card">
+			<div class="card-title">
+				<span>📜 Historial General de Cierres de Caja (Día, Mes, Año y Hora Exacta)</span>
+				<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+					<select id="ch-year" onchange="loadClosuresHistory('ym')">
+						<option value="0">Todos los años</option>
+						<option value="<?php echo date('Y'); ?>" selected><?php echo date('Y'); ?></option>
+					</select>
+					<select id="ch-month" onchange="loadClosuresHistory('ym')">
+						<option value="0">Todos los meses</option>
+						<option value="1">01 - Enero</option>
+						<option value="2">02 - Febrero</option>
+						<option value="3">03 - Marzo</option>
+						<option value="4">04 - Abril</option>
+						<option value="5">05 - Mayo</option>
+						<option value="6">06 - Junio</option>
+						<option value="7">07 - Julio</option>
+						<option value="8">08 - Agosto</option>
+						<option value="9">09 - Septiembre</option>
+						<option value="10">10 - Octubre</option>
+						<option value="11">11 - Noviembre</option>
+						<option value="12">12 - Diciembre</option>
+					</select>
+					<button type="button" class="btn btn-light btn-sm" onclick="setClosuresPreset('today')">Hoy</button>
+					<button type="button" class="btn btn-light btn-sm" onclick="setClosuresPreset('month')">Este Mes</button>
+					<button type="button" class="btn btn-light btn-sm" onclick="setClosuresPreset('year')">Este Año</button>
+					<button type="button" class="btn btn-light btn-sm" onclick="setClosuresPreset('all')">Todos</button>
+					<button type="button" class="btn btn-green btn-sm" onclick="exportClosuresCsv()">📥 Excel (CSV)</button>
+				</div>
+			</div>
+			<div class="kpi-grid" style="margin-bottom:12px;">
+				<div class="kpi blue">
+					<div class="kpi-label">Cierres Registrados</div>
+					<div class="kpi-val" id="ch-kpi-count">0</div>
+					<div class="kpi-sub" id="ch-kpi-invs">0 facturas cerradas</div>
+				</div>
+				<div class="kpi green">
+					<div class="kpi-label">Ventas Acumuladas</div>
+					<div class="kpi-val" id="ch-kpi-sales">$ 0</div>
+					<div class="kpi-sub" id="ch-kpi-split">Efectivo: $ 0 · Banco: $ 0</div>
+				</div>
+				<div class="kpi amber">
+					<div class="kpi-label">Utilidad Bruta Real</div>
+					<div class="kpi-val" id="ch-kpi-profit">$ 0</div>
+					<div class="kpi-sub" id="ch-kpi-withdraw">Retiros %: $ 0 · Gastos: $ 0</div>
+				</div>
+				<div class="kpi">
+					<div class="kpi-label">Diferencia Acumulada</div>
+					<div class="kpi-val" id="ch-kpi-diff">$ 0</div>
+					<div class="kpi-sub" id="ch-kpi-counted">Total contado: $ 0</div>
+				</div>
+			</div>
+			<div class="table-wrap">
+				<table>
+					<thead>
+						<tr>
+							<th>Fecha (Año-Mes-Día)</th>
+							<th>Hora Cierre</th>
+							<th>Usuario</th>
+							<th class="num">Fact.</th>
+							<th class="num">Efectivo</th>
+							<th class="num">Banco/Transf.</th>
+							<th class="num">Total Ventas</th>
+							<th class="num">Utilidad</th>
+							<th class="num">Retiro %</th>
+							<th class="num">Esperado</th>
+							<th class="num">Contado</th>
+							<th class="num">Diferencia</th>
+							<th>Acciones</th>
+						</tr>
+					</thead>
+					<tbody id="ch-tbody">
+						<tr><td colspan="13" style="text-align:center;color:#64748b;padding:18px;">Aún no hay cierres de caja guardados en este período.</td></tr>
+					</tbody>
+				</table>
+			</div>
+		</div>
 	</div>
 
 	<!-- ==================== TAB 3: REPORTE MENSUAL Y POR FECHAS ==================== -->
@@ -1207,6 +1285,7 @@ tr:hover td { background: #f8fafc; }
 					<button class="btn btn-light btn-sm" onclick="setRange('prevmonth')">Mes Anterior</button>
 					<button class="btn btn-light btn-sm" onclick="setRange('week')">Últimos 7 días</button>
 					<button class="btn btn-light btn-sm" onclick="setRange('today')">Hoy</button>
+					<button class="btn btn-light btn-sm" onclick="setRange('year')">Este Año</button>
 				</div>
 				<div style="display:flex;gap:6px;" class="no-print">
 					<button class="btn btn-green btn-sm" onclick="exportMonthlyCsv()">📥 Exportar Excel (CSV)</button>
@@ -1302,15 +1381,20 @@ tr:hover td { background: #f8fafc; }
 	<div id="tab-invoices" class="tab-pane">
 		<div class="card">
 			<div class="card-title">
-				<span>Historial de Facturas del Período Seleccionado</span>
-				<input type="text" id="inv-filter-q" placeholder="Filtrar por factura o cliente..." oninput="renderInvoicesTab()">
+				<span>Historial de Facturas (Día, Mes, Año y Hora)</span>
+				<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+					<button type="button" class="btn btn-light btn-sm" onclick="setRange('today')">Hoy</button>
+					<button type="button" class="btn btn-light btn-sm" onclick="setRange('month')">Este Mes</button>
+					<button type="button" class="btn btn-light btn-sm" onclick="setRange('year')">Este Año</button>
+					<input type="text" id="inv-filter-q" placeholder="Escanea código de tirilla, factura o cliente..." oninput="renderInvoicesTab()">
+				</div>
 			</div>
 			<div class="table-wrap">
 				<table>
 					<thead>
 						<tr>
 							<th>Factura</th>
-							<th>Fecha</th>
+							<th>Fecha y Hora</th>
 							<th>Cliente</th>
 							<th>Medio de Pago</th>
 							<th class="num">Subtotal</th>
@@ -1646,7 +1730,10 @@ function switchTab(id) {
 	if (id === 'tab-purchases' && typeof loadPurchasesTab === 'function') loadPurchasesTab();
 	if (id === 'tab-customers' && typeof loadCustomersAndReceivables === 'function') loadCustomersAndReceivables();
 	if (id === 'tab-inventory' && typeof loadInventoryTab === 'function') loadInventoryTab();
-	if (id === 'tab-closure') loadDailySummary();
+	if (id === 'tab-closure') {
+		loadDailySummary();
+		if (typeof loadClosuresHistory === 'function') loadClosuresHistory();
+	}
 	if (id === 'tab-monthly' || id === 'tab-invoices') loadMonthlyReport();
 	if (id === 'tab-security' && typeof loadSecurityTab === 'function') loadSecurityTab();
 }
@@ -2202,6 +2289,7 @@ async function saveClosure(openPrint) {
 	if (!res.ok) { showToast(res.error || 'Error guardando cierre', 'err'); return; }
 	showToast('✅ Cierre de caja guardado correctamente.', 'ok');
 	await loadDailySummary();
+	if (typeof loadClosuresHistory === 'function') loadClosuresHistory();
 	if (openPrint && res.closure_id) {
 		window.open('closure_print.php?id=' + res.closure_id, '_blank', 'width=440,height=720');
 	}
@@ -2221,6 +2309,10 @@ function setRange(mode) {
 		const y = now.getFullYear(), m = now.getMonth() - 1;
 		from = new Date(y, m, 1).toISOString().slice(0, 10);
 		to = new Date(y, m + 1, 0).toISOString().slice(0, 10);
+	} else if (mode === 'year') {
+		const y = now.getFullYear();
+		from = `${y}-01-01`;
+		to = `${y}-12-31`;
 	} else {
 		const y = now.getFullYear(), m = now.getMonth();
 		from = new Date(y, m, 1).toISOString().slice(0, 10);
@@ -2304,7 +2396,7 @@ function renderInvoicesTab() {
 				<b>${esc(i.ref)}</b>
 				${i.type === 2 ? ' <span class="badge badge-red">Nota Crédito</span>' : (i.is_annulled ? ' <span class="badge badge-red">Anulada</span>' : '')}
 			</td>
-			<td>${esc(i.date)}</td>
+			<td>${esc(i.date)}${i.time ? ` <small style="color:#64748b;font-family:monospace;">${esc(i.time)}</small>` : ''}</td>
 			<td>${esc(i.customer)}</td>
 			<td>${payBadge(i.pay_code)}</td>
 			<td class="num">${cop(i.total_ht)}</td>
@@ -2353,6 +2445,6 @@ window.addEventListener('keydown', e => {
 	await loadProducts(1);
 })();
 </script>
-<script src="erp_modules.js?v=3"></script>
+<script src="erp_modules.js?v=4"></script>
 </body>
 </html>

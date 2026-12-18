@@ -940,20 +940,22 @@ if ($action === 'monthly_report') {
 
 	// Invoices in period
 	$invList = [];
-	$rInvL = $db->query("SELECT f.rowid, f.ref, f.type, f.datef, f.total_ht, f.total_tva, f.total_ttc, f.paye, s.nom AS customer_name,
+	$rInvL = $db->query("SELECT f.rowid, f.ref, f.type, f.datef, f.tms, f.date_valid, f.total_ht, f.total_tva, f.total_ttc, f.paye, s.nom AS customer_name,
 		(SELECT cp.code FROM ".MAIN_DB_PREFIX."paiement_facture pf JOIN ".MAIN_DB_PREFIX."paiement p ON p.rowid=pf.fk_paiement LEFT JOIN ".MAIN_DB_PREFIX."c_paiement cp ON cp.id=p.fk_paiement WHERE pf.fk_facture=f.rowid ORDER BY p.rowid DESC LIMIT 1) AS pay_code,
 		EXISTS(SELECT 1 FROM ".MAIN_DB_PREFIX."facture cn WHERE cn.fk_facture_source=f.rowid AND cn.type=2 AND cn.fk_statut>=1) AS is_annulled
 		FROM ".MAIN_DB_PREFIX."facture f
 		LEFT JOIN ".MAIN_DB_PREFIX."societe s ON s.rowid=f.fk_soc
 		WHERE f.entity=".$entity." AND f.fk_statut IN (1,2) AND f.datef BETWEEN '".$escFrom."' AND '".$escTo."'
-		ORDER BY f.datef DESC, f.rowid DESC LIMIT 200");
+		ORDER BY f.datef DESC, f.rowid DESC LIMIT 300");
 	while ($rInvL && ($oi = $db->fetch_object($rInvL))) {
+		$tsVal = !empty($oi->date_valid) && strlen((string)$oi->date_valid) >= 19 ? (string)$oi->date_valid : (string)$oi->tms;
 		$invList[] = [
 			'id' => (int) $oi->rowid,
 			'ref' => $oi->ref,
 			'type' => (int) $oi->type,
 			'is_annulled' => ((int) $oi->is_annulled === 1),
 			'date' => $oi->datef,
+			'time' => substr($tsVal, 11, 8),
 			'customer' => $oi->customer_name ?: 'Consumidor Final',
 			'total_ht' => round((float) $oi->total_ht, 2),
 			'total_tva' => round((float) $oi->total_tva, 2),
@@ -1361,6 +1363,112 @@ if ($action === 'save_store_info') {
 	// Clear redundant TAKEPOS_HEADER1 so receipt doesn't print company name twice
 	dolibarr_set_const($db, 'TAKEPOS_HEADER1', '', 'chaine', 0, '', $entity);
 	maxpos_json(['ok' => true, 'message' => 'Datos del negocio guardados. Se reflejan de inmediato en la tirilla y factura carta.']);
+}
+
+/* ==================== 15. FULL CASH CLOSURES HISTORY (DAY / MONTH / YEAR / TIME) ==================== */
+if ($action === 'closures_history') {
+	$from = GETPOST('from', 'alpha');
+	$to   = GETPOST('to', 'alpha');
+	$year = GETPOSTINT('year');
+	$month = GETPOSTINT('month');
+
+	$where = ["c.entity=".$entity];
+	if (preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $from) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $to)) {
+		$where[] = "c.date_closure BETWEEN '".$db->escape($from)."' AND '".$db->escape($to)."'";
+	} else {
+		if ($year >= 2000 && $year <= 2100) {
+			$where[] = "YEAR(c.date_closure)=".$year;
+		}
+		if ($month >= 1 && $month <= 12) {
+			$where[] = "MONTH(c.date_closure)=".$month;
+		}
+	}
+
+	$sql = "SELECT c.*, u.login AS user_login
+		FROM ".MAIN_DB_PREFIX."maxpos_cash_closure c
+		LEFT JOIN ".MAIN_DB_PREFIX."user u ON u.rowid=c.fk_user
+		WHERE ".implode(' AND ', $where)."
+		ORDER BY c.date_closure DESC, c.date_creation DESC, c.rowid DESC
+		LIMIT 500";
+	$res = $db->query($sql);
+
+	$items = [];
+	$totals = [
+		'count' => 0,
+		'invoices' => 0,
+		'sales_total' => 0.0,
+		'sales_cash' => 0.0,
+		'sales_bank' => 0.0,
+		'gross_profit' => 0.0,
+		'withdraw_amount' => 0.0,
+		'expenses_total' => 0.0,
+		'counted_cash' => 0.0,
+		'diff_cash' => 0.0,
+	];
+
+	while ($res && ($o = $db->fetch_object($res))) {
+		$dc = (string) $o->date_closure;
+		$dtCr = (string) $o->date_creation;
+		$salesBank = (float) $o->sales_card + (float) $o->sales_transfer + (float) $o->sales_other;
+
+		$totals['count']++;
+		$totals['invoices'] += (int) $o->invoices_count;
+		$totals['sales_total'] += (float) $o->sales_total;
+		$totals['sales_cash'] += (float) $o->sales_cash;
+		$totals['sales_bank'] += $salesBank;
+		$totals['gross_profit'] += (float) $o->gross_profit;
+		$totals['withdraw_amount'] += (float) $o->withdraw_amount;
+		$totals['expenses_total'] += (float) $o->expenses_total;
+		$totals['counted_cash'] += (float) $o->counted_cash;
+		$totals['diff_cash'] += (float) $o->diff_cash;
+
+		$items[] = [
+			'id' => (int) $o->rowid,
+			'date_closure' => $dc,
+			'year' => substr($dc, 0, 4),
+			'month' => substr($dc, 5, 2),
+			'day' => substr($dc, 8, 2),
+			'time' => strlen($dtCr) >= 19 ? substr($dtCr, 11, 8) : '',
+			'date_creation' => $dtCr,
+			'terminal' => (int) $o->terminal,
+			'user' => (string) ($o->user_login ?: 'admin'),
+			'invoices_count' => (int) $o->invoices_count,
+			'opening_amount' => round((float) $o->opening_amount, 2),
+			'sales_cash' => round((float) $o->sales_cash, 2),
+			'sales_card' => round((float) $o->sales_card, 2),
+			'sales_transfer' => round((float) $o->sales_transfer, 2),
+			'sales_bank' => round($salesBank, 2),
+			'sales_total' => round((float) $o->sales_total, 2),
+			'total_cost' => round((float) $o->total_cost, 2),
+			'gross_profit' => round((float) $o->gross_profit, 2),
+			'expenses_total' => round((float) $o->expenses_total, 2),
+			'withdraw_pct' => (float) $o->withdraw_pct,
+			'withdraw_amount' => round((float) $o->withdraw_amount, 2),
+			'expected_cash' => round((float) $o->expected_cash, 2),
+			'counted_cash' => round((float) $o->counted_cash, 2),
+			'diff_cash' => round((float) $o->diff_cash, 2),
+			'notes' => (string) ($o->notes ?? ''),
+		];
+	}
+
+	foreach ($totals as $k => $v) {
+		if (is_float($v)) $totals[$k] = round($v, 2);
+	}
+
+	$years = [];
+	$rY = $db->query("SELECT DISTINCT YEAR(date_closure) AS y FROM ".MAIN_DB_PREFIX."maxpos_cash_closure WHERE entity=".$entity." ORDER BY y DESC");
+	while ($rY && ($oy = $db->fetch_object($rY))) {
+		if ((int) $oy->y > 0) $years[] = (int) $oy->y;
+	}
+	$curY = (int) date('Y');
+	if (!in_array($curY, $years, true)) array_unshift($years, $curY);
+
+	maxpos_json([
+		'ok' => true,
+		'totals' => $totals,
+		'years' => $years,
+		'items' => $items,
+	]);
 }
 
 maxpos_json(['ok' => false, 'error' => 'Acción desconocida: '.$action]);
