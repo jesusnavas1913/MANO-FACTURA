@@ -896,6 +896,47 @@ tr:hover td { background: #f8fafc; }
 			</div>
 		</div>
 
+		<div class="card">
+			<div class="card-title">
+				<span>🖨️ Impresora Térmica Directa (ESC/POS — Sin ventana, Corte Automático, Cero desperdicio de rollo)</span>
+				<div style="display:flex;gap:8px;flex-wrap:wrap;">
+					<button type="button" class="btn btn-light btn-sm" onclick="loadThermalPrinterConfig()">🔄 Detectar Impresoras</button>
+					<button type="button" class="btn btn-primary btn-sm" onclick="testThermalPrinter()">🧪 Probar Impresión Corta</button>
+					<button type="button" class="btn btn-green btn-sm" onclick="saveThermalPrinterConfig()">💾 Guardar Impresora</button>
+				</div>
+			</div>
+			<div class="form-grid-3" style="margin-bottom:8px;">
+				<div class="field">
+					<label>Impresora Térmica Instalada en Windows</label>
+					<select id="pr-name"></select>
+				</div>
+				<div class="field">
+					<label>Ancho del Rollo de Papel</label>
+					<select id="pr-cols">
+						<option value="48">80 mm (48 columnas — Estándar POS-80C)</option>
+						<option value="42">80 mm compacto (42 columnas)</option>
+						<option value="32">58 mm (32 columnas — Mini térmica)</option>
+					</select>
+				</div>
+				<div class="field">
+					<label>Modo de Impresión en Caja (Av Pág)</label>
+					<select id="pr-enabled">
+						<option value="1">⚡ Impresión Directa ESC/POS (Recomendado — Instantánea)</option>
+						<option value="0">🖨️ Ventana de impresión del navegador</option>
+					</select>
+				</div>
+			</div>
+			<div style="display:flex;gap:20px;flex-wrap:wrap;align-items:center;font-size:13px;">
+				<label style="display:flex;align-items:center;gap:6px;font-weight:700;cursor:pointer;">
+					<input type="checkbox" id="pr-cut" checked> ✂️ Corte automático de papel al terminar el ticket
+				</label>
+				<label style="display:flex;align-items:center;gap:6px;font-weight:700;cursor:pointer;">
+					<input type="checkbox" id="pr-drawer"> 💵 Abrir cajón monedero al imprimir (RJ11)
+				</label>
+				<span id="pr-status" style="color:#475569;font-size:12px;"></span>
+			</div>
+		</div>
+
 		<div class="two-col">
 			<div class="card">
 				<div class="card-title">👤 Crear Usuario Cajero (Solo TPV) o Administrador</div>

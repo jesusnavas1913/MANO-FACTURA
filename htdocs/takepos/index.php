@@ -3111,10 +3111,11 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 			<div class="maxpos-receipt-frame-wrap">
 				<iframe id="maxpos-receipt-iframe" src="about:blank" title="Vista previa del ticket"></iframe>
 			</div>
-			<div class="maxpos-hint">Revisa el ticket arriba. Presiona <b>Av Pág</b> o <b>Intro</b> para imprimir, o <b>Esc</b> para cerrar y pasar a una nueva venta.</div>
+			<div class="maxpos-hint" id="maxpos-receipt-hint">Revisa el ticket arriba. Presiona <b>Av Pág</b> o <b>Intro</b> para imprimir, o <b>Esc</b> para cerrar y pasar a una nueva venta.</div>
 			<div class="maxpos-dialog-actions">
-				<a id="maxpos-receipt-letter-link" class="maxpos-btn-secondary" href="#" target="_blank" style="display:none;background:#1d4ed8;color:#fff;text-decoration:none;padding:9px 14px;border-radius:6px;font-weight:700;">📄 Factura Carta (PDF)</a>
+				<a id="maxpos-receipt-letter-link" class="maxpos-btn-secondary" href="#" target="_blank" style="display:none;background:#1d4ed8;color:#fff;text-decoration:none;padding:9px 14px;border-radius:6px;font-weight:700;">📄 Carta (PDF)</a>
 				<a id="maxpos-receipt-card-link" class="maxpos-btn-secondary" href="#" target="_blank" style="display:none;">📋 Dolibarr</a>
+				<button type="button" id="maxpos-receipt-browser-btn" class="maxpos-btn-secondary" style="background:#475569;" onclick="MaxPosPrintReceiptBrowser()" title="Abrir ventana de impresión del navegador">🖨️ Navegador</button>
 				<button type="button" class="maxpos-btn-cancel" onclick="MaxPosFinishAndNewSale()">✓ Nueva Venta (Esc)</button>
 				<button type="button" id="maxpos-receipt-print-btn" class="maxpos-btn-primary" onclick="MaxPosPrintCurrentReceipt()">🖨️ Imprimir Tirilla (Av Pág)</button>
 			</div>
@@ -4388,13 +4389,47 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 		$('#maxpos-receipt-letter-link').attr('href', '<?php echo DOL_URL_ROOT; ?>/custom/maxpos/invoice_print.php?facid=' + id).show();
 		$('#maxpos-receipt-card-link').attr('href', '<?php echo DOL_URL_ROOT; ?>/compta/facture/card.php?facid=' + id).show();
 		$('#maxpos-receipt-iframe').attr('src', 'receipt.php?facid=' + id + '&gift=' + (gift ? 1 : 0) + '&forcenoautoopen=1&_ts=' + Date.now());
+		MaxPosUpdateThermalPrintButton();
 		$('#MaxPosReceiptModal').addClass('open');
 		setTimeout(function() {
 			$('#maxpos-receipt-print-btn').focus();
 		}, 120);
 	};
 
-	window.MaxPosPrintCurrentReceipt = function() {
+	var maxposThermalCfg = {
+		enabled: <?php echo (getDolGlobalString('MAXPOS_THERMAL_ENABLED', '') === '0') ? 'false' : 'true'; ?>,
+		printer: <?php echo json_encode((string) getDolGlobalString('MAXPOS_THERMAL_PRINTER', '')); ?>,
+		loaded: false,
+		printing: false
+	};
+
+	function MaxPosUpdateThermalPrintButton() {
+		var $btn = $('#maxpos-receipt-print-btn');
+		var $hint = $('#maxpos-receipt-hint');
+		if (maxposThermalCfg.enabled && maxposThermalCfg.printer) {
+			$btn.text('⚡ Imprimir Directo ' + maxposThermalCfg.printer + ' (Av Pág)');
+			$hint.html('Impresión directa ESC/POS activa en <b>' + MaxPosEscapeHtml(maxposThermalCfg.printer) + '</b> (corte automático, sin gastar rollo). Presiona <b>Av Pág</b> o <b>Intro</b> para imprimir, o <b>Esc</b> para nueva venta.');
+		} else {
+			$btn.text('🖨️ Imprimir Tirilla (Av Pág)');
+			$hint.html('Revisa el ticket arriba. Presiona <b>Av Pág</b> o <b>Intro</b> para imprimir, o <b>Esc</b> para cerrar y pasar a una nueva venta.');
+		}
+	}
+
+	function MaxPosLoadThermalConfig() {
+		$.getJSON('<?php echo DOL_URL_ROOT; ?>/custom/maxpos/api_print.php', {
+			action: 'list_printers',
+			token: '<?php echo currentToken(); ?>'
+		}, function(res) {
+			if (res && res.ok && res.config) {
+				maxposThermalCfg.enabled = (parseInt(res.config.enabled, 10) === 1 && !!res.config.printer);
+				maxposThermalCfg.printer = res.config.printer || '';
+				maxposThermalCfg.loaded = true;
+				MaxPosUpdateThermalPrintButton();
+			}
+		});
+	}
+
+	window.MaxPosPrintReceiptBrowser = function() {
 		var iframe = document.getElementById('maxpos-receipt-iframe');
 		if (!iframe || !iframe.contentWindow) return;
 		try {
@@ -4403,6 +4438,39 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 		} catch (err) {
 			window.open(iframe.src, '_blank', 'width=420,height=680');
 		}
+	};
+
+	window.MaxPosPrintCurrentReceipt = function() {
+		if (maxposThermalCfg.enabled && maxposThermalCfg.printer && maxposLastReceiptId > 0) {
+			if (maxposThermalCfg.printing) return;
+			maxposThermalCfg.printing = true;
+			var $btn = $('#maxpos-receipt-print-btn');
+			$btn.prop('disabled', true).text('⏳ Enviando a ' + maxposThermalCfg.printer + '...');
+			$.post('<?php echo DOL_URL_ROOT; ?>/custom/maxpos/api_print.php', {
+				action: 'print_receipt',
+				token: '<?php echo currentToken(); ?>',
+				facid: maxposLastReceiptId,
+				gift: 0
+			}, function(res) {
+				maxposThermalCfg.printing = false;
+				$btn.prop('disabled', false);
+				MaxPosUpdateThermalPrintButton();
+				if (res && res.ok) {
+					MaxPosBeep(true);
+					MaxPosShowToast('✅ Tirilla impresa directo en ' + (res.printer || maxposThermalCfg.printer) + ' (corte automático)');
+				} else {
+					MaxPosBeep(false);
+					MaxPosShowToast('⚠️ Error impresión directa: ' + ((res && res.error) ? res.error : 'Desconocido') + ' — Usa el botón Navegador.');
+				}
+			}, 'json').fail(function() {
+				maxposThermalCfg.printing = false;
+				$btn.prop('disabled', false);
+				MaxPosUpdateThermalPrintButton();
+				MaxPosShowToast('⚠️ No respondió la impresión directa. Usa 🖨️ Navegador.');
+			});
+			return;
+		}
+		window.MaxPosPrintReceiptBrowser();
 	};
 
 	function MaxPosResetActiveCajaNow() {
@@ -4500,6 +4568,7 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 		MaxPosRenderFloatingCajas();
 		MaxPosUpdateRegisterPanel();
 		MaxPosRefreshHoldBadge();
+		MaxPosLoadThermalConfig();
 
 		window.addEventListener('focus', function() {
 			MaxPosRefreshHoldBadge();

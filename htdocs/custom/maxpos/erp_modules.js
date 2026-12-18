@@ -497,7 +497,79 @@ async function loadKardex(prodId, query) {
 
 /* ==================== TAB: NEGOCIO, USUARIOS / CAJEROS Y BACKUPS ==================== */
 async function loadSecurityTab() {
-	await Promise.all([loadStoreInfo(), loadUsersList(), loadBackupsList()]);
+	await Promise.all([loadStoreInfo(), loadThermalPrinterConfig(), loadUsersList(), loadBackupsList()]);
+}
+
+async function loadThermalPrinterConfig() {
+	const sel = document.getElementById('pr-name');
+	const st = document.getElementById('pr-status');
+	if (!sel) return;
+	if (st) st.textContent = 'Buscando impresoras en Windows...';
+	try {
+		const url = 'api_print.php?action=list_printers&token=' + encodeURIComponent(TOKEN);
+		const r = await fetch(url, { credentials: 'same-origin' });
+		const res = await r.json();
+		if (!res || !res.ok || !res.config) {
+			if (st) st.textContent = 'No se pudieron listar impresoras.';
+			return;
+		}
+		const cfg = res.config;
+		const printers = Array.isArray(cfg.printers) ? cfg.printers : [];
+		let opts = '<option value="">— Ninguna (usar navegador) —</option>';
+		let foundSelected = false;
+		printers.forEach(p => {
+			const nm = p.name || '';
+			if (!nm) return;
+			const isSel = (nm === cfg.printer);
+			if (isSel) foundSelected = true;
+			const tag = p.is_thermal ? ' [TÉRMICA]' : '';
+			opts += `<option value="${esc(nm)}" ${isSel ? 'selected' : ''}>${esc(nm)}${tag} (${esc(p.port || '')})</option>`;
+		});
+		if (cfg.printer && !foundSelected) {
+			opts += `<option value="${esc(cfg.printer)}" selected>${esc(cfg.printer)} (guardada)</option>`;
+		}
+		sel.innerHTML = opts;
+		const cEl = document.getElementById('pr-cols');
+		if (cEl) cEl.value = String(cfg.cols || 48);
+		const eEl = document.getElementById('pr-enabled');
+		if (eEl) eEl.value = cfg.enabled ? '1' : '0';
+		const cutEl = document.getElementById('pr-cut');
+		if (cutEl) cutEl.checked = !!cfg.cut;
+		const drEl = document.getElementById('pr-drawer');
+		if (drEl) drEl.checked = !!cfg.drawer;
+		if (st) st.textContent = cfg.printer ? (`✅ Activa: ${cfg.printer}`) : 'Selecciona tu impresora térmica (ej: POS-80C).';
+	} catch (e) {
+		if (st) st.textContent = 'Error consultando impresoras.';
+	}
+}
+
+async function saveThermalPrinterConfig() {
+	const fd = new URLSearchParams();
+	fd.append('action', 'save_printer_config');
+	fd.append('token', TOKEN);
+	fd.append('printer', (document.getElementById('pr-name')?.value || '').trim());
+	fd.append('cols', document.getElementById('pr-cols')?.value || '48');
+	fd.append('enabled', document.getElementById('pr-enabled')?.value || '1');
+	fd.append('cut', document.getElementById('pr-cut')?.checked ? '1' : '0');
+	fd.append('drawer', document.getElementById('pr-drawer')?.checked ? '1' : '0');
+	const r = await fetch('api_print.php', { method: 'POST', credentials: 'same-origin', body: fd });
+	const res = await r.json();
+	if (!res || !res.ok) { showToast((res && res.error) || 'Error guardando impresora', 'err'); return; }
+	showToast('✅ ' + res.message, 'ok');
+	loadThermalPrinterConfig();
+}
+
+async function testThermalPrinter() {
+	const pr = (document.getElementById('pr-name')?.value || '').trim();
+	if (!pr) { showToast('Selecciona primero una impresora térmica.', 'err'); return; }
+	const fd = new URLSearchParams();
+	fd.append('action', 'print_test');
+	fd.append('token', TOKEN);
+	fd.append('printer', pr);
+	const r = await fetch('api_print.php', { method: 'POST', credentials: 'same-origin', body: fd });
+	const res = await r.json();
+	if (!res || !res.ok) { showToast('❌ ' + ((res && res.error) || 'Error enviando prueba'), 'err'); return; }
+	showToast('✅ Ticket de prueba enviado a ' + pr + ' (' + (res.bytes || 0) + ' bytes)', 'ok');
 }
 
 async function loadStoreInfo() {

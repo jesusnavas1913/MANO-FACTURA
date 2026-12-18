@@ -91,8 +91,6 @@ if (!$user->hasRight('takepos', 'run')) {
  * View
  */
 
-top_htmlhead('', '', 2);
-
 if (!$facid && (string) $place != '' && !empty($_SESSION["takeposterminal"])) {
 	$sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."facture";
 	$sql .= " WHERE ref = '(PROV-POS".$db->escape($_SESSION["takeposterminal"]."-".$place).")'";
@@ -116,29 +114,29 @@ if ($facid > 0 && !GETPOST('specimen')) {
 	$object->initAsSpecimen('takepos');
 }
 
-print '<body>';
+// Standalone ultra-clean HTML document (DO NOT call top_htmlhead which injects Dolibarr eldy CSS and breaks 80mm thermal roll cut height!)
+print '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Ticket '.dol_escape_htmltag((string) $object->ref).'</title></head><body>';
 
 // Record entry in blocked logs each time we print a receipt
-//
-// This will also increase the counter of printings of the receipt
-// DOL_DOCUMENT_ROOT.'/blockedlog/ajax/block-add.php?id='.$object->id.'&element='.$object->element.'&action=DOC_PREVIEW&token='.newToken();
-
 if (!GETPOST('specimen') && empty($nojs)) {
 	print "
 	<script>
-		console.log('Call /blockedlog/ajax/block-add from Ajax call on receipt.php.');
-		$.post('".DOL_URL_ROOT."/blockedlog/ajax/block-add.php',
-			{
-					id: ".((int) $object->id).",
-					element: '".dol_escape_js($object->element)."',
-					action: 'DOC_PREVIEW',
-					lang: '".dol_escape_js($langs->defaultlang)."',
-					token: '".currentToken()."'
-			}
-		).fail(function(jqXHR, textStatus, errorThrown) {
-		    console.error('Error AJAX :', textStatus, errorThrown);
-		    console.error('Answer server :', jqXHR.responseText);
-		});
+		(function() {
+			try {
+				var fd = new URLSearchParams();
+				fd.append('id', '".((int) $object->id)."');
+				fd.append('element', '".dol_escape_js($object->element)."');
+				fd.append('action', 'DOC_PREVIEW');
+				fd.append('lang', '".dol_escape_js($langs->defaultlang)."');
+				fd.append('token', '".currentToken()."');
+				fetch('".DOL_URL_ROOT."/blockedlog/ajax/block-add.php', {
+					method: 'POST',
+					credentials: 'same-origin',
+					headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+					body: fd.toString()
+				}).catch(function(e) { console.error('blockedlog:', e); });
+			} catch (e) {}
+		})();
 	</script>";
 }
 
@@ -699,25 +697,36 @@ html, body {
 }
 
 @media print {
+	/* CRITICAL FOR POS-80C / 80mm CONTINUOUS ROLL THERMAL PRINTERS:
+	   @page { margin: 0 } disables Edge/Chrome headers & footers (URL + 1/1 at 3276mm)
+	   so the thermal driver stops & cuts immediately after the last printed line! */
 	@page {
-		size: 80mm auto;
-		margin: 2mm;
+		margin: 0 !important;
 	}
 	html, body {
-		background: #fff !important;
+		width: 71mm !important;
+		height: auto !important;
+		min-height: 0 !important;
+		max-height: none !important;
+		background: transparent !important;
 		margin: 0 !important;
 		padding: 0 !important;
+		overflow: visible !important;
 	}
 	#maxpos-ticket {
-		width: 100% !important;
-		max-width: 100% !important;
+		width: 71mm !important;
+		max-width: 71mm !important;
+		height: auto !important;
 		margin: 0 !important;
-		padding: 0 !important;
+		padding: 1.5mm 2mm 3mm 2mm !important;
 		border: 0 !important;
 		border-radius: 0 !important;
 		box-shadow: none !important;
-		-webkit-print-color-adjust: exact;
-		print-color-adjust: exact;
+		background: transparent !important;
+	}
+	#maxpos-ticket .rec-grand-box,
+	#maxpos-ticket .rec-status-banner {
+		background: transparent !important;
 	}
 }
 </style>

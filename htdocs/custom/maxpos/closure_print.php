@@ -80,18 +80,61 @@ table { width: 100%; border-collapse: collapse; }
 td { padding: 2px 0; vertical-align: top; }
 .big { font-size: 15px; font-weight: 700; }
 @media print {
-	@page { margin: 4mm; }
-	body { background: #fff; padding: 0; }
+	@page { margin: 0 !important; }
+	html, body {
+		width: 71mm !important;
+		height: auto !important;
+		min-height: 0 !important;
+		background: transparent !important;
+		margin: 0 !important;
+		padding: 0 !important;
+		overflow: visible !important;
+	}
 	.actions { display: none !important; }
-	.ticket { border: none; box-shadow: none; width: 100%; padding: 0; }
+	.ticket {
+		border: none !important;
+		box-shadow: none !important;
+		width: 71mm !important;
+		max-width: 71mm !important;
+		margin: 0 !important;
+		padding: 1.5mm 2mm 3mm 2mm !important;
+		background: transparent !important;
+	}
 }
 </style>
 </head>
 <body>
 <div class="actions">
-	<button class="btn btn-print" onclick="window.print()">🖨️ Imprimir Cierre</button>
+	<button class="btn btn-print" id="btn-direct-closure" onclick="printClosureDirect()">⚡ Imprimir Directo (Térmica)</button>
+	<button class="btn btn-close" style="background:#1d4ed8;" onclick="window.print()">🖨️ Navegador</button>
 	<button class="btn btn-close" onclick="window.close()">Cerrar</button>
 </div>
+<script>
+async function printClosureDirect() {
+	var btn = document.getElementById('btn-direct-closure');
+	var old = btn.textContent;
+	btn.disabled = true;
+	btn.textContent = '⏳ Imprimiendo...';
+	try {
+		var fd = new URLSearchParams();
+		fd.append('action', 'print_closure');
+		fd.append('token', '<?php echo currentToken(); ?>');
+		fd.append('id', '<?php echo (int) $c->rowid; ?>');
+		var r = await fetch('api_print.php', { method: 'POST', credentials: 'same-origin', body: fd });
+		var data = await r.json();
+		if (data && data.ok) {
+			alert('✅ Cierre de caja enviado directo a ' + (data.printer || 'impresora térmica') + ' con corte automático.');
+		} else {
+			alert('⚠️ ' + ((data && data.error) || 'No se pudo imprimir directo. Usa el botón Navegador.'));
+		}
+	} catch (e) {
+		alert('⚠️ Error enviando a impresora térmica. Usa el botón Navegador.');
+	} finally {
+		btn.disabled = false;
+		btn.textContent = old;
+	}
+}
+</script>
 <div class="ticket">
 	<div class="center">
 		<div class="big"><?php echo dol_escape_htmltag($companyName); ?></div>
