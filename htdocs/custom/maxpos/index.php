@@ -904,6 +904,7 @@ td.xl-bal.xl-neg { color: #b91c1c; }
 					<span class="badge badge-green" style="font-size:12px;padding:4px 9px;">⭐ Lista 2: MAYORISTA</span>
 				</div>
 				<div style="display:flex;gap:8px;flex-wrap:wrap;">
+					<button type="button" class="btn btn-light" onclick="openMarginCalcModal()" title="Indicador y calculadora de porcentajes estilo tienda (÷ 0,80 · ÷ 0,85)">Calculadora % (÷0,80)</button>
 					<button type="button" class="btn btn-light" onclick="openExcelModal('export')">Exportar Excel</button>
 					<button type="button" class="btn btn-light" onclick="openExcelModal('import')">Importar Excel</button>
 					<button type="button" class="btn btn-light" onclick="openLabelsForCurrentFilter()">Habladores</button>
@@ -2124,10 +2125,10 @@ td.xl-bal.xl-neg { color: #b91c1c; }
 				<input type="text" id="pm-new-subcat" autocomplete="off" placeholder="Déjalo vacío para usar el grupo/subcategoría seleccionado arriba">
 			</div>
 
-			<!-- COSTOS, IVA Y PRECIOS DETAL / MAYORISTA CON % DE GANANCIA MANUAL -->
+			<!-- COSTOS, IVA Y PRECIOS DETAL / MAYORISTA — FÓRMULA TIENDA DE BARRIO (COSTO ÷ 0,80 = 20%, ÷ 0,85 = 15%) -->
 			<div class="price-panel">
 				<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
-					<span style="font-weight:800;color:#111111;">Costos, % de Ganancia Manual y Precios (COP)</span>
+					<span style="font-weight:800;color:#111111;">Costos y Precios · Fórmula Tienda (Costo ÷ Factor: 20% = ÷0,80 · 15% = ÷0,85)</span>
 					<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;">
 						<label style="display:inline-flex;align-items:center;gap:4px;font-weight:700;cursor:pointer;">
 							<input type="checkbox" id="pm-auto-recalc"> Recalcular precios al cambiar Costo/IVA
@@ -2142,35 +2143,37 @@ td.xl-bal.xl-neg { color: #b91c1c; }
 				<div class="form-grid" style="margin-bottom:10px;">
 					<div class="field">
 						<label>Costo de compra SIN IVA (Base COP)</label>
-						<input type="text" inputmode="decimal" id="pm-cost-ht" autocomplete="off" placeholder="Ej: 1500" oninput="syncCostFromHt()" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('pm-detal-pct').focus();}">
+						<input type="text" inputmode="decimal" id="pm-cost-ht" autocomplete="off" placeholder="Ej: 10000" oninput="syncCostFromHt()" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('pm-detal-pct').focus();}">
 						<div class="margin-tag" id="pm-cost-ht-info">Base sin IVA: $ 0</div>
 					</div>
 					<div class="field">
 						<label>Costo de compra CON IVA (Total COP)</label>
-						<input type="text" inputmode="decimal" id="pm-cost" autocomplete="off" placeholder="Ej: 1785" oninput="syncCostFromTtc()" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('pm-detal-pct').focus();}">
+						<input type="text" inputmode="decimal" id="pm-cost" autocomplete="off" placeholder="Ej: 10000" oninput="syncCostFromTtc()" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('pm-detal-pct').focus();}">
 						<div class="margin-tag" id="pm-cost-ttc-info">Costo con IVA: $ 0</div>
 					</div>
 				</div>
-				<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
-					<span style="font-size:12px;font-weight:700;color:#52525b;">Márgenes rápidos:</span>
-					<button type="button" class="btn btn-light btn-sm" onclick="suggestPrices(15, 8)">Detal 15% / May 8%</button>
-					<button type="button" class="btn btn-light btn-sm" onclick="suggestPrices(20, 12)">Detal 20% / May 12%</button>
-					<button type="button" class="btn btn-light btn-sm" onclick="suggestPrices(25, 15)">Detal 25% / May 15%</button>
-					<button type="button" class="btn btn-light btn-sm" onclick="suggestPrices(30, 18)">Detal 30% / May 18%</button>
+				<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
+					<span style="font-size:12px;font-weight:700;color:#52525b;">Márgenes rápidos (÷ Factor):</span>
+					<button type="button" class="btn btn-light btn-sm" onclick="suggestPrices(15, 10)">15% (÷0,85) / May 10%</button>
+					<button type="button" class="btn btn-light btn-sm" onclick="suggestPrices(20, 12)">20% (÷0,80) / May 12%</button>
+					<button type="button" class="btn btn-light btn-sm" onclick="suggestPrices(25, 15)">25% (÷0,75) / May 15%</button>
+					<button type="button" class="btn btn-light btn-sm" onclick="suggestPrices(30, 18)">30% (÷0,70) / May 18%</button>
 				</div>
+				<!-- Indicador en vivo de precios según factor (clic aplica directo a Detal) -->
+				<div id="pm-factor-strip" style="display:none;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:10px;padding:7px;background:#ffffff;border:1px solid #e4e4e7;border-radius:8px;"></div>
 				<div class="form-grid-3">
 					<div class="field">
-						<label>Lista 1: DETAL (% Margen ⇄ Precio) *</label>
+						<label>Lista 1: DETAL (% Margen ÷ Factor ⇄ Precio) *</label>
 						<div style="display:grid;grid-template-columns:82px 1fr;gap:5px;">
-							<input type="text" inputmode="decimal" id="pm-detal-pct" autocomplete="off" placeholder="% Detal" title="Escribe el % de ganancia manual para Detal" style="font-weight:800;text-align:center;" oninput="applyManualMarginPct('detal')" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('pm-mayor-pct').focus();}">
+							<input type="text" inputmode="decimal" id="pm-detal-pct" autocomplete="off" placeholder="% Ej: 20" title="Escribe el % sobre venta (ej: 20 divide por 0,80; 15 divide por 0,85)" style="font-weight:800;text-align:center;" oninput="applyManualMarginPct('detal')" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('pm-mayor-pct').focus();}">
 							<input type="text" inputmode="decimal" id="pm-detal" autocomplete="off" placeholder="Precio COP" style="font-size:16px;font-weight:800;" oninput="recalcProdMargins()" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('pm-mayor').focus();}">
 						</div>
 						<div class="margin-tag" id="pm-detal-margin">Margen: —</div>
 					</div>
 					<div class="field">
-						<label>Lista 2: MAYORISTA (% Margen ⇄ Precio) *</label>
+						<label>Lista 2: MAYORISTA (% Margen ÷ Factor ⇄ Precio) *</label>
 						<div style="display:grid;grid-template-columns:82px 1fr;gap:5px;">
-							<input type="text" inputmode="decimal" id="pm-mayor-pct" autocomplete="off" placeholder="% May." title="Escribe el % de ganancia manual para Mayorista" style="font-weight:800;text-align:center;" oninput="applyManualMarginPct('mayor')" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('pm-min').focus();}">
+							<input type="text" inputmode="decimal" id="pm-mayor-pct" autocomplete="off" placeholder="% Ej: 12" title="Escribe el % sobre venta para Mayorista (ej: 12 divide por 0,88)" style="font-weight:800;text-align:center;" oninput="applyManualMarginPct('mayor')" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('pm-min').focus();}">
 							<input type="text" inputmode="decimal" id="pm-mayor" autocomplete="off" placeholder="Precio COP" style="font-size:16px;font-weight:800;" oninput="recalcProdMargins()" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('pm-min').focus();}">
 						</div>
 						<div class="margin-tag" id="pm-mayor-margin">Margen: —</div>
@@ -2306,6 +2309,65 @@ td.xl-bal.xl-neg { color: #b91c1c; }
 		<div class="modal-foot">
 			<button class="btn btn-light" onclick="closeModals()">Cancelar</button>
 			<button class="btn btn-green" onclick="saveCustomer()">💾 Guardar Cliente</button>
+		</div>
+	</div>
+</div>
+
+<!-- ==================== MODAL CALCULADORA / INDICADOR DE PORCENTAJES (FÓRMULA TIENDA ÷ 0,80 / ÷ 0,85) ==================== -->
+<div id="margin-calc-modal" class="modal-bg">
+	<div class="modal-box" style="max-width:760px;">
+		<div class="modal-head">
+			<span>Indicador y Calculadora de Porcentajes (Fórmula Tienda: Costo ÷ Factor)</span>
+			<button type="button" class="modal-close" onclick="closeModals()">&times;</button>
+		</div>
+		<div class="modal-body">
+			<p style="margin-top:0;font-size:12.5px;color:#52525b;line-height:1.5;">
+				Calcula precios de venta dividiendo el costo por el complemento del porcentaje (<b>20% = Costo ÷ 0,80</b> · <b>15% = Costo ÷ 0,85</b> · <b>25% = Costo ÷ 0,75</b>). Así, al sacar tu <b>15%</b> diario de la venta total, te queda exacto el capital para volver a surtir.
+			</p>
+			<div style="display:grid;grid-template-columns:1.2fr 1fr 0.9fr 0.9fr;gap:10px;margin-bottom:12px;">
+				<div class="field">
+					<label>Costo del Producto (COP)</label>
+					<input type="text" inputmode="numeric" id="mc-cost" value="10000" style="font-size:17px;font-weight:800;" oninput="renderMarginCalcTable()">
+				</div>
+				<div class="field">
+					<label>Precio que quieres revisar (opcional)</label>
+					<input type="text" inputmode="numeric" id="mc-check-price" placeholder="Ej: 12500" style="font-size:16px;font-weight:700;" oninput="renderMarginCalcTable()">
+				</div>
+				<div class="field">
+					<label>% Personalizado</label>
+					<input type="number" id="mc-custom-pct" value="22" min="1" max="90" step="0.5" style="font-weight:800;" oninput="renderMarginCalcTable()">
+				</div>
+				<div class="field">
+					<label>Redondeo COP</label>
+					<select id="mc-round" onchange="renderMarginCalcTable()">
+						<option value="50" selected>$ 50</option>
+						<option value="100">$ 100</option>
+						<option value="1">Exacto</option>
+					</select>
+				</div>
+			</div>
+
+			<!-- Indicador visual cuando el usuario escribe un precio a revisar -->
+			<div id="mc-reverse-box" style="display:none;margin-bottom:12px;padding:11px 14px;border-radius:9px;border:1px solid #d4d4d8;background:#fafafa;"></div>
+
+			<div class="table-wrap">
+				<table>
+					<thead>
+						<tr>
+							<th>Margen (%)</th>
+							<th>Fórmula (Divisor)</th>
+							<th class="num">Precio Exacto</th>
+							<th class="num" style="background:#111111;color:#ffffff;">Precio Sugerido</th>
+							<th class="num">Ganancia / Und</th>
+							<th>Indicador (vs 15% diario)</th>
+						</tr>
+					</thead>
+					<tbody id="mc-tbody"></tbody>
+				</table>
+			</div>
+		</div>
+		<div class="modal-foot">
+			<button type="button" class="btn btn-light" onclick="closeModals()">Cerrar</button>
 		</div>
 	</div>
 </div>
@@ -2624,9 +2686,18 @@ async function loadProducts(page) {
 	}
 	const fmtPctTag = (sale, cost) => {
 		if (!cost || cost <= 0) return '<div style="font-size:10.5px;color:#b91c1c;font-weight:700;">Sin costo</div>';
-		const pct = ((sale - cost) / cost) * 100;
-		const isLoss = pct < -0.05;
-		return `<div style="font-size:10.5px;font-weight:700;color:${isLoss ? '#b91c1c' : '#71717a'};">${isLoss ? 'PÉRDIDA ' : '+'}${pct.toFixed(1)}%</div>`;
+		if (!sale || sale <= 0) return '<div style="font-size:10.5px;color:#71717a;">—</div>';
+		// Margen real sobre venta (fórmula tienda de barrio: 1 - costo/precio)
+		const pct = ((sale - cost) / sale) * 100;
+		const factor = (cost / sale).toFixed(2).replace('.', ',');
+		if (pct < -0.05) {
+			return `<div style="font-size:10.5px;font-weight:800;color:#b91c1c;">PÉRDIDA ${pct.toFixed(1)}%</div>`;
+		}
+		if (pct < 14.95) {
+			return `<div style="font-size:10.5px;font-weight:700;color:#b45309;" title="Margen sobre venta menor al 15% diario (${cost}/${sale} = ${factor})">${pct.toFixed(1)}% (÷${factor})</div>`;
+		}
+		const clr = pct >= 20 ? '#15803d' : '#111111';
+		return `<div style="font-size:10.5px;font-weight:700;color:${clr};" title="Margen real sobre venta (÷${factor})">${pct.toFixed(1)}% (÷${factor})</div>`;
 	};
 	tb.innerHTML = prodCache.map((p, idx) => `
 		<tr>
@@ -2795,6 +2866,26 @@ function onRoundStepChange() {
 	}
 }
 
+function storePriceFromMargin(cost, pct) {
+	if (cost <= 0) return 0;
+	const safePct = Math.min(95, Math.max(-95, pct));
+	const divisor = 1 - (safePct / 100);
+	if (divisor <= 0.01) return cost;
+	return cost / divisor;
+}
+
+function storeMarginPct(sale, cost) {
+	if (!sale || sale <= 0 || !cost || cost <= 0) return 0;
+	return ((sale - cost) / sale) * 100;
+}
+
+function storeMarginBadge(pct) {
+	if (pct < -0.05) return { txt: 'PÉRDIDA', color: '#b91c1c', bg: '#fef2f2' };
+	if (pct < 14.95) return { txt: 'BAJO (<15%)', color: '#b45309', bg: '#fffbeb' };
+	if (pct < 19.95) return { txt: 'CUBRE 15%', color: '#111111', bg: '#f4f4f5' };
+	return { txt: 'ÓPTIMO ≥20%', color: '#15803d', bg: '#f0fdf4' };
+}
+
 function applyManualMarginPct(which, silent) {
 	const cost = parseCopInput(document.getElementById('pm-cost').value);
 	const pctEl = document.getElementById(which === 'detal' ? 'pm-detal-pct' : 'pm-mayor-pct');
@@ -2802,17 +2893,26 @@ function applyManualMarginPct(which, silent) {
 	const raw = String(pctEl ? pctEl.value : '').replace(',', '.').replace(/[^0-9.-]/g, '').trim();
 	if (raw === '' || isNaN(parseFloat(raw))) return;
 	const pct = parseFloat(raw);
+	if (pct >= 95) {
+		if (!silent) setProdModalError('El porcentaje sobre venta debe ser menor al 95% (ej: 20 divide por 0,80).');
+		return;
+	}
 	if (cost <= 0) {
 		if (!silent) setProdModalError('Escribe primero el Costo (sin IVA o con IVA) para calcular desde % de margen.');
 		return;
 	}
 	if (!silent) setProdModalError('');
-	const calcPrice = roundPriceCop(cost * (1 + pct / 100));
+	const calcPrice = roundPriceCop(storePriceFromMargin(cost, pct));
 	priceEl.value = calcPrice;
 	if (which === 'mayor' && (!parseCopInput(document.getElementById('pm-min').value) || document.getElementById('pm-id').value === '0')) {
 		document.getElementById('pm-min').value = calcPrice;
 	}
 	recalcProdMargins(true);
+}
+
+function applyQuickSingleDetalPct(pct) {
+	document.getElementById('pm-detal-pct').value = pct;
+	applyManualMarginPct('detal', false);
 }
 
 function suggestPrices(pctDetal, pctMayor) {
@@ -2821,8 +2921,8 @@ function suggestPrices(pctDetal, pctMayor) {
 	setProdModalError('');
 	document.getElementById('pm-detal-pct').value = pctDetal;
 	document.getElementById('pm-mayor-pct').value = pctMayor;
-	const d = roundPriceCop(cost * (1 + pctDetal / 100));
-	const m = roundPriceCop(cost * (1 + pctMayor / 100));
+	const d = roundPriceCop(storePriceFromMargin(cost, pctDetal));
+	const m = roundPriceCop(storePriceFromMargin(cost, pctMayor));
 	document.getElementById('pm-detal').value = d;
 	document.getElementById('pm-mayor').value = m;
 	document.getElementById('pm-min').value = m;
@@ -2839,48 +2939,123 @@ function recalcProdMargins(skipPctSync) {
 	document.getElementById('pm-cost-ht-info').textContent = `Base sin IVA: ${cop(costHt)}`;
 	document.getElementById('pm-cost-ttc-info').textContent = `Costo con IVA (${iva}%): ${cop(cost)}`;
 
+	// Indicador rápido de factores (÷0,90 · ÷0,85 · ÷0,80 · ÷0,75 · ÷0,70)
+	const strip = document.getElementById('pm-factor-strip');
+	if (strip) {
+		if (cost > 0) {
+			const presets = [10, 15, 20, 25, 30];
+			strip.style.display = 'grid';
+			strip.innerHTML = presets.map(p => {
+				const fac = (1 - p / 100).toFixed(2).replace('.', ',');
+				const pr = roundPriceCop(storePriceFromMargin(cost, p));
+				const gan = pr - cost;
+				const hi = (p === 15 || p === 20) ? 'border:1.5px solid #111111;background:#f4f4f5;' : 'border:1px solid #e4e4e7;background:#ffffff;';
+				return `<button type="button" onclick="applyQuickSingleDetalPct(${p})" title="Clic para aplicar ${p}% (÷${fac}) a Lista Detal" style="${hi}border-radius:6px;padding:5px 4px;cursor:pointer;text-align:center;">
+					<div style="font-size:10.5px;font-weight:800;color:#111111;">${p}% <span style="color:#71717a;">(÷${fac})</span></div>
+					<div style="font-size:12.5px;font-weight:900;color:#111111;">${cop(pr)}</div>
+					<div style="font-size:10px;color:#15803d;font-weight:700;">+${cop(gan)}</div>
+				</button>`;
+			}).join('');
+		} else {
+			strip.style.display = 'none';
+		}
+	}
+
 	const dTag = document.getElementById('pm-detal-margin');
 	const mTag = document.getElementById('pm-mayor-margin');
 	const dPctEl = document.getElementById('pm-detal-pct');
 	const mPctEl = document.getElementById('pm-mayor-pct');
 
-	if (cost > 0 && detal > 0) {
-		const g = detal - cost;
-		const pct = (g / cost) * 100;
-		if (!skipPctSync && dPctEl && document.activeElement !== dPctEl) dPctEl.value = pct.toFixed(1);
-		const isLoss = g < -0.5;
-		dTag.style.color = isLoss ? '#b91c1c' : '#52525b';
-		dTag.textContent = isLoss
-			? `⚠️ PÉRDIDA: ${cop(g)} (${pct.toFixed(1)}%) — menor al costo`
-			: `Utilidad: ${cop(g)} (+${pct.toFixed(1)}%) · Base: ${cop(detal / (1 + iva / 100))}`;
-	} else if (detal > 0) {
-		if (!skipPctSync && dPctEl && document.activeElement !== dPctEl) dPctEl.value = '';
-		dTag.style.color = '#71717a';
-		dTag.textContent = `Precio: ${cop(detal)} (sin costo)`;
+	const renderTag = (price, tagEl, pctEl) => {
+		if (cost > 0 && price > 0) {
+			const g = price - cost;
+			const pct = storeMarginPct(price, cost);
+			const factor = (cost / price).toFixed(2).replace('.', ',');
+			if (!skipPctSync && pctEl && document.activeElement !== pctEl) pctEl.value = pct.toFixed(1);
+			const b = storeMarginBadge(pct);
+			tagEl.style.color = b.color;
+			tagEl.innerHTML = pct < -0.05
+				? `<b>PÉRDIDA:</b> ${cop(g)} (${pct.toFixed(1)}%) — menor al costo`
+				: `<span style="display:inline-block;padding:1px 5px;border-radius:4px;background:${b.bg};color:${b.color};font-weight:800;font-size:10.5px;">${b.txt}</span> <b>${pct.toFixed(1)}%</b> (÷${factor}) · Ganas <b>${cop(g)}</b>`;
+		} else if (price > 0) {
+			if (!skipPctSync && pctEl && document.activeElement !== pctEl) pctEl.value = '';
+			tagEl.style.color = '#71717a';
+			tagEl.textContent = `Precio: ${cop(price)} (sin costo)`;
+		} else {
+			if (!skipPctSync && pctEl && document.activeElement !== pctEl) pctEl.value = '';
+			tagEl.style.color = '#71717a';
+			tagEl.textContent = 'Margen: —';
+		}
+	};
+
+	renderTag(detal, dTag, dPctEl);
+	renderTag(mayor, mTag, mPctEl);
+}
+
+function openMarginCalcModal() {
+	document.getElementById('margin-calc-modal').classList.add('open');
+	renderMarginCalcTable();
+	setTimeout(() => {
+		const c = document.getElementById('mc-cost');
+		if (c) { c.focus(); c.select(); }
+	}, 40);
+}
+
+function renderMarginCalcTable() {
+	const cost = parseCopInput(document.getElementById('mc-cost').value);
+	const checkPrice = parseCopInput(document.getElementById('mc-check-price').value);
+	const customPct = Math.min(94, Math.max(1, parseFloat(document.getElementById('mc-custom-pct').value) || 22));
+	const step = parseInt(document.getElementById('mc-round').value, 10) || 50;
+	const roundWithStep = (v) => step <= 1 ? Math.round(v) : Math.round(v / step) * step;
+
+	const revBox = document.getElementById('mc-reverse-box');
+	if (cost > 0 && checkPrice > 0) {
+		const pct = storeMarginPct(checkPrice, cost);
+		const gan = checkPrice - cost;
+		const fac = (cost / checkPrice).toFixed(2).replace('.', ',');
+		const b = storeMarginBadge(pct);
+		const barW = Math.min(100, Math.max(0, Math.round(pct * 2.5)));
+		revBox.style.display = 'block';
+		revBox.innerHTML = `
+			<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:6px;">
+				<div><b>Análisis de tu precio (${cop(checkPrice)}):</b> Margen real = <b style="font-size:16px;color:${b.color};">${pct.toFixed(1)}%</b> (Factor <b>÷ ${fac}</b>) · Ganancia: <b>${cop(gan)}</b></div>
+				<span style="padding:3px 9px;border-radius:6px;background:${b.bg};color:${b.color};font-weight:800;font-size:12px;border:1px solid ${b.color};">${b.txt}</span>
+			</div>
+			<div style="height:8px;background:#e4e4e7;border-radius:99px;overflow:hidden;">
+				<div style="height:100%;width:${barW}%;background:${b.color};transition:width 0.15s;"></div>
+			</div>
+			<div style="font-size:11.5px;color:#52525b;margin-top:5px;">Si vendes a ${cop(checkPrice)} y sacas el 15% diario (${cop(Math.round(checkPrice * 0.15))}), te quedan <b>${cop(Math.round(checkPrice * 0.85))}</b> para reponer tu costo de <b>${cop(cost)}</b> (${(checkPrice * 0.85 - cost) >= 0 ? 'sobran ' + cop(Math.round(checkPrice * 0.85 - cost)) : 'faltan ' + cop(Math.round(cost - checkPrice * 0.85))}).</div>
+		`;
 	} else {
-		if (!skipPctSync && dPctEl && document.activeElement !== dPctEl) dPctEl.value = '';
-		dTag.style.color = '#71717a';
-		dTag.textContent = 'Margen: —';
+		revBox.style.display = 'none';
 	}
 
-	if (cost > 0 && mayor > 0) {
-		const g = mayor - cost;
-		const pct = (g / cost) * 100;
-		if (!skipPctSync && mPctEl && document.activeElement !== mPctEl) mPctEl.value = pct.toFixed(1);
-		const isLoss = g < -0.5;
-		mTag.style.color = isLoss ? '#b91c1c' : '#52525b';
-		mTag.textContent = isLoss
-			? `⚠️ PÉRDIDA: ${cop(g)} (${pct.toFixed(1)}%) — menor al costo`
-			: `Utilidad: ${cop(g)} (+${pct.toFixed(1)}%) · Base: ${cop(mayor / (1 + iva / 100))}`;
-	} else if (mayor > 0) {
-		if (!skipPctSync && mPctEl && document.activeElement !== mPctEl) mPctEl.value = '';
-		mTag.style.color = '#71717a';
-		mTag.textContent = `Precio: ${cop(mayor)} (sin costo)`;
-	} else {
-		if (!skipPctSync && mPctEl && document.activeElement !== mPctEl) mPctEl.value = '';
-		mTag.style.color = '#71717a';
-		mTag.textContent = 'Margen: —';
+	const list = [5, 8, 10, 12, 15, 18, 20, customPct, 25, 30, 35, 40]
+		.filter((v, i, a) => a.indexOf(v) === i)
+		.sort((a, b) => a - b);
+
+	const tb = document.getElementById('mc-tbody');
+	if (cost <= 0) {
+		tb.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#71717a;padding:16px;">Escribe un costo mayor a 0 arriba.</td></tr>';
+		return;
 	}
+
+	tb.innerHTML = list.map(p => {
+		const fac = (1 - p / 100).toFixed(2).replace('.', ',');
+		const exact = storePriceFromMargin(cost, p);
+		const rounded = roundWithStep(exact);
+		const gan = rounded - cost;
+		const b = storeMarginBadge(p);
+		const isKey = (p === 15 || p === 20 || p === customPct);
+		return `<tr style="${isKey ? 'background:#f4f4f5;font-weight:700;' : ''}">
+			<td><b>${p}%</b>${p === customPct ? ' <small>(tuyo)</small>' : ''}</td>
+			<td style="font-family:monospace;">Costo ÷ <b>${fac}</b></td>
+			<td class="num" style="color:#52525b;">${cop(Math.round(exact))}</td>
+			<td class="num" style="font-weight:900;font-size:14px;">${cop(rounded)}</td>
+			<td class="num" style="color:#15803d;font-weight:700;">+${cop(gan)}</td>
+			<td><span style="display:inline-block;padding:2px 7px;border-radius:5px;background:${b.bg};color:${b.color};font-weight:800;font-size:11px;">${b.txt}</span></td>
+		</tr>`;
+	}).join('');
 }
 
 async function saveProduct(keepOpenForNext) {
@@ -3638,7 +3813,7 @@ window.addEventListener('keydown', e => {
 	}
 })();
 </script>
-<script src="erp_modules.js?v=4"></script>
+<script src="erp_modules.js?v=5"></script>
 <script src="ledger_module.js?v=4"></script>
 </body>
 </html>

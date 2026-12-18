@@ -191,7 +191,13 @@ function renderPurchaseCart() {
 		const diffBadge = Math.abs(costDiff) >= 1
 			? `<div style="font-size:11px;font-weight:700;color:${costDiff > 0 ? '#dc2626' : '#15803d'};">${costDiff > 0 ? '▲' : '▼'} ${cop(costDiff)}</div>`
 			: '';
-		const marginD = ln.cost_ttc > 0 ? (((ln.detal_ttc - ln.cost_ttc) / ln.cost_ttc) * 100).toFixed(1) + '%' : '—';
+		const fmtPurMargin = (sale, cost) => {
+			if (!cost || cost <= 0 || !sale || sale <= 0) return '<div style="font-size:11px;color:#71717a;">—</div>';
+			const pct = ((sale - cost) / sale) * 100;
+			const fac = (cost / sale).toFixed(2).replace('.', ',');
+			const clr = pct < -0.05 ? '#b91c1c' : (pct < 14.95 ? '#b45309' : (pct >= 20 ? '#15803d' : '#111111'));
+			return `<div style="font-size:11px;font-weight:700;color:${clr};">${pct < -0.05 ? 'PÉRDIDA ' : ''}${pct.toFixed(1)}% (÷${fac})</div>`;
+		};
 		return `
 			<tr>
 				<td><b>${esc(ln.ref)}</b></td>
@@ -204,9 +210,12 @@ function renderPurchaseCart() {
 				</td>
 				<td>
 					<input type="number" step="1" min="0" value="${ln.detal_ttc}" style="width:94px;" onchange="updatePurLine(${idx},'detal_ttc',this.value)">
-					<div style="font-size:11px;color:#15803d;">Margen: ${marginD}</div>
+					${fmtPurMargin(ln.detal_ttc, ln.cost_ttc)}
 				</td>
-				<td><input type="number" step="1" min="0" value="${ln.mayor_ttc}" style="width:94px;" onchange="updatePurLine(${idx},'mayor_ttc',this.value)"></td>
+				<td>
+					<input type="number" step="1" min="0" value="${ln.mayor_ttc}" style="width:94px;" onchange="updatePurLine(${idx},'mayor_ttc',this.value)">
+					${fmtPurMargin(ln.mayor_ttc, ln.cost_ttc)}
+				</td>
 				<td class="num"><b>${cop(sub)}</b></td>
 				<td>
 					<label style="font-size:11px;display:block;white-space:nowrap;"><input type="checkbox" ${ln.update_prices ? 'checked' : ''} onchange="updatePurLine(${idx},'update_prices',this.checked)"> Act. precios</label>
