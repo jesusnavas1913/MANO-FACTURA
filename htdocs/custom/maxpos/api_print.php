@@ -71,7 +71,7 @@ function maxpos_pr_cp850($str) {
  * Pad left & right text to exact thermal column width (UTF-8 aware).
  */
 function maxpos_pr_lr($left, $right, $cols) {
-	$l = trim((string) $left);
+	$l = rtrim((string) $left);
 	$r = trim((string) $right);
 	$lenL = function_exists('mb_strlen') ? mb_strlen($l, 'UTF-8') : strlen($l);
 	$lenR = function_exists('mb_strlen') ? mb_strlen($r, 'UTF-8') : strlen($r);
@@ -429,8 +429,7 @@ if ($action === 'print_receipt') {
 		$lUnitTtc = (abs($lQty) > 0.0001) ? ((float) $ln->total_ttc / $lQty) : (float) $ln->subprice;
 		$lName = !empty($ln->product_label) ? trim((string) $ln->product_label) : trim((string) strip_tags((string) $ln->desc));
 		if ($lName === '') $lName = 'Producto';
-		$lRef = !empty($ln->product_ref) ? trim((string) $ln->product_ref) : '';
-		$titleFull = ($lRef !== '' && stripos($lName, $lRef) === false) ? '['.$lRef.'] '.$lName : $lName;
+		$titleFull = $lName;
 		$lIva = round((float) $ln->tva_tx, 1);
 		$ivaTag = ($lIva > 0) ? ('IVA '.$lIva.'%') : 'Exento';
 

@@ -847,12 +847,7 @@ html, body {
 			$ivaTag = ($lIva > 0) ? ('IVA '.$lIva.'%') : 'Exento';
 			?>
 		<div class="rec-item">
-			<div class="rec-item-name">
-				<?php if ($lRef !== '' && stripos($lName, $lRef) === false) { ?>
-					<span class="rec-item-ref">[<?php echo dolPrintHTML($lRef); ?>]</span>
-				<?php } ?>
-				<?php echo dolPrintHTML($lName); ?>
-			</div>
+			<div class="rec-item-name"><?php echo dolPrintHTML($lName); ?></div>
 			<div class="rec-item-sub">
 				<span class="rec-item-calc">
 					<?php echo maxpos_rec_qty($lQty); ?>
