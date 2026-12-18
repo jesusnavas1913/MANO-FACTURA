@@ -27,53 +27,165 @@ $companyName = getDolGlobalString('MAIN_INFO_SOCIETE_NOM', 'Max Ahorro Mayorista
 <title>Administración y Caja — <?php echo dol_escape_htmltag($companyName); ?></title>
 <style>
 :root {
-	--navy: #142843;
-	--navy2: #1f3b5c;
-	--blue: #2563eb;
-	--green: #15803d;
-	--green-soft: #dcfce7;
-	--amber: #d97706;
-	--amber-soft: #fef3c7;
-	--red: #dc2626;
-	--red-soft: #fee2e2;
-	--bg: #f1f5f9;
+	--ink: #111111;
+	--ink-soft: #27272a;
+	--navy: #111111;
+	--navy2: #18181b;
+	--blue: #111111;
+	--green: #111111;
+	--green-soft: #f4f4f5;
+	--amber: #52525b;
+	--amber-soft: #f4f4f5;
+	--red: #b91c1c;
+	--red-soft: #fef2f2;
+	--bg: #f5f5f7;
 	--card: #ffffff;
-	--border: #dbe2ea;
-	--text: #0f172a;
-	--muted: #64748b;
+	--border: #e4e4e7;
+	--text: #111111;
+	--muted: #71717a;
 }
 * { box-sizing: border-box; }
 body {
 	margin: 0;
-	font-family: 'Segoe UI', Arial, sans-serif;
+	font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Arial, sans-serif;
 	background: var(--bg);
 	color: var(--text);
 	font-size: 14px;
 }
+
+/* ==================== APP SHELL: SIDEBAR ORGANIZADO + ÁREA PRINCIPAL ==================== */
+.app-shell {
+	display: flex;
+	min-height: 100vh;
+}
+.sidebar {
+	width: 248px;
+	flex-shrink: 0;
+	background: #ffffff;
+	border-right: 1px solid var(--border);
+	display: flex;
+	flex-direction: column;
+	position: sticky;
+	top: 0;
+	height: 100vh;
+	overflow-y: auto;
+	z-index: 50;
+}
+.sb-brand {
+	padding: 18px 18px 14px;
+	border-bottom: 1px solid var(--border);
+}
+.sb-brand-name {
+	font-size: 16px;
+	font-weight: 900;
+	letter-spacing: -0.2px;
+	color: #111111;
+}
+.sb-brand-sub {
+	font-size: 11.5px;
+	color: var(--muted);
+	margin-top: 2px;
+	font-weight: 600;
+}
+.sb-nav {
+	padding: 12px 10px;
+	flex: 1 1 auto;
+}
+.sb-group-lbl {
+	font-size: 10px;
+	font-weight: 800;
+	text-transform: uppercase;
+	letter-spacing: 0.9px;
+	color: #a1a1aa;
+	padding: 10px 10px 5px;
+}
+.nav-tab {
+	width: 100%;
+	text-align: left;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 9px 11px;
+	margin-bottom: 2px;
+	font-size: 13.5px;
+	font-weight: 600;
+	color: #3f3f46;
+	border: none;
+	border-radius: 8px;
+	background: transparent;
+	cursor: pointer;
+	transition: background 0.12s, color 0.12s;
+}
+.nav-tab:hover {
+	background: #f4f4f5;
+	color: #111111;
+}
+.nav-tab.active {
+	background: #111111;
+	color: #ffffff;
+	font-weight: 700;
+}
+.sb-foot {
+	padding: 12px;
+	border-top: 1px solid var(--border);
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+.sb-pos-btn {
+	display: block;
+	text-align: center;
+	background: #111111;
+	color: #ffffff;
+	text-decoration: none;
+	padding: 10px 12px;
+	border-radius: 8px;
+	font-size: 13px;
+	font-weight: 700;
+	transition: background 0.12s;
+}
+.sb-pos-btn:hover { background: #27272a; }
+.sb-erp-link {
+	display: block;
+	text-align: center;
+	color: #71717a;
+	text-decoration: none;
+	font-size: 12px;
+	font-weight: 600;
+	padding: 5px;
+	border-radius: 6px;
+}
+.sb-erp-link:hover { color: #111111; background: #f4f4f5; }
+
+.main-area {
+	flex: 1 1 auto;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+}
 .topbar {
-	background: linear-gradient(90deg, var(--navy) 0%, var(--navy2) 100%);
-	color: #fff;
-	padding: 12px 20px;
+	background: #ffffff;
+	color: #111111;
+	border-bottom: 1px solid var(--border);
+	padding: 12px 24px;
 	display: flex;
 	justify-content: space-between;
 	align-items: center;
 	flex-wrap: wrap;
-	gap: 12px;
-	box-shadow: 0 2px 10px rgba(0,0,0,0.2);
-}
-.brand {
-	display: flex;
-	align-items: center;
 	gap: 10px;
+	position: sticky;
+	top: 0;
+	z-index: 40;
 }
 .brand-title {
-	font-size: 19px;
+	font-size: 17px;
 	font-weight: 800;
-	letter-spacing: 0.2px;
+	letter-spacing: -0.2px;
+	color: #111111;
 }
 .brand-sub {
 	font-size: 12px;
-	opacity: 0.85;
+	color: var(--muted);
 }
 .top-actions {
 	display: flex;
@@ -81,8 +193,19 @@ body {
 	flex-wrap: wrap;
 	align-items: center;
 }
+
+@media (max-width: 920px) {
+	.app-shell { flex-direction: column; }
+	.sidebar { width: 100%; height: auto; position: static; border-right: none; border-bottom: 1px solid var(--border); }
+	.sb-nav { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px; }
+	.sb-group-lbl { display: none; }
+	.nav-tab { width: auto; padding: 7px 10px; font-size: 12.5px; }
+	.sb-foot { flex-direction: row; }
+}
+
+/* ==================== BOTONES MONOCROMÁTICOS LIMPIOS ==================== */
 .btn {
-	border: none;
+	border: 1px solid transparent;
 	border-radius: 7px;
 	padding: 8px 14px;
 	font-size: 13px;
@@ -92,48 +215,56 @@ body {
 	align-items: center;
 	gap: 6px;
 	text-decoration: none;
-	transition: opacity 0.15s, transform 0.08s;
+	transition: background 0.12s, border-color 0.12s, color 0.12s, transform 0.08s;
 }
-.btn:hover { opacity: 0.92; }
 .btn:active { transform: translateY(1px); }
-.btn-primary { background: var(--blue); color: #fff; }
-.btn-green { background: var(--green); color: #fff; }
-.btn-amber { background: var(--amber); color: #fff; }
-.btn-red { background: var(--red); color: #fff; }
-.btn-navy { background: var(--navy2); color: #fff; }
-.btn-light { background: #e2e8f0; color: #1e293b; }
-.btn-outline { background: transparent; border: 1px solid rgba(255,255,255,0.45); color: #fff; }
-.btn-sm { padding: 5px 9px; font-size: 12px; border-radius: 5px; }
-
-.nav-tabs {
-	background: #fff;
-	border-bottom: 1px solid var(--border);
-	padding: 0 20px;
-	display: flex;
-	gap: 6px;
-	overflow-x: auto;
+.btn-primary,
+.btn-green,
+.btn-navy {
+	background: #111111;
+	color: #ffffff;
+	border-color: #111111;
 }
-.nav-tab {
-	padding: 13px 18px;
-	font-size: 14px;
-	font-weight: 700;
-	color: var(--muted);
-	border: none;
-	background: transparent;
-	border-bottom: 3px solid transparent;
-	cursor: pointer;
-	white-space: nowrap;
+.btn-primary:hover,
+.btn-green:hover,
+.btn-navy:hover {
+	background: #27272a;
+	border-color: #27272a;
 }
-.nav-tab:hover { color: var(--navy); }
-.nav-tab.active {
-	color: var(--navy);
-	border-bottom-color: var(--blue);
+.btn-light,
+.btn-amber {
+	background: #ffffff;
+	color: #18181b;
+	border: 1px solid #d4d4d8;
 }
+.btn-light:hover,
+.btn-amber:hover {
+	background: #f4f4f5;
+	border-color: #111111;
+}
+.btn-red {
+	background: #ffffff;
+	color: #b91c1c;
+	border: 1px solid #fecaca;
+}
+.btn-red:hover {
+	background: #b91c1c;
+	color: #ffffff;
+	border-color: #b91c1c;
+}
+.btn-outline {
+	background: #ffffff;
+	border: 1px solid #d4d4d8;
+	color: #18181b;
+}
+.btn-outline:hover { background: #f4f4f5; border-color: #111111; }
+.btn-sm { padding: 5px 10px; font-size: 12px; border-radius: 6px; }
 
 .container {
-	max-width: 1440px;
+	max-width: 1360px;
+	width: 100%;
 	margin: 0 auto;
-	padding: 18px 20px 40px;
+	padding: 20px 24px 44px;
 }
 .tab-pane { display: none; }
 .tab-pane.active { display: block; }
@@ -142,15 +273,15 @@ body {
 	background: var(--card);
 	border: 1px solid var(--border);
 	border-radius: 10px;
-	padding: 16px;
+	padding: 18px;
 	margin-bottom: 16px;
-	box-shadow: 0 1px 4px rgba(15,23,42,0.05);
+	box-shadow: 0 1px 2px rgba(0,0,0,0.03);
 }
 .card-title {
-	font-size: 16px;
+	font-size: 15px;
 	font-weight: 800;
-	color: var(--navy);
-	margin: 0 0 12px;
+	color: #111111;
+	margin: 0 0 14px;
 	display: flex;
 	justify-content: space-between;
 	align-items: center;
@@ -160,37 +291,56 @@ body {
 
 .kpi-grid {
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+	grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
 	gap: 12px;
 	margin-bottom: 16px;
 }
-.kpi {
-	background: #fff;
+.kpi,
+.kpi.green,
+.kpi.blue,
+.kpi.amber,
+.kpi.red {
+	background: #ffffff;
 	border: 1px solid var(--border);
-	border-left: 5px solid var(--navy2);
+	border-top: 3px solid #111111;
 	border-radius: 9px;
-	padding: 12px 14px;
+	padding: 14px 15px;
 }
-.kpi.green { border-left-color: var(--green); }
-.kpi.blue { border-left-color: var(--blue); }
-.kpi.amber { border-left-color: var(--amber); }
-.kpi.red { border-left-color: var(--red); }
+.kpi.red { border-top-color: #b91c1c; }
 .kpi-label {
-	font-size: 12px;
+	font-size: 11px;
 	color: var(--muted);
 	font-weight: 700;
 	text-transform: uppercase;
+	letter-spacing: 0.4px;
 }
 .kpi-val {
 	font-size: 24px;
 	font-weight: 800;
-	margin-top: 4px;
-	color: var(--text);
+	margin-top: 5px;
+	color: #111111;
+	font-variant-numeric: tabular-nums;
 }
 .kpi-sub {
 	font-size: 12px;
 	color: var(--muted);
-	margin-top: 3px;
+	margin-top: 4px;
+}
+
+.night-steps {
+	background: #ffffff;
+	border: 1px solid #d4d4d8;
+	border-left: 4px solid #111111;
+	border-radius: 8px;
+	padding: 11px 15px;
+	margin-bottom: 14px;
+	font-size: 13px;
+	color: #27272a;
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
 }
 
 .toolbar {
@@ -202,15 +352,17 @@ body {
 }
 input[type="text"], input[type="number"], input[type="date"], select, textarea {
 	padding: 8px 10px;
-	border: 1px solid #cbd5e1;
-	border-radius: 6px;
-	font-size: 14px;
+	border: 1px solid #d4d4d8;
+	border-radius: 7px;
+	font-size: 13.5px;
 	font-family: inherit;
 	outline: none;
+	background: #ffffff;
+	color: #111111;
 }
 input:focus, select:focus, textarea:focus {
-	border-color: var(--blue);
-	box-shadow: 0 0 0 3px rgba(37,99,235,0.14);
+	border-color: #111111;
+	box-shadow: 0 0 0 3px rgba(17,17,17,0.08);
 }
 .table-wrap {
 	overflow-x: auto;
@@ -223,33 +375,46 @@ table {
 	font-size: 13px;
 }
 th {
-	background: #f8fafc;
-	color: #334155;
+	background: #fafafa;
+	color: #52525b;
 	text-align: left;
-	padding: 9px 10px;
+	padding: 10px 10px;
 	border-bottom: 1px solid var(--border);
+	font-size: 11.5px;
 	font-weight: 700;
+	text-transform: uppercase;
+	letter-spacing: 0.3px;
 	white-space: nowrap;
 }
 td {
-	padding: 8px 10px;
-	border-bottom: 1px solid #eef2f6;
+	padding: 9px 10px;
+	border-bottom: 1px solid #f4f4f5;
 	vertical-align: middle;
+	color: #18181b;
 }
-tr:hover td { background: #f8fafc; }
+tr:hover td { background: #fafafa; }
 .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .badge {
 	display: inline-block;
-	padding: 2px 7px;
-	border-radius: 12px;
+	padding: 2px 8px;
+	border-radius: 6px;
 	font-size: 11px;
 	font-weight: 700;
+	border: 1px solid #e4e4e7;
 }
-.badge-green { background: var(--green-soft); color: #166534; }
-.badge-amber { background: var(--amber-soft); color: #92400e; }
-.badge-red { background: var(--red-soft); color: #991b1b; }
-.badge-blue { background: #dbeafe; color: #1e40af; }
-.badge-gray { background: #e2e8f0; color: #334155; }
+.badge-green,
+.badge-blue,
+.badge-amber,
+.badge-gray {
+	background: #f4f4f5;
+	color: #18181b;
+	border-color: #e4e4e7;
+}
+.badge-red {
+	background: #fef2f2;
+	color: #991b1b;
+	border-color: #fecaca;
+}
 
 .two-col {
 	display: grid;
@@ -261,25 +426,26 @@ tr:hover td { background: #f8fafc; }
 }
 
 .pct-hero {
-	background: linear-gradient(135deg, #064e3b 0%, #15803d 100%);
-	color: #fff;
+	background: #111111;
+	color: #ffffff;
 	border-radius: 10px;
-	padding: 16px;
+	padding: 18px;
 	margin-bottom: 16px;
+	border: 1px solid #27272a;
 }
 .pct-hero-grid {
 	display: grid;
 	grid-template-columns: 1.2fr 1fr 1fr;
 	gap: 12px;
 	align-items: center;
-	margin-top: 10px;
+	margin-top: 12px;
 }
 @media (max-width: 820px) {
 	.pct-hero-grid { grid-template-columns: 1fr; }
 }
 .pct-box {
-	background: rgba(255,255,255,0.14);
-	border: 1px solid rgba(255,255,255,0.28);
+	background: #18181b;
+	border: 1px solid #27272a;
 	border-radius: 8px;
 	padding: 12px;
 	text-align: center;
@@ -288,27 +454,38 @@ tr:hover td { background: #f8fafc; }
 	font-size: 28px;
 	font-weight: 900;
 	margin-top: 4px;
+	color: #ffffff;
+	font-variant-numeric: tabular-nums;
 }
 .base-pills {
 	display: flex;
 	gap: 6px;
 	flex-wrap: wrap;
-	margin-top: 8px;
+	margin-top: 9px;
 }
 .base-pill {
-	background: rgba(255,255,255,0.15);
-	border: 1px solid rgba(255,255,255,0.35);
-	color: #fff;
+	background: transparent;
+	border: 1px solid #3f3f46;
+	color: #d4d4d8;
 	padding: 5px 10px;
 	border-radius: 6px;
 	font-size: 12px;
 	font-weight: 700;
 	cursor: pointer;
 }
+.base-pill:hover { border-color: #ffffff; color: #ffffff; }
 .base-pill.active {
-	background: #facc15;
-	color: #111;
-	border-color: #facc15;
+	background: #ffffff;
+	color: #111111;
+	border-color: #ffffff;
+}
+.pct-hero .btn-amber {
+	background: #ffffff;
+	color: #111111;
+	border-color: #ffffff;
+}
+.pct-hero .btn-amber:hover {
+	background: #e4e4e7;
 }
 
 .denom-grid {
@@ -321,9 +498,9 @@ tr:hover td { background: #f8fafc; }
 	.denom-grid { grid-template-columns: repeat(2, 1fr); }
 }
 .denom-item {
-	background: #f8fafc;
+	background: #fafafa;
 	border: 1px solid var(--border);
-	border-radius: 6px;
+	border-radius: 7px;
 	padding: 6px 8px;
 }
 .denom-item label {
@@ -344,7 +521,8 @@ tr:hover td { background: #f8fafc; }
 	display: none;
 	position: fixed;
 	inset: 0;
-	background: rgba(15,23,42,0.62);
+	background: rgba(9,9,11,0.58);
+	backdrop-filter: blur(2px);
 	z-index: 2000;
 	align-items: center;
 	justify-content: center;
@@ -352,7 +530,8 @@ tr:hover td { background: #f8fafc; }
 }
 .modal-bg.open { display: flex; }
 .modal-box {
-	background: #fff;
+	background: #ffffff;
+	border: 1px solid #e4e4e7;
 	border-radius: 12px;
 	width: 100%;
 	max-width: 820px;
@@ -360,30 +539,32 @@ tr:hover td { background: #f8fafc; }
 	display: flex;
 	flex-direction: column;
 	overflow: hidden;
-	box-shadow: 0 18px 40px rgba(0,0,0,0.35);
+	box-shadow: 0 20px 48px rgba(0,0,0,0.28);
 	position: relative;
 	z-index: 2001;
 }
 .modal-box.sm { max-width: 500px; }
 .modal-head {
-	background: var(--navy);
-	color: #fff;
+	background: #111111;
+	color: #ffffff;
 	padding: 13px 18px;
 	display: flex;
 	justify-content: space-between;
 	align-items: center;
-	font-size: 16px;
-	font-weight: 800;
+	font-size: 15px;
+	font-weight: 700;
 	flex-shrink: 0;
 }
 .modal-close {
 	background: transparent;
 	border: none;
-	color: #fff;
-	font-size: 24px;
+	color: #ffffff;
+	font-size: 22px;
 	cursor: pointer;
 	line-height: 1;
+	opacity: 0.8;
 }
+.modal-close:hover { opacity: 1; }
 .modal-body {
 	padding: 16px 18px;
 	overflow-y: auto;
@@ -392,7 +573,7 @@ tr:hover td { background: #f8fafc; }
 }
 .modal-body input, .modal-body select, .modal-body textarea {
 	background: #ffffff !important;
-	color: #0f172a !important;
+	color: #111111 !important;
 	pointer-events: auto !important;
 	user-select: text !important;
 	-webkit-user-select: text !important;
@@ -404,13 +585,13 @@ tr:hover td { background: #f8fafc; }
 	display: flex;
 	justify-content: flex-end;
 	gap: 8px;
-	background: #f8fafc;
+	background: #fafafa;
 	flex-shrink: 0;
 }
 .pm-err {
 	display: none;
-	background: #fee2e2;
-	border: 1px solid #fca5a5;
+	background: #fef2f2;
+	border: 1px solid #fecaca;
 	color: #991b1b;
 	border-radius: 7px;
 	padding: 9px 12px;
@@ -436,7 +617,7 @@ tr:hover td { background: #f8fafc; }
 	display: block;
 	font-size: 12px;
 	font-weight: 700;
-	color: #334155;
+	color: #3f3f46;
 	margin-bottom: 4px;
 }
 .field input, .field select { width: 100%; }
@@ -446,8 +627,8 @@ tr:hover td { background: #f8fafc; }
 }
 .field-row input { flex: 1; }
 .price-panel {
-	background: #f0fdf4;
-	border: 1px solid #bbf7d0;
+	background: #fafafa;
+	border: 1px solid #d4d4d8;
 	border-radius: 8px;
 	padding: 12px;
 	margin-top: 12px;
@@ -455,7 +636,7 @@ tr:hover td { background: #f8fafc; }
 .margin-tag {
 	font-size: 11px;
 	font-weight: 700;
-	color: #166534;
+	color: #52525b;
 	margin-top: 3px;
 }
 #toast {
@@ -463,17 +644,17 @@ tr:hover td { background: #f8fafc; }
 	bottom: 18px;
 	right: 18px;
 	z-index: 3000;
-	background: var(--navy);
-	color: #fff;
+	background: #111111;
+	color: #ffffff;
 	padding: 11px 16px;
 	border-radius: 8px;
 	font-weight: 700;
-	box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+	box-shadow: 0 10px 26px rgba(0,0,0,0.28);
 	display: none;
 	max-width: 420px;
 }
-#toast.err { background: var(--red); }
-#toast.ok { background: var(--green); }
+#toast.err { background: #b91c1c; }
+#toast.ok { background: #111111; }
 .pagination {
 	display: flex;
 	justify-content: space-between;
@@ -483,7 +664,7 @@ tr:hover td { background: #f8fafc; }
 	gap: 8px;
 }
 @media print {
-	.topbar, .nav-tabs, .no-print { display: none !important; }
+	.sidebar, .topbar, .no-print { display: none !important; }
 	body { background: #fff; }
 	.card { box-shadow: none; border: 1px solid #ccc; }
 }
@@ -491,31 +672,47 @@ tr:hover td { background: #f8fafc; }
 </head>
 <body>
 
-<div class="topbar">
-	<div class="brand">
-		<div>
-			<div class="brand-title">🏪 <?php echo dol_escape_htmltag($companyName); ?> — Administración &amp; Caja</div>
-			<div class="brand-sub">Gestión de Productos (Detal / Mayorista), Cierre de Caja, Retiro % Diario y Reportes Mensuales</div>
+<div class="app-shell">
+	<aside class="sidebar">
+		<div class="sb-brand">
+			<div class="sb-brand-name"><?php echo dol_escape_htmltag($companyName); ?></div>
+			<div class="sb-brand-sub">Administración &amp; Control</div>
 		</div>
-	</div>
-	<div class="top-actions">
-		<a class="btn btn-green" href="<?php echo DOL_URL_ROOT; ?>/takepos/index.php">🛒 Ir al TPV (Caja)</a>
-		<a class="btn btn-outline" href="<?php echo DOL_URL_ROOT; ?>/index.php">🏢 Dolibarr ERP</a>
-	</div>
-</div>
+		<nav class="sb-nav">
+			<div class="sb-group-lbl">Caja y Ventas</div>
+			<button class="nav-tab" data-tab="tab-closure" data-title="Cierre de Caja (Noche)" onclick="switchTab('tab-closure')">Cierre de Caja</button>
+			<button class="nav-tab" data-tab="tab-invoices" data-title="Facturas Emitidas" onclick="switchTab('tab-invoices')">Facturas</button>
+			<button class="nav-tab" data-tab="tab-monthly" data-title="Reporte por Fechas y Mes" onclick="switchTab('tab-monthly')">Reportes</button>
+			<button class="nav-tab" data-tab="tab-customers" data-title="Clientes y Cartera (Fiado)" onclick="switchTab('tab-customers')">Clientes y Fiado</button>
 
-<div class="nav-tabs">
-	<button class="nav-tab active" data-tab="tab-products" onclick="switchTab('tab-products')">📦 Productos y Costos</button>
-	<button class="nav-tab" data-tab="tab-purchases" onclick="switchTab('tab-purchases')">🚚 Compras y CxP</button>
-	<button class="nav-tab" data-tab="tab-customers" onclick="switchTab('tab-customers')">🤝 Clientes y Cartera</button>
-	<button class="nav-tab" data-tab="tab-inventory" onclick="switchTab('tab-inventory')">📋 Conteo y Kardex</button>
-	<button class="nav-tab" data-tab="tab-closure" onclick="switchTab('tab-closure')">💰 Cierre de Caja &amp; 15%</button>
-	<button class="nav-tab" data-tab="tab-monthly" onclick="switchTab('tab-monthly')">📊 Reporte Mensual</button>
-	<button class="nav-tab" data-tab="tab-invoices" onclick="switchTab('tab-invoices')">🧾 Facturas</button>
-	<button class="nav-tab" data-tab="tab-security" onclick="switchTab('tab-security')">⚙️ Negocio, Cajeros y Backups</button>
-</div>
+			<div class="sb-group-lbl">Inventario</div>
+			<button class="nav-tab active" data-tab="tab-products" data-title="Productos, Costos y Precios" onclick="switchTab('tab-products')">Productos y Precios</button>
+			<button class="nav-tab" data-tab="tab-purchases" data-title="Compras y Proveedores" onclick="switchTab('tab-purchases')">Compras y CxP</button>
+			<button class="nav-tab" data-tab="tab-inventory" data-title="Conteo Físico y Kardex" onclick="switchTab('tab-inventory')">Conteo y Kardex</button>
 
-<div class="container">
+			<div class="sb-group-lbl">Sistema</div>
+			<button class="nav-tab" data-tab="tab-security" data-title="Negocio, Impresora y Backups" onclick="switchTab('tab-security')">Negocio e Impresora</button>
+		</nav>
+		<div class="sb-foot">
+			<a class="sb-pos-btn" href="<?php echo DOL_URL_ROOT; ?>/takepos/index.php">← Volver a Caja</a>
+			<a class="sb-erp-link" href="<?php echo DOL_URL_ROOT; ?>/index.php">Dolibarr ERP</a>
+		</div>
+	</aside>
+
+	<div class="main-area">
+		<header class="topbar">
+			<div>
+				<div class="brand-title" id="page-section-title">Productos, Costos y Precios</div>
+				<div class="brand-sub"><?php echo dol_escape_htmltag($companyName); ?> · Hoy <?php echo dol_escape_htmltag($today); ?></div>
+			</div>
+			<div class="top-actions">
+				<button type="button" class="btn btn-light btn-sm" onclick="switchTab('tab-closure')">Cierre Nocturno</button>
+				<button type="button" class="btn btn-light btn-sm" onclick="switchTab('tab-invoices')">Facturas Hoy</button>
+				<a class="btn btn-primary btn-sm" href="<?php echo DOL_URL_ROOT; ?>/takepos/index.php">Ir a Caja</a>
+			</div>
+		</header>
+
+		<div class="container">
 
 	<!-- ==================== TAB 1: PRODUCTOS Y PRECIOS ==================== -->
 	<div id="tab-products" class="tab-pane active">
@@ -552,8 +749,8 @@ tr:hover td { background: #f8fafc; }
 							<th>Producto</th>
 							<th>Categoría</th>
 							<th class="num">Costo</th>
-							<th class="num" style="background:#dbeafe;color:#1e3a8a;">Lista 1 (Detal)</th>
-							<th class="num" style="background:#dcfce7;color:#166534;">Lista 2 (Mayorista)</th>
+							<th class="num" style="background:#f4f4f5;color:#111111;">Lista 1 (Detal)</th>
+							<th class="num" style="background:#18181b;color:#ffffff;">Lista 2 (Mayorista)</th>
 							<th class="num">Mínimo</th>
 							<th class="num">IVA</th>
 							<th>Und</th>
@@ -1009,6 +1206,9 @@ tr:hover td { background: #f8fafc; }
 
 	<!-- ==================== TAB 2: CIERRE DE CAJA DIARIO & RETIRO % ==================== -->
 	<div id="tab-closure" class="tab-pane">
+		<div class="night-steps">
+			<div><b>Cierre de caja nocturno en 3 pasos:</b> 1) Verifica ventas y gastos del día · 2) Escribe el <b>Efectivo contado</b> · 3) Pulsa <b>Guardar e Imprimir Tirilla Z (POS-80C)</b> (también crea respaldo automático).</div>
+		</div>
 		<div class="card">
 			<div class="toolbar" style="margin-bottom:0;justify-content:space-between;">
 				<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
@@ -1183,8 +1383,8 @@ tr:hover td { background: #f8fafc; }
 						<input type="text" id="closure-notes" placeholder="Ej: Turno mañana / cierre sin novedad">
 					</div>
 					<div style="display:flex;gap:8px;flex-wrap:wrap;">
-						<button class="btn btn-green" onclick="saveClosure(false)">💾 Guardar Cierre de Caja</button>
-						<button class="btn btn-navy" onclick="saveClosure(true)">🖨️ Guardar e Imprimir Tirilla 80mm</button>
+						<button class="btn btn-light" onclick="saveClosure(false)">Guardar Cierre</button>
+						<button class="btn btn-primary" onclick="saveClosure(true)">Guardar e Imprimir Tirilla Z (POS-80C)</button>
 					</div>
 				</div>
 
@@ -1450,7 +1650,9 @@ tr:hover td { background: #f8fafc; }
 		</div>
 	</div>
 
-</div>
+		</div><!-- /.container -->
+	</div><!-- /.main-area -->
+</div><!-- /.app-shell -->
 
 <!-- ==================== MODAL CREAR / EDITAR PRODUCTO ==================== -->
 <div id="prod-modal" class="modal-bg">
@@ -1766,7 +1968,14 @@ async function apiPost(params) {
 }
 
 function switchTab(id) {
-	document.querySelectorAll('.nav-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === id));
+	document.querySelectorAll('.nav-tab').forEach(b => {
+		const isAct = (b.dataset.tab === id);
+		b.classList.toggle('active', isAct);
+		if (isAct && b.dataset.title) {
+			const ttl = document.getElementById('page-section-title');
+			if (ttl) ttl.textContent = b.dataset.title;
+		}
+	});
 	document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id === id));
 	if (id === 'tab-purchases' && typeof loadPurchasesTab === 'function') loadPurchasesTab();
 	if (id === 'tab-customers' && typeof loadCustomersAndReceivables === 'function') loadCustomersAndReceivables();
@@ -1777,6 +1986,24 @@ function switchTab(id) {
 	}
 	if (id === 'tab-monthly' || id === 'tab-invoices') loadMonthlyReport();
 	if (id === 'tab-security' && typeof loadSecurityTab === 'function') loadSecurityTab();
+}
+
+async function printInvoiceDirectPos(facid, ref) {
+	try {
+		const fd = new URLSearchParams();
+		fd.append('action', 'print_receipt');
+		fd.append('token', TOKEN);
+		fd.append('facid', String(facid));
+		const r = await fetch('api_print.php', { method: 'POST', credentials: 'same-origin', body: fd });
+		const res = await r.json();
+		if (res && res.ok) {
+			showToast('Tirilla ' + (ref || '') + ' enviada a ' + (res.printer || 'POS-80C') + ' (corte automático).', 'ok');
+		} else {
+			showToast((res && res.error) ? res.error : 'No se pudo imprimir directo.', 'err');
+		}
+	} catch (e) {
+		showToast('Error conectando con la impresora térmica.', 'err');
+	}
 }
 
 function closeModals() {
@@ -2187,9 +2414,10 @@ async function loadDailySummary() {
 			<td class="num" style="font-weight:800;color:${i.total_ttc < 0 ? '#dc2626' : '#0f172a'};">${cop(i.total_ttc)}</td>
 			<td class="num">${cop(i.pos_change)}</td>
 			<td style="white-space:nowrap;">
-				<a class="btn btn-navy btn-sm" href="${DOL_ROOT}/takepos/receipt.php?facid=${i.id}&forcenoautoopen=1" target="_blank" title="Tirilla térmica 80mm">🧾 Tirilla</a>
-				<a class="btn btn-primary btn-sm" href="invoice_print.php?facid=${i.id}" target="_blank" title="Factura formal tamaño carta / PDF">📄 Carta</a>
-				${(i.type !== 2 && !i.is_annulled) ? `<button type="button" class="btn btn-red btn-sm" onclick="annulInvoicePrompt(${i.id}, '${esc(i.ref)}')" title="Devolver / Anular factura y reingresar stock">↩️ Anular</button>` : ''}
+				<button type="button" class="btn btn-primary btn-sm" onclick="printInvoiceDirectPos(${i.id}, '${esc(i.ref)}')" title="Imprimir directo en POS-80C">POS-80C</button>
+				<a class="btn btn-light btn-sm" href="${DOL_ROOT}/takepos/receipt.php?facid=${i.id}&forcenoautoopen=1" target="_blank" title="Ver tirilla 80mm">Tirilla</a>
+				<a class="btn btn-light btn-sm" href="invoice_print.php?facid=${i.id}" target="_blank" title="Factura tamaño carta / PDF">Carta</a>
+				${(i.type !== 2 && !i.is_annulled) ? `<button type="button" class="btn btn-red btn-sm" onclick="annulInvoicePrompt(${i.id}, '${esc(i.ref)}')" title="Devolver / Anular factura">Anular</button>` : ''}
 			</td>
 		</tr>
 	`).join('') : '<tr><td colspan="9" style="text-align:center;color:#64748b;">Sin facturas emitidas en esta fecha.</td></tr>';
@@ -2328,10 +2556,23 @@ async function saveClosure(openPrint) {
 		notes,
 	});
 	if (!res.ok) { showToast(res.error || 'Error guardando cierre', 'err'); return; }
-	showToast('✅ Cierre de caja guardado correctamente.', 'ok');
+	const bkpNote = res.auto_backup ? (' · Respaldo automático creado') : '';
+	showToast('Cierre de caja guardado' + bkpNote + '.', 'ok');
 	await loadDailySummary();
 	if (typeof loadClosuresHistory === 'function') loadClosuresHistory();
 	if (openPrint && res.closure_id) {
+		try {
+			const fd = new URLSearchParams();
+			fd.append('action', 'print_closure');
+			fd.append('token', TOKEN);
+			fd.append('id', String(res.closure_id));
+			const pr = await fetch('api_print.php', { method: 'POST', credentials: 'same-origin', body: fd });
+			const pj = await pr.json();
+			if (pj && pj.ok) {
+				showToast('Tirilla de Cierre Z enviada directo a ' + (pj.printer || 'POS-80C') + ' (corte automático).', 'ok');
+				return;
+			}
+		} catch (e) {}
 		window.open('closure_print.php?id=' + res.closure_id, '_blank', 'width=440,height=720');
 	}
 }
@@ -2444,9 +2685,10 @@ function renderInvoicesTab() {
 			<td class="num">${cop(i.total_tva)}</td>
 			<td class="num" style="font-weight:800;color:${i.total_ttc < 0 ? '#dc2626' : '#0f172a'};">${cop(i.total_ttc)}</td>
 			<td style="white-space:nowrap;">
-				<a class="btn btn-navy btn-sm" href="${DOL_ROOT}/takepos/receipt.php?facid=${i.id}&forcenoautoopen=1" target="_blank">🧾 Tirilla</a>
-				<a class="btn btn-primary btn-sm" href="invoice_print.php?facid=${i.id}" target="_blank">📄 Carta</a>
-				${(i.type !== 2 && !i.is_annulled) ? `<button type="button" class="btn btn-red btn-sm" onclick="annulInvoicePrompt(${i.id}, '${esc(i.ref)}')">↩️ Anular</button>` : ''}
+				<button type="button" class="btn btn-primary btn-sm" onclick="printInvoiceDirectPos(${i.id}, '${esc(i.ref)}')" title="Imprimir directo en POS-80C">POS-80C</button>
+				<a class="btn btn-light btn-sm" href="${DOL_ROOT}/takepos/receipt.php?facid=${i.id}&forcenoautoopen=1" target="_blank">Tirilla</a>
+				<a class="btn btn-light btn-sm" href="invoice_print.php?facid=${i.id}" target="_blank">Carta</a>
+				${(i.type !== 2 && !i.is_annulled) ? `<button type="button" class="btn btn-red btn-sm" onclick="annulInvoicePrompt(${i.id}, '${esc(i.ref)}')">Anular</button>` : ''}
 			</td>
 		</tr>
 	`).join('') : '<tr><td colspan="8" style="text-align:center;color:#64748b;padding:20px;">Sin facturas para mostrar.</td></tr>';
@@ -2480,10 +2722,34 @@ window.addEventListener('keydown', e => {
 	if (e.key === 'Escape') closeModals();
 });
 
-// Init
+// Init (soporta ?tab=closure, ?tab=invoices, ?tab=monthly, ?tab=security, etc.)
 (async function init() {
 	await loadMeta();
-	await loadProducts(1);
+	const params = new URLSearchParams(window.location.search);
+	const reqTab = (params.get('tab') || '').toLowerCase();
+	const tabMap = {
+		closure: 'tab-closure',
+		cierre: 'tab-closure',
+		invoices: 'tab-invoices',
+		facturas: 'tab-invoices',
+		monthly: 'tab-monthly',
+		reportes: 'tab-monthly',
+		products: 'tab-products',
+		purchases: 'tab-purchases',
+		customers: 'tab-customers',
+		inventory: 'tab-inventory',
+		security: 'tab-security',
+		config: 'tab-security'
+	};
+	if (reqTab && tabMap[reqTab]) {
+		if (reqTab === 'invoices' || reqTab === 'facturas') {
+			setRange('today');
+		}
+		switchTab(tabMap[reqTab]);
+		loadProducts(1);
+	} else {
+		await loadProducts(1);
+	}
 })();
 </script>
 <script src="erp_modules.js?v=4"></script>

@@ -1421,12 +1421,12 @@ if (!getDolGlobalString('TAKEPOS_HIDE_HEAD_BAR')) {
 		<div id="poslines" class="div1">
 		</div>
 
-		<!-- Panel Derecho Limpio de Caja Común (Total LED gigante + atajos esenciales + Cobrar) -->
+		<!-- Panel Derecho Minimalista de Caja (Negro, Blanco y Gris Neutro) -->
 		<div id="maxpos-register-panel">
 			<div id="maxpos-lcd-box" class="maxpos-lcd-box">
 				<div class="maxpos-lcd-top">
-					<span id="maxpos-lcd-caja">🛒 Caja 1</span>
-					<span id="maxpos-lcd-level" class="maxpos-lcd-lvl l1">🏷️ LISTA 1: DETAL</span>
+					<span id="maxpos-lcd-caja">Caja 1</span>
+					<span id="maxpos-lcd-level" class="maxpos-lcd-lvl l1">LISTA 1 · DETAL</span>
 				</div>
 				<div class="maxpos-lcd-label">TOTAL A PAGAR</div>
 				<div id="maxpos-lcd-total" class="maxpos-lcd-total">$ 0</div>
@@ -1438,34 +1438,34 @@ if (!getDolGlobalString('TAKEPOS_HIDE_HEAD_BAR')) {
 
 			<div id="maxpos-active-item-box" class="maxpos-active-item-box">
 				<div class="maxpos-ai-head">
-					<span id="maxpos-ai-mode-lbl">PRODUCTO ACTIVO (sin Editar)</span>
+					<span id="maxpos-ai-mode-lbl">PRODUCTO ACTIVO</span>
 					<span id="maxpos-ai-qty" class="maxpos-ai-qty">—</span>
 				</div>
 				<div id="maxpos-ai-name" class="maxpos-ai-name">Escanea un código de barras o pulsa F12</div>
 				<div class="maxpos-ai-btns">
-					<button type="button" class="maxpos-ai-btn" onclick="MaxPosStepQty(-1)" title="Restar 1 (tecla -)">➖ 1 (-)</button>
-					<button type="button" class="maxpos-ai-btn primary" onclick="MaxPosOpenWeight()" title="Cambiar cantidad o peso directo (F5 o *)">🔢 Cant / Peso (F5)</button>
-					<button type="button" class="maxpos-ai-btn" onclick="MaxPosStepQty(1)" title="Sumar 1 (tecla +)">➕ 1 (+)</button>
+					<button type="button" class="maxpos-ai-btn" onclick="MaxPosStepQty(-1)" title="Restar 1 (tecla -)">− 1</button>
+					<button type="button" class="maxpos-ai-btn primary" onclick="MaxPosOpenWeight()" title="Cambiar cantidad o peso directo (F5 o *)">Cant / Peso (F5)</button>
+					<button type="button" class="maxpos-ai-btn" onclick="MaxPosStepQty(1)" title="Sumar 1 (tecla +)">+ 1</button>
 				</div>
 			</div>
 
 			<div class="maxpos-keys-grid">
-				<button type="button" class="maxpos-kbtn blue" onclick="MaxPosOpenSearch()"><kbd>F12</kbd><span>🔍 Buscar</span></button>
-				<button type="button" class="maxpos-kbtn teal" onclick="MaxPosOpenScale()"><kbd>F8</kbd><span>⚖️ Báscula</span></button>
-				<button type="button" class="maxpos-kbtn navy" onclick="MaxPosOpenPrice()"><kbd>F7</kbd><span>💲 Precio</span></button>
-				<button type="button" id="maxpos-edit-toggle-btn" class="maxpos-kbtn slate" onclick="MaxPosToggleEditMode()"><kbd>F4</kbd><span>✏️ Editar (↑↓)</span></button>
-				<button type="button" class="maxpos-kbtn red" onclick="MaxPosDeleteSelectedLine()"><kbd>Supr</kbd><span>🗑️ Quitar</span></button>
-				<button type="button" class="maxpos-kbtn light" onclick="Customer()"><kbd>👤</kbd><span>Cliente</span></button>
+				<button type="button" class="maxpos-kbtn" onclick="MaxPosOpenSearch()"><kbd>F12</kbd><span>Buscar</span></button>
+				<button type="button" class="maxpos-kbtn" onclick="MaxPosOpenScale()"><kbd>F8</kbd><span>Báscula</span></button>
+				<button type="button" class="maxpos-kbtn" onclick="MaxPosOpenPrice()"><kbd>F7</kbd><span>Precio</span></button>
+				<button type="button" id="maxpos-edit-toggle-btn" class="maxpos-kbtn edit-key" onclick="MaxPosToggleEditMode()"><kbd>F4</kbd><span>Editar (↑↓)</span></button>
+				<button type="button" class="maxpos-kbtn danger-key" onclick="MaxPosDeleteSelectedLine()"><kbd>Supr</kbd><span>Quitar</span></button>
+				<button type="button" class="maxpos-kbtn" onclick="Customer()"><kbd>Cli</kbd><span>Cliente</span></button>
 			</div>
 
 			<div class="maxpos-sub-actions">
-				<button type="button" class="maxpos-sub-btn" onclick="MaxPosClearCurrentDraft()">🧹 Limpiar Caja</button>
-				<button type="button" class="maxpos-sub-btn" onclick="MaxPosAddFloatingCaja()">➕ Nueva Caja (F9)</button>
+				<button type="button" class="maxpos-sub-btn" onclick="MaxPosClearCurrentDraft()">Vaciar caja</button>
+				<button type="button" class="maxpos-sub-btn" onclick="MaxPosAddFloatingCaja()">+ Nueva caja</button>
 			</div>
 
 			<button type="button" class="maxpos-big-pay-btn" onclick="MaxPosHandlePayOrPrint()">
-				<span class="maxpos-big-pay-main">💰 COBRAR Y FACTURAR</span>
-				<span class="maxpos-big-pay-sub">Presiona Intro (Enter) o Av Pág</span>
+				<span class="maxpos-big-pay-main">COBRAR Y FACTURAR</span>
+				<span class="maxpos-big-pay-sub">Intro (Enter) o Av Pág</span>
 			</button>
 		</div>
 
@@ -1906,73 +1906,47 @@ if ($reshook == 0) {  //add buttons
 }
 .maxpos-list-switch {
 	display: inline-flex;
-	background: #0f172a;
-	border: 2px solid #38bdf8;
+	background: #f4f4f5;
+	border: 1px solid #d4d4d8;
 	border-radius: 8px;
 	padding: 2px;
 	gap: 2px;
-	box-shadow: 0 3px 10px rgba(0,0,0,0.32);
 }
 .maxpos-list-opt {
 	border: none;
-	border-radius: 5px;
-	padding: 5px 10px;
-	font-size: 12.5px;
-	font-weight: 800;
+	border-radius: 6px;
+	padding: 5px 11px;
+	font-size: 12px;
+	font-weight: 700;
 	cursor: pointer;
-	color: #cbd5e1;
+	color: #52525b;
 	background: transparent;
 	transition: all 0.14s;
 	white-space: nowrap;
 }
 .maxpos-list-opt:hover {
-	color: #fff;
-	background: rgba(255,255,255,0.1);
+	color: #111111;
+	background: #e4e4e7;
 }
-.maxpos-list-opt.active-detal {
-	background: #2563eb;
-	color: #fff;
-	box-shadow: 0 0 0 1px #93c5fd inset;
-}
+.maxpos-list-opt.active-detal,
 .maxpos-list-opt.active-mayor {
-	background: linear-gradient(135deg, #15803d 0%, #16a34a 100%);
-	color: #fff;
-	box-shadow: 0 0 0 1px #86efac inset;
+	background: #111111;
+	color: #ffffff;
+	box-shadow: 0 1px 2px rgba(0,0,0,0.12);
 }
 .maxpos-list-switch.is-mayor {
-	border-color: #4ade80;
+	border-color: #111111;
 }
-.maxpos-pill.hold-btn {
-	background: #7c3aed;
-	border-color: #a78bfa;
-}
-.maxpos-pill.hold-btn:hover {
-	background: #6d28d9;
-}
-.maxpos-hold-badge {
-	display: inline-block;
-	background: #facc15;
-	color: #111;
-	border-radius: 10px;
-	padding: 0 6px;
-	font-size: 11px;
-	font-weight: 900;
-	margin-left: 4px;
-}
-.maxpos-col-active {
-	background: #dcfce7 !important;
-	color: #14532d !important;
-	font-weight: 900 !important;
-}
+.maxpos-col-active,
 .maxpos-col-active-detal {
-	background: #dbeafe !important;
-	color: #1e3a8a !important;
-	font-weight: 900 !important;
+	background: #f4f4f5 !important;
+	color: #111111 !important;
+	font-weight: 800 !important;
 }
 .maxpos-mixed-box {
 	display: none;
-	background: #f8fafc;
-	border: 1.5px solid #cbd5e1;
+	background: #fafafa;
+	border: 1px solid #e4e4e7;
 	border-radius: 8px;
 	padding: 10px 12px;
 	margin-bottom: 10px;
@@ -1989,93 +1963,101 @@ if ($reshook == 0) {  //add buttons
 #maxpos-edit-banner {
 	display: none;
 	position: fixed;
-	top: 52px;
-	left: 12px;
+	top: 100px;
+	left: 16px;
 	z-index: 980;
-	background: #fff7ed;
-	border: 2px solid #f59e0b;
-	color: #78350f;
-	border-radius: 8px;
-	padding: 8px 12px;
-	font-family: Arial, sans-serif;
-	font-size: 13px;
-	font-weight: 700;
-	box-shadow: 0 6px 18px rgba(0,0,0,0.22);
-	max-width: 520px;
+	background: #111111;
+	border: 1px solid #27272a;
+	color: #ffffff;
+	border-radius: 9px;
+	padding: 9px 13px;
+	font-family: 'Segoe UI', Arial, sans-serif;
+	font-size: 12.5px;
+	font-weight: 600;
+	box-shadow: 0 10px 28px rgba(0,0,0,0.22);
+	max-width: 680px;
 }
 #maxpos-edit-banner.open {
 	display: block;
 }
 .maxpos-edit-banner-actions {
-	margin-top: 6px;
+	margin-top: 7px;
 	display: flex;
-	gap: 5px;
+	gap: 6px;
 	flex-wrap: wrap;
 }
 .maxpos-mini-btn {
-	background: #1f3b5c;
+	background: #27272a;
 	color: #fff;
-	border: none;
-	border-radius: 4px;
-	padding: 4px 8px;
-	font-size: 12px;
+	border: 1px solid #3f3f46;
+	border-radius: 5px;
+	padding: 4px 9px;
+	font-size: 11.5px;
 	font-weight: 700;
 	cursor: pointer;
 }
+.maxpos-mini-btn:hover { background: #3f3f46; }
 .maxpos-mini-btn.danger {
-	background: #dc2626;
+	background: #27272a;
+	border-color: #991b1b;
+	color: #fca5a5;
 }
 .maxpos-mini-btn.close-edit {
-	background: #d97706;
+	background: #ffffff;
+	color: #111111;
+	border-color: #ffffff;
 }
 body.maxpos-edit-mode .posinvoiceline {
 	cursor: pointer !important;
-	outline: 1px dashed #f59e0b;
+	outline: 1px dashed #a1a1aa;
 }
 body.maxpos-edit-mode .posinvoiceline:hover {
-	background-color: #fef3c7 !important;
+	background-color: #f4f4f5 !important;
 }
 body.maxpos-edit-mode .posinvoiceline.selected {
-	background-color: #fde68a !important;
-	outline: 2px solid #d97706 !important;
+	background-color: #e4e4e7 !important;
+	outline: 2px solid #111111 !important;
 }
 #maxpos-toast {
 	display: none;
 	position: fixed;
-	bottom: 54px;
-	left: 12px;
+	bottom: 20px;
+	left: 16px;
 	z-index: 10100;
-	background: #1e293b;
-	color: #fff;
-	border-left: 4px solid #f59e0b;
-	border-radius: 6px;
+	background: #111111;
+	color: #ffffff;
+	border: 1px solid #27272a;
+	border-left: 3px solid #ffffff;
+	border-radius: 8px;
 	padding: 10px 14px;
-	font-family: Arial, sans-serif;
+	font-family: 'Segoe UI', Arial, sans-serif;
 	font-size: 13px;
 	font-weight: 600;
-	box-shadow: 0 8px 20px rgba(0,0,0,0.3);
-	max-width: 440px;
+	box-shadow: 0 10px 26px rgba(0,0,0,0.28);
+	max-width: 460px;
 }
 .maxpos-overlay {
 	display: none;
 	position: fixed;
 	inset: 0;
-	background: rgba(0, 0, 0, 0.58);
+	background: rgba(9, 9, 11, 0.56);
+	backdrop-filter: blur(2px);
 	z-index: 10050;
 	align-items: center;
 	justify-content: center;
-	font-family: Arial, sans-serif;
+	font-family: 'Segoe UI', Arial, sans-serif;
 }
 .maxpos-overlay.open {
 	display: flex;
 }
 .maxpos-dialog {
-	background: #fff;
-	color: #222;
+	background: #ffffff;
+	color: #111111;
 	width: 92%;
 	max-width: 680px;
-	border-radius: 10px;
-	box-shadow: 0 12px 32px rgba(0,0,0,0.38);
+	border-radius: 12px;
+	border: 1px solid #e4e4e7;
+	box-shadow: 0 20px 50px rgba(0,0,0,0.26);
 	overflow: hidden;
 	max-height: 94vh;
 	display: flex;
@@ -2090,34 +2072,33 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 .maxpos-dialog.receipt {
 	max-width: 580px;
 }
-.maxpos-dialog-header {
-	background: #1f3b5c;
-	color: #fff !important;
-	padding: 12px 16px;
+.maxpos-dialog-header,
+.maxpos-dialog-header.green,
+.maxpos-dialog-header.teal {
+	background: #111111;
+	color: #ffffff !important;
+	padding: 13px 16px;
 	display: flex;
 	justify-content: space-between;
 	align-items: center;
-	font-size: 16px;
+	font-size: 15px;
 	font-weight: 700;
+	letter-spacing: 0.1px;
 }
 .maxpos-dialog-header span,
 .maxpos-dialog-header button {
-	color: #fff !important;
-}
-.maxpos-dialog-header.green {
-	background: #15803d;
-}
-.maxpos-dialog-header.teal {
-	background: #0f766e;
+	color: #ffffff !important;
 }
 .maxpos-dialog-close {
 	background: transparent;
 	border: none;
-	color: #fff;
-	font-size: 24px;
+	color: #ffffff;
+	font-size: 22px;
 	line-height: 1;
 	cursor: pointer;
+	opacity: 0.8;
 }
+.maxpos-dialog-close:hover { opacity: 1; }
 .maxpos-dialog-body {
 	padding: 16px;
 	overflow-y: auto;
@@ -2125,59 +2106,65 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 .maxpos-input {
 	width: 100%;
 	box-sizing: border-box;
-	font-size: 22px;
+	font-size: 20px;
 	padding: 10px 12px;
-	border: 2px solid #2c5282;
-	border-radius: 6px;
+	border: 1.5px solid #d4d4d8;
+	border-radius: 8px;
 	outline: none;
+	color: #111111;
+	background: #ffffff;
 }
 .maxpos-input:focus {
-	border-color: #0d6efd;
-	box-shadow: 0 0 0 3px rgba(13,110,253,0.18);
+	border-color: #111111;
+	box-shadow: 0 0 0 3px rgba(17,17,17,0.1);
 }
 #maxpos-search-results {
 	margin-top: 10px;
 	max-height: 320px;
 	overflow-y: auto;
-	border: 1px solid #ddd;
-	border-radius: 6px;
+	border: 1px solid #e4e4e7;
+	border-radius: 8px;
 }
 .maxpos-search-table {
 	width: 100%;
 	border-collapse: collapse;
-	font-size: 14px;
+	font-size: 13.5px;
 }
 .maxpos-search-table th {
-	background: #f1f5f9;
+	background: #fafafa;
+	color: #52525b;
 	text-align: left;
 	padding: 8px 10px;
 	position: sticky;
 	top: 0;
-	border-bottom: 1px solid #ddd;
+	border-bottom: 1px solid #e4e4e7;
+	font-size: 11.5px;
+	text-transform: uppercase;
+	letter-spacing: 0.3px;
 }
 .maxpos-search-table td {
 	padding: 8px 10px;
-	border-bottom: 1px solid #eee;
+	border-bottom: 1px solid #f4f4f5;
 	cursor: pointer;
 }
 .maxpos-search-table tr.active td,
 .maxpos-search-table tr:hover td {
-	background: #dbeafe;
+	background: #f4f4f5;
 }
 .maxpos-prod-badge {
-	background: #eef4ff;
-	border: 1px solid #bfd7ff;
-	border-radius: 6px;
-	padding: 8px 10px;
+	background: #f4f4f5;
+	border: 1px solid #e4e4e7;
+	border-radius: 8px;
+	padding: 9px 11px;
 	margin-bottom: 12px;
-	font-size: 14px;
+	font-size: 13.5px;
 	font-weight: 600;
-	color: #16325c;
+	color: #18181b;
 }
 .maxpos-prod-badge.editing {
-	background: #fff7ed;
-	border-color: #f59e0b;
-	color: #92400e;
+	background: #18181b;
+	border-color: #111111;
+	color: #ffffff;
 }
 .maxpos-quick-weights {
 	display: flex;
@@ -2186,29 +2173,32 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 	margin-top: 10px;
 }
 .maxpos-quick-btn {
-	background: #e2e8f0;
-	border: 1px solid #cbd5e1;
-	border-radius: 5px;
+	background: #ffffff;
+	border: 1px solid #d4d4d8;
+	border-radius: 6px;
 	padding: 6px 10px;
-	font-size: 13px;
+	font-size: 12.5px;
 	font-weight: 700;
 	cursor: pointer;
-	color: #1e293b;
+	color: #18181b;
 }
 .maxpos-quick-btn:hover {
-	background: #cbd5e1;
+	background: #111111;
+	color: #ffffff;
+	border-color: #111111;
 }
 .maxpos-scale-lcd {
-	background: #0b1f1a;
-	color: #4ade80;
-	font-family: 'Courier New', Courier, monospace;
+	background: #111111;
+	color: #ffffff;
+	font-family: 'Segoe UI', Arial, sans-serif;
+	font-variant-numeric: tabular-nums;
 	font-size: 38px;
-	font-weight: 700;
+	font-weight: 800;
 	text-align: right;
 	padding: 12px 16px;
-	border-radius: 8px;
-	border: 2px solid #14b8a6;
-	letter-spacing: 1px;
+	border-radius: 9px;
+	border: 1px solid #27272a;
+	letter-spacing: 0.5px;
 	margin-bottom: 10px;
 }
 .maxpos-scale-row {
@@ -2222,16 +2212,16 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 	font-size: 12px;
 	font-weight: 700;
 	padding: 4px 8px;
-	border-radius: 4px;
-	background: #f1f5f9;
-	color: #475569;
+	border-radius: 5px;
+	background: #f4f4f5;
+	color: #52525b;
 }
 .maxpos-scale-status.ok {
-	background: #dcfce7;
-	color: #166534;
+	background: #111111;
+	color: #ffffff;
 }
 .maxpos-scale-status.err {
-	background: #fee2e2;
+	background: #fef2f2;
 	color: #991b1b;
 }
 .maxpos-pay-summary {
@@ -2241,57 +2231,64 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 	margin-bottom: 12px;
 }
 .maxpos-pay-box {
-	border-radius: 8px;
-	padding: 10px 12px;
+	border-radius: 9px;
+	padding: 11px 12px;
 	text-align: center;
 }
 .maxpos-pay-box.total {
-	background: #1f3b5c;
-	color: #fff;
+	background: #111111;
+	color: #ffffff;
 }
 .maxpos-pay-box.change {
-	background: #15803d;
-	color: #fff;
+	background: #f4f4f5;
+	color: #111111;
+	border: 1.5px solid #d4d4d8;
 }
 .maxpos-pay-box.change.due {
-	background: #b45309;
+	background: #fef2f2;
+	color: #991b1b;
+	border-color: #fecaca;
 }
 .maxpos-pay-box-label {
-	font-size: 12px;
+	font-size: 11px;
 	text-transform: uppercase;
-	opacity: 0.9;
-	letter-spacing: 0.5px;
+	opacity: 0.78;
+	letter-spacing: 0.6px;
+	font-weight: 700;
 }
 .maxpos-pay-box-val {
-	font-size: 28px;
-	font-weight: 800;
+	font-size: 27px;
+	font-weight: 900;
 	margin-top: 2px;
+	font-variant-numeric: tabular-nums;
 }
 .maxpos-pay-methods {
 	display: grid;
-	grid-template-columns: repeat(4, 1fr);
-	gap: 8px;
+	grid-template-columns: repeat(5, 1fr);
+	gap: 6px;
 	margin-bottom: 12px;
 }
 .maxpos-method-btn {
-	border: 2px solid #cbd5e1;
-	background: #f8fafc;
-	color: #1e293b;
+	border: 1px solid #d4d4d8;
+	background: #ffffff;
+	color: #27272a;
 	border-radius: 8px;
-	padding: 9px 6px;
-	font-size: 13px;
+	padding: 9px 5px;
+	font-size: 12px;
 	font-weight: 700;
 	cursor: pointer;
 	text-align: center;
+	transition: all 0.12s;
 }
+.maxpos-method-btn:hover { background: #f4f4f5; }
 .maxpos-method-btn.active {
-	border-color: #15803d;
-	background: #dcfce7;
-	color: #14532d;
+	border-color: #111111;
+	background: #111111;
+	color: #ffffff;
 }
 .maxpos-receipt-banner {
-	background: #dcfce7;
-	border: 1px solid #86efac;
+	background: #f4f4f5;
+	border: 1px solid #d4d4d8;
 	border-radius: 8px;
 	padding: 10px 12px;
 	margin-bottom: 10px;
@@ -2300,13 +2297,13 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 	align-items: center;
 	flex-wrap: wrap;
 	gap: 8px;
-	color: #14532d;
-	font-size: 14px;
+	color: #111111;
+	font-size: 13.5px;
 	font-weight: 700;
 }
 .maxpos-receipt-frame-wrap {
-	background: #cbd5e1;
-	border: 1px solid #94a3b8;
+	background: #e4e4e7;
+	border: 1px solid #d4d4d8;
 	border-radius: 8px;
 	padding: 12px;
 	display: flex;
@@ -2317,10 +2314,10 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 	max-width: 100%;
 	height: 490px;
 	max-height: 62vh;
-	border: 1px solid #94a3b8;
-	background: #e2e8f0;
+	border: 1px solid #d4d4d8;
+	background: #f4f4f5;
 	border-radius: 6px;
-	box-shadow: 0 4px 16px rgba(15,23,42,0.18);
+	box-shadow: 0 4px 16px rgba(0,0,0,0.12);
 }
 .maxpos-dialog-actions {
 	margin-top: 14px;
@@ -2330,81 +2327,93 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 	flex-wrap: wrap;
 }
 .maxpos-btn-primary {
-	background: #198754;
-	color: #fff;
-	border: none;
-	border-radius: 6px;
+	background: #111111;
+	color: #ffffff;
+	border: 1px solid #111111;
+	border-radius: 7px;
 	padding: 9px 16px;
-	font-size: 15px;
+	font-size: 14px;
 	font-weight: 700;
 	cursor: pointer;
 }
 .maxpos-btn-primary:hover {
-	background: #157347;
+	background: #27272a;
 }
 .maxpos-btn-secondary {
-	background: #1f3b5c;
-	color: #fff;
-	border: none;
-	border-radius: 6px;
+	background: #ffffff;
+	color: #18181b !important;
+	border: 1px solid #d4d4d8;
+	border-radius: 7px;
 	padding: 9px 14px;
-	font-size: 14px;
+	font-size: 13.5px;
 	font-weight: 700;
 	cursor: pointer;
 	text-decoration: none;
 }
+.maxpos-btn-secondary:hover {
+	background: #f4f4f5;
+	border-color: #a1a1aa;
+}
 .maxpos-btn-cancel {
-	background: #6c757d;
-	color: #fff;
-	border: none;
-	border-radius: 6px;
+	background: #f4f4f5;
+	color: #27272a;
+	border: 1px solid #d4d4d8;
+	border-radius: 7px;
 	padding: 9px 14px;
-	font-size: 14px;
+	font-size: 13.5px;
+	font-weight: 700;
 	cursor: pointer;
+}
+.maxpos-btn-cancel:hover {
+	background: #e4e4e7;
 }
 .maxpos-hint {
 	margin-top: 8px;
 	font-size: 12px;
-	color: #555;
+	color: #71717a;
 }
 .maxpos-error {
 	margin-top: 8px;
-	color: #c92a2a;
+	color: #b91c1c;
 	font-size: 13px;
 	font-weight: 600;
 	display: none;
 }
-/* ==================== INTERFAZ LIMPIA DE CAJA COMÚN (SIN CLUTTER DE DOLIBARR) ==================== */
+/* ==================== INTERFAZ MINIMALISTA NEGRO Y BLANCO ==================== */
 body.bodytakepos {
-	background: #e2e8f0 !important;
-	font-family: 'Segoe UI', Arial, sans-serif !important;
+	background: #f4f4f5 !important;
+	font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Arial, sans-serif !important;
+	color: #111111 !important;
 }
 .row2withhead, .row2, .div2, .div3, #shoppingcart, #moreinfo, #infowarehouse, #maxpos-shortcut-bar {
 	display: none !important;
 }
 .header {
-	height: 48px !important;
-	background: #0f2137 !important;
-	border-bottom: 1px solid #1e3a5f !important;
+	height: 46px !important;
+	background: #111111 !important;
+	border-bottom: 1px solid #27272a !important;
 }
 .topnav {
-	background: #0f2137 !important;
-	height: 48px !important;
+	background: #111111 !important;
+	height: 46px !important;
+}
+.topnav a, .topnav span {
+	color: #e4e4e7 !important;
 }
 #search {
 	background: #ffffff !important;
-	color: #0f172a !important;
-	border: 2px solid #38bdf8 !important;
+	color: #111111 !important;
+	border: 1.5px solid #d4d4d8 !important;
 	border-radius: 7px !important;
-	padding: 6px 12px !important;
-	font-size: 14px !important;
+	padding: 5px 12px !important;
+	font-size: 13.5px !important;
 	font-weight: 600 !important;
 	min-width: 340px !important;
-	box-shadow: 0 2px 6px rgba(0,0,0,0.2) !important;
+	box-shadow: none !important;
 }
 #search:focus {
-	border-color: #22c55e !important;
-	box-shadow: 0 0 0 3px rgba(34,197,94,0.35) !important;
+	border-color: #ffffff !important;
+	box-shadow: 0 0 0 2px rgba(255,255,255,0.28) !important;
 }
 .row1withhead, .row1 {
 	position: fixed !important;
@@ -2414,9 +2423,9 @@ body.bodytakepos {
 	bottom: 0 !important;
 	height: auto !important;
 	display: flex !important;
-	gap: 12px !important;
-	padding: 12px !important;
-	background: #e2e8f0 !important;
+	gap: 14px !important;
+	padding: 14px !important;
+	background: #f4f4f5 !important;
 	box-sizing: border-box !important;
 }
 #poslines.div1 {
@@ -2425,11 +2434,11 @@ body.bodytakepos {
 	height: 100% !important;
 	float: none !important;
 	background: #ffffff !important;
-	border: 1px solid #cbd5e1 !important;
+	border: 1px solid #e4e4e7 !important;
 	border-radius: 12px !important;
-	padding: 12px 14px !important;
+	padding: 14px 16px !important;
 	overflow-y: auto !important;
-	box-shadow: 0 3px 12px rgba(15,23,42,0.08) !important;
+	box-shadow: 0 1px 3px rgba(0,0,0,0.04) !important;
 	box-sizing: border-box !important;
 }
 #poslines table {
@@ -2437,28 +2446,29 @@ body.bodytakepos {
 	border-collapse: collapse !important;
 }
 #poslines .posinvoiceline td {
-	padding: 10px 8px !important;
-	font-size: 15px !important;
-	border-bottom: 1px solid #e2e8f0 !important;
+	padding: 11px 8px !important;
+	font-size: 14.5px !important;
+	border-bottom: 1px solid #f4f4f5 !important;
+	color: #18181b !important;
 }
 #poslines .posinvoiceline.selected td {
-	background: #dbeafe !important;
-	color: #0f172a !important;
+	background: #f4f4f5 !important;
+	color: #111111 !important;
 	font-weight: 700 !important;
 }
 body.maxpos-edit-mode #poslines .posinvoiceline.selected td {
-	background: #fef3c7 !important;
-	color: #78350f !important;
-	border-top: 2px solid #f59e0b !important;
-	border-bottom: 2px solid #f59e0b !important;
+	background: #18181b !important;
+	color: #ffffff !important;
+	border-top: 1px solid #111111 !important;
+	border-bottom: 1px solid #111111 !important;
 }
 body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before {
-	content: '▶ ';
-	color: #d97706;
+	content: '▸ ';
+	color: #ffffff;
 	font-weight: 900;
 }
 #maxpos-register-panel {
-	width: 365px;
+	width: 356px;
 	flex-shrink: 0;
 	height: 100%;
 	display: flex;
@@ -2468,299 +2478,358 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 	overflow-y: auto;
 }
 .maxpos-lcd-box {
-	background: linear-gradient(145deg, #0f172a 0%, #142843 100%);
-	color: #fff;
+	background: #111111;
+	color: #ffffff;
 	border-radius: 12px;
-	padding: 14px 16px;
-	box-shadow: 0 6px 18px rgba(15,23,42,0.22);
-	border: 2px solid #1e3a5f;
+	padding: 16px 18px;
+	box-shadow: 0 4px 14px rgba(0,0,0,0.12);
+	border: 1px solid #27272a;
 }
 .maxpos-lcd-box.is-mayor {
-	border-color: #22c55e;
-	background: linear-gradient(145deg, #052e16 0%, #14532d 100%);
+	background: #18181b;
+	border: 2px solid #111111;
 }
 .maxpos-lcd-top {
 	display: flex;
 	justify-content: space-between;
 	align-items: center;
 	font-size: 12px;
-	font-weight: 800;
-	margin-bottom: 6px;
+	font-weight: 700;
+	color: #a1a1aa;
+	margin-bottom: 8px;
 }
 .maxpos-lcd-lvl {
 	padding: 2px 8px;
-	border-radius: 10px;
-	font-size: 11px;
-	font-weight: 900;
+	border-radius: 5px;
+	font-size: 10.5px;
+	font-weight: 800;
+	letter-spacing: 0.4px;
 }
-.maxpos-lcd-lvl.l1 { background: #2563eb; color: #fff; }
-.maxpos-lcd-lvl.l2 { background: #22c55e; color: #052e16; }
+.maxpos-lcd-lvl.l1 { background: #27272a; color: #f4f4f5; }
+.maxpos-lcd-lvl.l2 { background: #ffffff; color: #111111; }
 .maxpos-lcd-label {
-	font-size: 11px;
+	font-size: 10.5px;
 	text-transform: uppercase;
 	letter-spacing: 1px;
-	opacity: 0.78;
+	color: #a1a1aa;
 	font-weight: 700;
 }
 .maxpos-lcd-total {
 	font-size: 42px;
 	font-weight: 900;
-	line-height: 1.08;
-	margin: 2px 0 6px;
-	color: #4ade80;
+	line-height: 1.06;
+	margin: 4px 0 8px;
+	color: #ffffff;
 	font-variant-numeric: tabular-nums;
 	text-align: right;
+	letter-spacing: -0.5px;
 }
 .maxpos-lcd-foot {
 	display: flex;
 	justify-content: space-between;
 	font-size: 12px;
-	opacity: 0.9;
-	border-top: 1px solid rgba(255,255,255,0.16);
-	padding-top: 6px;
+	color: #d4d4d8;
+	border-top: 1px solid #27272a;
+	padding-top: 8px;
 }
 .maxpos-active-item-box {
 	background: #ffffff;
-	border: 1.5px solid #cbd5e1;
+	border: 1px solid #e4e4e7;
 	border-radius: 10px;
-	padding: 10px 12px;
-	box-shadow: 0 2px 6px rgba(15,23,42,0.05);
+	padding: 11px 13px;
 }
 .maxpos-active-item-box.editing {
-	border-color: #f59e0b;
-	background: #fffbeb;
+	border: 1.5px solid #111111;
+	background: #fafafa;
 }
 .maxpos-ai-head {
 	display: flex;
 	justify-content: space-between;
 	align-items: center;
-	font-size: 11px;
+	font-size: 10.5px;
 	font-weight: 800;
-	color: #475569;
+	letter-spacing: 0.4px;
+	color: #71717a;
 	margin-bottom: 4px;
 }
 .maxpos-ai-qty {
-	background: #dbeafe;
-	color: #1e3a8a;
-	padding: 2px 8px;
-	border-radius: 10px;
-	font-size: 12px;
-	font-weight: 900;
+	background: #f4f4f5;
+	color: #111111;
+	border: 1px solid #e4e4e7;
+	padding: 1px 8px;
+	border-radius: 5px;
+	font-size: 11.5px;
+	font-weight: 800;
 }
 .maxpos-ai-name {
 	font-size: 13.5px;
-	font-weight: 800;
-	color: #0f172a;
+	font-weight: 700;
+	color: #111111;
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
-	margin-bottom: 8px;
+	margin-bottom: 9px;
 }
 .maxpos-ai-btns {
 	display: grid;
-	grid-template-columns: 0.8fr 1.5fr 0.8fr;
+	grid-template-columns: 0.75fr 1.6fr 0.75fr;
 	gap: 6px;
 }
 .maxpos-ai-btn {
-	border: 1px solid #cbd5e1;
-	background: #f1f5f9;
-	color: #0f172a;
+	border: 1px solid #d4d4d8;
+	background: #ffffff;
+	color: #111111;
 	border-radius: 7px;
 	padding: 7px 6px;
 	font-size: 12.5px;
-	font-weight: 800;
+	font-weight: 700;
 	cursor: pointer;
+	transition: all 0.12s;
 }
-.maxpos-ai-btn:hover { background: #e2e8f0; }
+.maxpos-ai-btn:hover { background: #f4f4f5; border-color: #a1a1aa; }
 .maxpos-ai-btn.primary {
-	background: #2563eb;
-	color: #fff;
-	border-color: #1d4ed8;
+	background: #111111;
+	color: #ffffff;
+	border-color: #111111;
 }
-.maxpos-ai-btn.primary:hover { background: #1d4ed8; }
+.maxpos-ai-btn.primary:hover { background: #27272a; }
 .maxpos-keys-grid {
 	display: grid;
 	grid-template-columns: 1fr 1fr;
-	gap: 8px;
+	gap: 7px;
 }
 .maxpos-kbtn {
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	border: none;
-	border-radius: 9px;
-	padding: 11px 12px;
-	font-size: 13.5px;
-	font-weight: 800;
+	background: #ffffff;
+	color: #18181b;
+	border: 1px solid #e4e4e7;
+	border-radius: 8px;
+	padding: 10px 11px;
+	font-size: 13px;
+	font-weight: 700;
 	cursor: pointer;
-	color: #fff;
-	box-shadow: 0 2px 6px rgba(15,23,42,0.12);
-	transition: transform 0.08s, opacity 0.15s;
+	transition: all 0.12s;
 }
-.maxpos-kbtn:hover { opacity: 0.93; }
+.maxpos-kbtn:hover {
+	background: #f4f4f5;
+	border-color: #a1a1aa;
+}
 .maxpos-kbtn:active { transform: translateY(1px); }
 .maxpos-kbtn kbd {
-	background: rgba(255,255,255,0.22);
-	color: #fff;
-	border-radius: 5px;
-	padding: 2px 6px;
-	font-size: 11.5px;
-	font-weight: 900;
+	background: #f4f4f5;
+	color: #52525b;
+	border: 1px solid #e4e4e7;
+	border-radius: 4px;
+	padding: 1px 6px;
+	font-size: 11px;
+	font-weight: 800;
+	font-family: inherit;
 }
-.maxpos-kbtn.blue { background: #2563eb; }
-.maxpos-kbtn.teal { background: #0f766e; }
-.maxpos-kbtn.navy { background: #1f3b5c; }
-.maxpos-kbtn.slate { background: #475569; }
-.maxpos-kbtn.slate.active { background: #d97706; box-shadow: 0 0 0 3px rgba(245,158,11,0.45); }
-.maxpos-kbtn.red { background: #dc2626; }
-.maxpos-kbtn.light { background: #ffffff; color: #1e293b; border: 1.5px solid #cbd5e1; }
-.maxpos-kbtn.light kbd { background: #e2e8f0; color: #0f172a; }
+.maxpos-kbtn.edit-key.active {
+	background: #111111;
+	color: #ffffff;
+	border-color: #111111;
+}
+.maxpos-kbtn.edit-key.active kbd {
+	background: #27272a;
+	color: #ffffff;
+	border-color: #3f3f46;
+}
+.maxpos-kbtn.danger-key:hover {
+	color: #b91c1c;
+	border-color: #fecaca;
+	background: #fef2f2;
+}
 .maxpos-sub-actions {
 	display: grid;
 	grid-template-columns: 1fr 1fr;
-	gap: 8px;
+	gap: 7px;
 }
 .maxpos-sub-btn {
-	background: #ffffff;
-	color: #334155;
-	border: 1px solid #cbd5e1;
-	border-radius: 8px;
-	padding: 8px 10px;
-	font-size: 12.5px;
-	font-weight: 700;
+	background: transparent;
+	color: #71717a;
+	border: 1px dashed #d4d4d8;
+	border-radius: 7px;
+	padding: 7px 10px;
+	font-size: 12px;
+	font-weight: 600;
 	cursor: pointer;
 }
-.maxpos-sub-btn:hover { background: #f8fafc; border-color: #94a3b8; }
+.maxpos-sub-btn:hover { background: #ffffff; color: #111111; border-color: #a1a1aa; }
 .maxpos-big-pay-btn {
 	margin-top: auto;
-	background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
-	color: #fff;
+	background: #111111;
+	color: #ffffff;
 	border: none;
-	border-radius: 12px;
+	border-radius: 10px;
 	padding: 16px 14px;
 	cursor: pointer;
-	box-shadow: 0 6px 18px rgba(22,163,74,0.35);
+	box-shadow: 0 6px 18px rgba(0,0,0,0.16);
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	gap: 3px;
+	gap: 2px;
+	transition: background 0.14s, transform 0.08s;
 }
-.maxpos-big-pay-btn:hover { background: linear-gradient(135deg, #15803d 0%, #166534 100%); }
-.maxpos-big-pay-main { font-size: 19px; font-weight: 900; letter-spacing: 0.3px; }
-.maxpos-big-pay-sub { font-size: 12px; opacity: 0.92; font-weight: 600; }
+.maxpos-big-pay-btn:hover { background: #27272a; }
+.maxpos-big-pay-btn:active { transform: translateY(1px); }
+.maxpos-big-pay-main { font-size: 17px; font-weight: 800; letter-spacing: 0.4px; }
+.maxpos-big-pay-sub { font-size: 11.5px; color: #a1a1aa; font-weight: 600; }
 
-/* Barra superior fija de Cajas simultáneas + Lista 1/2 + Admin */
+/* Barra superior minimalista blanca: Cajas + Tarifa + Cierre / Facturas / Admin */
 #maxpos-floating-cajas {
 	position: fixed;
-	top: 48px;
+	top: 46px;
 	left: 0;
 	right: 0;
-	height: 46px;
+	height: 48px;
 	z-index: 955;
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	gap: 8px;
-	background: #162c46;
-	border-bottom: 2px solid #26466d;
-	padding: 0 12px;
-	box-shadow: 0 2px 8px rgba(0,0,0,0.22);
+	gap: 10px;
+	background: #ffffff;
+	border-bottom: 1px solid #e4e4e7;
+	padding: 0 14px;
 	font-family: 'Segoe UI', Arial, sans-serif;
 	overflow-x: auto;
 }
 #maxpos-edit-banner {
 	top: 100px !important;
-	left: 20px !important;
+	left: 16px !important;
 	max-width: 680px !important;
 }
 .maxpos-float-handle {
-	color: #94a3b8;
-	font-size: 11.5px;
+	color: #71717a;
+	font-size: 11px;
 	font-weight: 800;
 	text-transform: uppercase;
-	letter-spacing: 0.4px;
+	letter-spacing: 0.6px;
 	white-space: nowrap;
 }
 .maxpos-caja-tab {
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
-	background: #1e293b;
-	color: #e2e8f0;
-	border: 1.5px solid #475569;
+	background: #ffffff;
+	color: #3f3f46;
+	border: 1px solid #e4e4e7;
 	border-radius: 7px;
-	padding: 5px 9px;
+	padding: 5px 10px;
 	font-size: 12px;
 	font-weight: 700;
 	cursor: pointer;
-	transition: all 0.14s;
+	transition: all 0.12s;
 	white-space: nowrap;
 }
 .maxpos-caja-tab:hover {
-	background: #334155;
-	border-color: #94a3b8;
+	background: #f4f4f5;
+	border-color: #a1a1aa;
 }
 .maxpos-caja-tab.has-items {
-	border-color: #f59e0b;
-	background: #292524;
+	border-color: #18181b;
+	color: #111111;
 }
-.maxpos-caja-tab.active {
-	background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%);
-	border-color: #60a5fa;
-	color: #fff;
-	box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.45);
-}
+.maxpos-caja-tab.active,
 .maxpos-caja-tab.active.is-mayor {
-	background: linear-gradient(135deg, #15803d 0%, #166534 100%);
-	border-color: #4ade80;
-	box-shadow: 0 0 0 2px rgba(74, 222, 128, 0.45);
+	background: #111111;
+	border-color: #111111;
+	color: #ffffff;
+	box-shadow: none;
 }
 .maxpos-caja-lvl {
 	font-size: 10px;
-	font-weight: 900;
+	font-weight: 800;
 	padding: 1px 5px;
 	border-radius: 4px;
-	background: #2563eb;
-	color: #fff;
+	background: #e4e4e7;
+	color: #18181b;
+}
+.maxpos-caja-tab.active .maxpos-caja-lvl {
+	background: #27272a;
+	color: #ffffff;
 }
 .maxpos-caja-lvl.l2 {
-	background: #16a34a;
+	background: #18181b;
+	color: #ffffff;
+}
+.maxpos-caja-tab.active .maxpos-caja-lvl.l2 {
+	background: #ffffff;
+	color: #111111;
 }
 .maxpos-caja-tot {
 	font-size: 12px;
-	font-weight: 900;
-	color: #fde047;
+	font-weight: 800;
+	color: #111111;
+	font-variant-numeric: tabular-nums;
+}
+.maxpos-caja-tab.active .maxpos-caja-tot {
+	color: #ffffff;
 }
 .maxpos-caja-empty {
 	font-size: 11px;
-	color: #94a3b8;
-	font-weight: 600;
+	color: #a1a1aa;
+	font-weight: 500;
+}
+.maxpos-caja-tab.active .maxpos-caja-empty {
+	color: #a1a1aa;
 }
 .maxpos-caja-close {
 	margin-left: 2px;
-	color: #fca5a5;
-	font-weight: 900;
+	color: #a1a1aa;
+	font-weight: 800;
 	font-size: 12px;
 	padding: 0 3px;
 	border-radius: 3px;
 }
 .maxpos-caja-close:hover {
-	background: #dc2626;
+	background: #b91c1c;
 	color: #fff;
 }
 .maxpos-caja-add {
-	background: #0f766e;
-	color: #fff;
-	border: 1.5px solid #2dd4bf;
+	background: #ffffff;
+	color: #3f3f46;
+	border: 1px solid #d4d4d8;
 	border-radius: 7px;
 	padding: 5px 9px;
 	font-size: 12px;
-	font-weight: 800;
+	font-weight: 700;
 	cursor: pointer;
 	white-space: nowrap;
 }
 .maxpos-caja-add:hover {
-	background: #115e59;
+	background: #f4f4f5;
+	color: #111111;
+	border-color: #a1a1aa;
+}
+.maxpos-nav-link {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	background: #ffffff;
+	color: #18181b !important;
+	border: 1px solid #d4d4d8;
+	border-radius: 7px;
+	padding: 5px 11px;
+	font-size: 12px;
+	font-weight: 700;
+	text-decoration: none;
+	white-space: nowrap;
+	transition: all 0.12s;
+}
+.maxpos-nav-link:hover {
+	background: #f4f4f5;
+	border-color: #111111;
+}
+.maxpos-nav-link.dark {
+	background: #111111;
+	color: #ffffff !important;
+	border-color: #111111;
+}
+.maxpos-nav-link.dark:hover {
+	background: #27272a;
 }
 /* F5 selector Gramos vs Unidades + vista previa */
 .maxpos-wmode-bar {
@@ -2770,59 +2839,53 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 	margin-bottom: 10px;
 }
 .maxpos-wmode-btn {
-	border: 2px solid #cbd5e1;
-	background: #f8fafc;
-	color: #334155;
+	border: 1px solid #d4d4d8;
+	background: #ffffff;
+	color: #3f3f46;
 	border-radius: 7px;
 	padding: 7px 8px;
 	font-size: 12.5px;
-	font-weight: 800;
+	font-weight: 700;
 	cursor: pointer;
 	text-align: center;
 }
-.maxpos-wmode-btn.active-g {
-	border-color: #16a34a;
-	background: #dcfce7;
-	color: #14532d;
-}
+.maxpos-wmode-btn.active-g,
 .maxpos-wmode-btn.active-u {
-	border-color: #2563eb;
-	background: #dbeafe;
-	color: #1e3a8a;
+	border-color: #111111;
+	background: #111111;
+	color: #ffffff;
 }
-.maxpos-wpreview {
-	background: #ecfdf5;
-	border: 1.5px solid #34d399;
-	color: #065f46;
+.maxpos-wpreview,
+.maxpos-wpreview.unit-mode {
+	background: #f4f4f5;
+	border: 1px solid #d4d4d8;
+	color: #111111;
 	border-radius: 7px;
-	padding: 8px 12px;
+	padding: 9px 12px;
 	font-size: 15px;
-	font-weight: 900;
+	font-weight: 800;
 	text-align: center;
 	margin-bottom: 10px;
 }
-.maxpos-wpreview.unit-mode {
-	background: #eff6ff;
-	border-color: #60a5fa;
-	color: #1e3a8a;
-}
 </style>
 
-<!-- Barra Superior de Cajas Simultáneas + Lista 1 Detal / Lista 2 Mayorista + Admin -->
+<!-- Barra Superior Minimalista: Cajas + Tarifa + Cierre Nocturno / Facturas / Admin -->
 <div id="maxpos-floating-cajas">
 	<div style="display:flex;align-items:center;gap:6px;flex-wrap:nowrap;">
-		<span id="maxpos-float-drag" class="maxpos-float-handle">Cajas:</span>
-		<div id="maxpos-floating-list" style="display:flex;gap:6px;flex-wrap:nowrap;align-items:center;"></div>
-		<button type="button" class="maxpos-caja-add" onclick="MaxPosAddFloatingCaja()" title="Abrir otra caja simultánea (F9)">➕ Nueva</button>
-		<button type="button" class="maxpos-caja-add" style="background:#334155;border-color:#94a3b8;" onclick="MaxPosOpenNewBrowserTab()" title="Abrir en pestaña aparte del navegador">↗️ Pestaña</button>
+		<span id="maxpos-float-drag" class="maxpos-float-handle">Cajas</span>
+		<div id="maxpos-floating-list" style="display:flex;gap:5px;flex-wrap:nowrap;align-items:center;"></div>
+		<button type="button" class="maxpos-caja-add" onclick="MaxPosAddFloatingCaja()" title="Abrir otra caja simultánea (F9)">+ Nueva</button>
+		<button type="button" class="maxpos-caja-add" onclick="MaxPosOpenNewBrowserTab()" title="Abrir en otra pestaña del navegador">↗ Pestaña</button>
 	</div>
-	<div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+	<div style="display:flex;align-items:center;gap:7px;flex-shrink:0;">
 		<div id="maxpos-list-switch" class="maxpos-list-switch" title="Cambiar tarifa activa del ticket (Atajo F2)">
-			<button type="button" id="maxpos-btn-l1" class="maxpos-list-opt active-detal" onclick="MaxPosSwitchPriceList(1)">🏷️ Lista 1: DETAL</button>
-			<button type="button" id="maxpos-btn-l2" class="maxpos-list-opt" onclick="MaxPosSwitchPriceList(2)">⭐ Lista 2: MAYORISTA</button>
+			<button type="button" id="maxpos-btn-l1" class="maxpos-list-opt active-detal" onclick="MaxPosSwitchPriceList(1)">Detal</button>
+			<button type="button" id="maxpos-btn-l2" class="maxpos-list-opt" onclick="MaxPosSwitchPriceList(2)">Mayorista</button>
 		</div>
 		<?php if ($user->admin || $user->hasRight('produit', 'creer')) { ?>
-		<a class="maxpos-pill" style="background:#334155;border-color:#64748b;text-decoration:none;padding:5px 10px;font-size:12.5px;" href="<?php echo DOL_URL_ROOT; ?>/custom/maxpos/index.php" target="_blank">⚙️ Admin</a>
+		<a class="maxpos-nav-link" href="<?php echo DOL_URL_ROOT; ?>/custom/maxpos/index.php?tab=closure" target="_blank" title="Hacer el cierre de caja nocturno e imprimir tirilla Z">Cierre de Caja</a>
+		<a class="maxpos-nav-link" href="<?php echo DOL_URL_ROOT; ?>/custom/maxpos/index.php?tab=invoices" target="_blank" title="Ver y reimprimir todas las facturas del día">Facturas Hoy</a>
+		<a class="maxpos-nav-link dark" href="<?php echo DOL_URL_ROOT; ?>/custom/maxpos/index.php" target="_blank" title="Abrir Panel de Administración completo">Administración</a>
 		<?php } ?>
 	</div>
 </div>
@@ -3113,11 +3176,11 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 			</div>
 			<div class="maxpos-hint" id="maxpos-receipt-hint">Revisa el ticket arriba. Presiona <b>Av Pág</b> o <b>Intro</b> para imprimir, o <b>Esc</b> para cerrar y pasar a una nueva venta.</div>
 			<div class="maxpos-dialog-actions">
-				<a id="maxpos-receipt-letter-link" class="maxpos-btn-secondary" href="#" target="_blank" style="display:none;background:#1d4ed8;color:#fff;text-decoration:none;padding:9px 14px;border-radius:6px;font-weight:700;">📄 Carta (PDF)</a>
-				<a id="maxpos-receipt-card-link" class="maxpos-btn-secondary" href="#" target="_blank" style="display:none;">📋 Dolibarr</a>
-				<button type="button" id="maxpos-receipt-browser-btn" class="maxpos-btn-secondary" style="background:#475569;" onclick="MaxPosPrintReceiptBrowser()" title="Abrir ventana de impresión del navegador">🖨️ Navegador</button>
-				<button type="button" class="maxpos-btn-cancel" onclick="MaxPosFinishAndNewSale()">✓ Nueva Venta (Esc)</button>
-				<button type="button" id="maxpos-receipt-print-btn" class="maxpos-btn-primary" onclick="MaxPosPrintCurrentReceipt()">🖨️ Imprimir Tirilla (Av Pág)</button>
+				<a id="maxpos-receipt-letter-link" class="maxpos-btn-secondary" href="#" target="_blank" style="display:none;">Carta (PDF)</a>
+				<a id="maxpos-receipt-card-link" class="maxpos-btn-secondary" href="#" target="_blank" style="display:none;">Dolibarr</a>
+				<button type="button" id="maxpos-receipt-browser-btn" class="maxpos-btn-secondary" onclick="MaxPosPrintReceiptBrowser()" title="Abrir ventana de impresión del navegador">Navegador</button>
+				<button type="button" class="maxpos-btn-cancel" onclick="MaxPosFinishAndNewSale()">Nueva Venta (Esc)</button>
+				<button type="button" id="maxpos-receipt-print-btn" class="maxpos-btn-primary" onclick="MaxPosPrintCurrentReceipt()">Imprimir Tirilla (Av Pág)</button>
 			</div>
 		</div>
 	</div>
@@ -3167,7 +3230,7 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 		$('#maxpos-lcd-level')
 			.toggleClass('l1', !isMay)
 			.toggleClass('l2', isMay)
-			.text(isMay ? '⭐ LISTA 2: MAYORISTA' : '🏷️ LISTA 1: DETAL');
+			.text(isMay ? 'LISTA 2 · MAYORISTA' : 'LISTA 1 · DETAL');
 		if ($('#MaxPosSearchModal').hasClass('open')) {
 			MaxPosRenderSearchRows();
 		}
@@ -3176,7 +3239,7 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 	window.MaxPosUpdateRegisterPanel = function() {
 		var pl = String(place || '0');
 		var st = maxposSlotState[pl] || { lines: 0, total_ttc: 0, price_level: window.maxposActivePriceLevel || 1, customer: 'Consumidor Final' };
-		$('#maxpos-lcd-caja').text('🛒 ' + MaxPosPlaceLabel(pl));
+		$('#maxpos-lcd-caja').text(MaxPosPlaceLabel(pl));
 		$('#maxpos-lcd-total').text(MaxPosFormatCOP(st.total_ttc || 0));
 		$('#maxpos-lcd-count').text((st.lines || 0) + ((st.lines === 1) ? ' producto' : ' productos'));
 		$('#maxpos-lcd-customer').text(st.customer || 'Consumidor Final');
@@ -3184,7 +3247,7 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 		var $lines = $('.posinvoiceline');
 		var $aiBox = $('#maxpos-active-item-box').toggleClass('editing', !!window.maxposEditMode);
 		if (!$lines.length) {
-			$('#maxpos-ai-mode-lbl').text(window.maxposEditMode ? '✏️ MODO EDICIÓN' : 'PRODUCTO ACTIVO (sin Editar)');
+			$('#maxpos-ai-mode-lbl').text(window.maxposEditMode ? 'MODO EDICIÓN' : 'PRODUCTO ACTIVO');
 			$('#maxpos-ai-name').text('Escanea código de barras o pulsa F12');
 			$('#maxpos-ai-qty').text('—');
 			return;
@@ -3195,7 +3258,7 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 		var lbl = $cur.find('td:first').text().replace(/\s+/g, ' ').trim();
 		var q = parseFloat($cur.attr('data-qty')) || 1;
 		var isKg = parseInt($cur.attr('data-is-kg'), 10) === 1;
-		$('#maxpos-ai-mode-lbl').text(window.maxposEditMode ? '✏️ EDITANDO (usa ↑/↓ + Enter)' : 'ÚLTIMO PRODUCTO (cambia directo)');
+		$('#maxpos-ai-mode-lbl').text(window.maxposEditMode ? 'EDITANDO (↑/↓ + Enter)' : 'PRODUCTO ACTIVO');
 		$('#maxpos-ai-name').text(lbl || 'Producto');
 		$('#maxpos-ai-qty').text(q + (isKg ? ' kg' : ' und'));
 	};
@@ -4398,7 +4461,7 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 				'<span>✅ ' + MaxPosEscapeHtml(paySummary.ref) + ' (' + MaxPosEscapeHtml(paySummary.method) + ')</span>' +
 				'<span>Total: ' + MaxPosFormatCOP(paySummary.total) + '</span>' +
 				'<span>Recibido: ' + MaxPosFormatCOP(paySummary.received) + '</span>' +
-				'<span style="font-size:17px;color:#166534;">VUELTO: ' + MaxPosFormatCOP(paySummary.change) + '</span>'
+				'<span style="font-size:17px;color:#111111;">VUELTO: ' + MaxPosFormatCOP(paySummary.change) + '</span>'
 			).show();
 		} else {
 			$('#maxpos-receipt-title').text('🧾 Vista previa del ticket');
