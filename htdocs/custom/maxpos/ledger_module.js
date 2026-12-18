@@ -84,7 +84,7 @@ async function loadLedgerMonth() {
 	ymEl.value = ym;
 	lgSetSaveStatus('Cargando...', false);
 	try {
-		const r = await fetch('api_ledger.php?action=get_month&ym=' + encodeURIComponent(ym), { credentials: 'same-origin' });
+		const r = await fetch('api_ledger.php?action=get_month&ym=' + encodeURIComponent(ym) + '&token=' + encodeURIComponent(TOKEN), { credentials: 'same-origin' });
 		const data = await r.json();
 		if (!data.ok) {
 			showToast(data.error || 'No se pudo cargar el Cuaderno Contable.', 'err');
@@ -733,7 +733,7 @@ async function pullTpvIntoDay(day) {
 	if (!row) return;
 	lgSetSaveStatus('Leyendo TPV...', false);
 	try {
-		const r = await fetch('api_ledger.php?action=get_tpv_day&date=' + encodeURIComponent(row.date), { credentials: 'same-origin' });
+		const r = await fetch('api_ledger.php?action=get_tpv_day&date=' + encodeURIComponent(row.date) + '&token=' + encodeURIComponent(TOKEN), { credentials: 'same-origin' });
 		const data = await r.json();
 		if (!data.ok) { showToast(data.error || 'Error leyendo TPV.', 'err'); return; }
 		const tpv = data.tpv;
