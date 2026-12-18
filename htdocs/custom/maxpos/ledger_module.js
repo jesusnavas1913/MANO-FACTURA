@@ -1,11 +1,15 @@
 /**
- * Módulo Frontend: Cuaderno Contable Mensual (Formato tipo Excel)
- * Max Ahorro Mayorista — Capital del Negocio + Porcentaje 15% + Bold/Nequi/Efectivo/Base/Compras + Arqueo Global
+ * Módulo Frontend: Cuaderno Contable Mensual en Cuadrícula Editable Tipo Excel (Días 1 al 31)
+ * Max Ahorro Mayorista — Base, Efectivo, Bold, Nequi, Total Venta, Compras, Efectivo Negocio, 15%, Gastos y Saldo %
  */
 
 let LEDGER_DATA = null;
 let LEDGER_VIEW = 'full'; // 'full' | 'capital' | 'pct'
-let LEDGER_LAST_TPV = null;
+let LEDGER_SHEET = [];    // 1..daysInMonth rows in memory
+let LEDGER_DIRTY = {};    // dayNum => true if modified since last save
+let LEDGER_CFG_DIRTY = false;
+
+const LG_DOW = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 
 function lgNum(val) {
 	if (typeof val === 'number') return isNaN(val) ? 0 : val;
@@ -30,9 +34,22 @@ function lgRoundStep(val, step) {
 	return Math.round(val / st) * st;
 }
 
-function lgFmtInput(n) {
+function lgFmtCell(n) {
+	const v = Math.round(Number(n) || 0);
+	if (v === 0) return '';
+	return v.toLocaleString('es-CO');
+}
+
+function lgFmtRaw(n) {
 	const v = Math.round(Number(n) || 0);
 	return v === 0 ? '' : String(v);
+}
+
+function lgSetSaveStatus(text, isOk) {
+	const el = document.getElementById('lg-save-status');
+	if (!el) return;
+	el.textContent = text;
+	el.className = 'xl-save-pill no-print' + (isOk ? ' ok' : '');
 }
 
 function lgMonthShift(delta) {
@@ -48,8 +65,7 @@ function lgMonthShift(delta) {
 
 function lgSetCurrentMonth() {
 	const now = new Date();
-	const ym = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
-	document.getElementById('lg-month').value = ym;
+	document.getElementById('lg-month').value = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
 	loadLedgerMonth();
 }
 
@@ -59,80 +75,212 @@ function setLedgerView(view) {
 		const b = document.getElementById('lg-vbtn-' + v);
 		if (b) b.className = (v === view) ? 'btn btn-primary btn-sm' : 'btn btn-light btn-sm';
 	});
-	renderLedgerTable();
+	renderLedgerGrid();
 }
 
 async function loadLedgerMonth() {
 	const ymEl = document.getElementById('lg-month');
 	const ym = ymEl.value || (new Date().toISOString().slice(0, 7));
 	ymEl.value = ym;
+	lgSetSaveStatus('Cargando...', false);
 	try {
 		const r = await fetch('api_ledger.php?action=get_month&ym=' + encodeURIComponent(ym), { credentials: 'same-origin' });
 		const data = await r.json();
 		if (!data.ok) {
 			showToast(data.error || 'No se pudo cargar el Cuaderno Contable.', 'err');
+			lgSetSaveStatus('Error', false);
 			return;
 		}
 		LEDGER_DATA = data;
+		LEDGER_DIRTY = {};
+		LEDGER_CFG_DIRTY = false;
+		buildLedgerSheetFromData();
 		renderLedgerAll();
+		lgSetSaveStatus('Guardado ✓', true);
 	} catch (e) {
 		showToast('Error de conexión cargando Cuaderno Contable.', 'err');
+		lgSetSaveStatus('Sin conexión', false);
 	}
+}
+
+function buildLedgerSheetFromData() {
+	const d = LEDGER_DATA;
+	const parts = d.ym.split('-');
+	const year = parseInt(parts[0], 10);
+	const month = parseInt(parts[1], 10);
+	const daysInMonth = new Date(year, month, 0).getDate();
+
+	const byDay = {};
+	(d.rows || []).forEach(r => { byDay[r.day] = r; });
+
+	LEDGER_SHEET = [];
+	for (let day = 1; day <= daysInMonth; day++) {
+		const dateStr = d.ym + '-' + String(day).padStart(2, '0');
+		const dowIdx = new Date(year, month - 1, day).getDay();
+		const src = byDay[day];
+		LEDGER_SHEET.push({
+			day,
+			date: dateStr,
+			dow: LG_DOW[dowIdx],
+			isWeekend: (dowIdx === 0),
+			saved: !!src,
+			base_caja: src ? Number(src.base_caja || 0) : 0,
+			sales_cash: src ? Number(src.sales_cash || 0) : 0,
+			sales_bold: src ? Number(src.sales_bold || 0) : 0,
+			sales_nequi: src ? Number((src.sales_nequi || 0) + (src.sales_other || 0)) : 0,
+			purchases_total: src ? Number(src.purchases_total || 0) : 0,
+			purchases_note: src ? (src.purchases_note || '') : '',
+			capital_adjust: src ? Number(src.capital_adjust || 0) : 0,
+			pct_rate: src ? Number(src.pct_rate || d.config.default_pct) : Number(d.config.default_pct || 15),
+			pct_manual: src ? (src.pct_manual === 1) : false,
+			pct_amount: src ? Number(src.pct_amount || 0) : 0,
+			pct_expense: src ? Number(src.pct_expense || 0) : 0,
+			pct_expense_concept: src ? (src.pct_expense_concept || '') : '',
+			tpv_sales_total: src ? Number(src.tpv_sales_total || 0) : 0,
+			// computed
+			sales_total: 0,
+			business_balance: 0,
+			pct_balance: 0,
+			hasData: false,
+		});
+	}
+	recalcLedgerSheetInMemory();
+}
+
+function lgRowHasData(r) {
+	return (
+		Math.abs(r.base_caja) > 0.01 ||
+		Math.abs(r.sales_cash) > 0.01 ||
+		Math.abs(r.sales_bold) > 0.01 ||
+		Math.abs(r.sales_nequi) > 0.01 ||
+		Math.abs(r.purchases_total) > 0.01 ||
+		Math.abs(r.capital_adjust) > 0.01 ||
+		Math.abs(r.pct_expense) > 0.01 ||
+		(r.pct_manual && Math.abs(r.pct_amount) > 0.01) ||
+		(r.pct_expense_concept || '').trim() !== '' ||
+		(r.purchases_note || '').trim() !== ''
+	);
+}
+
+function recalcLedgerSheetInMemory() {
+	if (!LEDGER_DATA) return null;
+	const c = LEDGER_DATA.config;
+	const defPct = Number(c.default_pct || 15);
+	const rStep = parseInt(c.round_step, 10) || 100;
+
+	let runBus = Number(c.initial_business_cash || 0);
+	let runPct = Number(c.initial_pct_balance || 0);
+	let sumBase = 0, latestBase = 0, sumCash = 0, sumBold = 0, sumNequi = 0, sumSales = 0;
+	let sumPurchases = 0, sumCapAdj = 0, sumPct = 0, sumExp = 0, activeDays = 0;
+
+	for (let i = 0; i < LEDGER_SHEET.length; i++) {
+		const r = LEDGER_SHEET[i];
+		r.sales_total = Math.round((r.sales_cash + r.sales_bold + r.sales_nequi) * 100) / 100;
+		if (!r.pct_manual) {
+			r.pct_rate = defPct;
+			r.pct_amount = r.sales_total > 0 ? lgRoundStep(r.sales_total * (defPct / 100), rStep) : 0;
+		}
+		r.hasData = lgRowHasData(r);
+		if (r.hasData) {
+			runBus = Math.round((runBus + r.sales_total - r.purchases_total - r.pct_amount + r.capital_adjust) * 100) / 100;
+			runPct = Math.round((runPct + r.pct_amount - r.pct_expense) * 100) / 100;
+			activeDays++;
+			if (r.base_caja > 0) latestBase = r.base_caja;
+			sumBase += r.base_caja;
+			sumCash += r.sales_cash;
+			sumBold += r.sales_bold;
+			sumNequi += r.sales_nequi;
+			sumSales += r.sales_total;
+			sumPurchases += r.purchases_total;
+			sumCapAdj += r.capital_adjust;
+			sumPct += r.pct_amount;
+			sumExp += r.pct_expense;
+		}
+		r.business_balance = runBus;
+		r.pct_balance = runPct;
+	}
+
+	const prevTotals = LEDGER_DATA.totals || {};
+	const cxc = Number(prevTotals.cxc_pending || 0);
+	const cxp = Number(prevTotals.cxp_pending || 0);
+	const effBase = Number(c.real_base_held || 0) > 0 ? Number(c.real_base_held) : latestBase;
+
+	LEDGER_DATA.totals = {
+		days_count: activeDays,
+		sum_base: sumBase,
+		latest_base: latestBase,
+		effective_base: effBase,
+		sum_sales_cash: sumCash,
+		sum_sales_bold: sumBold,
+		sum_sales_nequi: sumNequi,
+		sum_sales_other: 0,
+		sum_sales_total: sumSales,
+		sum_purchases: sumPurchases,
+		sum_capital_adjust: sumCapAdj,
+		sum_pct_amount: sumPct,
+		sum_pct_expense: sumExp,
+		final_business_cash: runBus,
+		final_pct_balance: runPct,
+		combined_business_pct: runBus + runPct,
+		combined_with_base: runBus + runPct + effBase,
+		cxc_pending: cxc,
+		cxp_pending: cxp,
+		net_liquid_worth: runBus + runPct + cxc - cxp,
+		avg_daily_sales: activeDays > 0 ? Math.round(sumSales / activeDays) : 0,
+		purchase_to_sales_pct: sumSales > 0 ? Math.round((sumPurchases / sumSales) * 1000) / 10 : 0,
+	};
+	return LEDGER_DATA.totals;
 }
 
 function renderLedgerAll() {
 	const d = LEDGER_DATA;
 	if (!d) return;
-	const t = d.totals;
 	const c = d.config;
 
-	// Título del mes
 	const lbl = document.getElementById('lg-month-title');
 	if (lbl) lbl.textContent = d.month_label;
 
-	// KPIs superiores
-	document.getElementById('lg-k-sales').textContent = cop(t.sum_sales_total);
-	document.getElementById('lg-k-sales-sub').textContent = `Efectivo: ${cop(t.sum_sales_cash)} · Bold: ${cop(t.sum_sales_bold)} · Nequi: ${cop(t.sum_sales_nequi + t.sum_sales_other)}`;
-	document.getElementById('lg-k-purchases').textContent = cop(t.sum_purchases);
-	document.getElementById('lg-k-purchases-sub').textContent = `${t.purchase_to_sales_pct}% sobre ventas · Prom. venta/día: ${cop(t.avg_daily_sales)}`;
-	document.getElementById('lg-k-business').textContent = cop(t.final_business_cash);
-	document.getElementById('lg-k-business-sub').textContent = `Inicial: ${cop(c.initial_business_cash)} + Ventas - Compras - %`;
-	document.getElementById('lg-k-pct').textContent = cop(t.final_pct_balance);
-	document.getElementById('lg-k-pct-sub').textContent = `Ganado (${c.default_pct}%): ${cop(t.sum_pct_amount)} · Gastos: ${cop(t.sum_pct_expense)}`;
-	document.getElementById('lg-k-combined').textContent = cop(t.combined_business_pct);
-	document.getElementById('lg-k-combined-sub').textContent = `Negocio + % · Fiado CxC: ${cop(t.cxc_pending)} · CxP: ${cop(t.cxp_pending)}`;
-
-	// Configuración inicial del mes
-	document.getElementById('lg-init-bus').value = Math.round(c.initial_business_cash);
-	document.getElementById('lg-init-pct').value = Math.round(c.initial_pct_balance);
 	document.getElementById('lg-def-pct').value = c.default_pct;
 	document.getElementById('lg-round-step').value = String(c.round_step || 100);
 
-	// Botón traer saldo mes anterior
 	const prevBtn = document.getElementById('lg-carry-prev-btn');
 	if (d.prev_month) {
 		prevBtn.style.display = 'inline-flex';
-		prevBtn.textContent = `Traer saldo de ${d.prev_month.label} (${cop(d.prev_month.business_balance)})`;
+		prevBtn.textContent = `Traer ${d.prev_month.label} (${cop(d.prev_month.business_balance)})`;
 	} else {
 		prevBtn.style.display = 'none';
 	}
 
-	// Arqueo Global ("¿Dónde está toda mi plata?")
-	document.getElementById('lg-real-cash').value = Math.round(c.real_cash_held);
-	document.getElementById('lg-real-bold').value = Math.round(c.real_bold_held);
-	document.getElementById('lg-real-nequi').value = Math.round(c.real_nequi_held);
-	document.getElementById('lg-real-base').value = Math.round(c.real_base_held);
-	recalcLedgerGlobalArqueo();
+	document.getElementById('lg-real-cash').value = Math.round(c.real_cash_held || 0) || '';
+	document.getElementById('lg-real-bold').value = Math.round(c.real_bold_held || 0) || '';
+	document.getElementById('lg-real-nequi').value = Math.round(c.real_nequi_held || 0) || '';
+	const baseHold = Math.round(c.real_base_held || d.totals.latest_base || 0);
+	document.getElementById('lg-real-base').value = baseHold || '';
 
-	// Ajustar selector de fecha del formulario al mes seleccionado si está fuera del mes
-	const dtEl = document.getElementById('lg-f-date');
-	if (!dtEl.value || dtEl.value.slice(0, 7) !== d.ym) {
-		const todayYm = new Date().toISOString().slice(0, 7);
-		dtEl.value = (d.ym === todayYm) ? new Date().toISOString().slice(0, 10) : (d.ym + '-01');
-	}
-	document.getElementById('lg-f-pct-rate').value = c.default_pct;
-	recalcLedgerFormPreview();
-	renderLedgerTable();
+	updateLedgerKpisAndArqueo();
+	renderLedgerGrid();
+}
+
+function updateLedgerKpisAndArqueo() {
+	if (!LEDGER_DATA) return;
+	const t = LEDGER_DATA.totals;
+	const c = LEDGER_DATA.config;
+
+	document.getElementById('lg-k-sales').textContent = cop(t.sum_sales_total);
+	document.getElementById('lg-k-sales-sub').textContent = `Efectivo: ${cop(t.sum_sales_cash)} · Bold: ${cop(t.sum_sales_bold)} · Nequi: ${cop(t.sum_sales_nequi)}`;
+	document.getElementById('lg-k-purchases').textContent = cop(t.sum_purchases);
+	document.getElementById('lg-k-purchases-sub').textContent = `${t.purchase_to_sales_pct}% s/ventas · Prom/día: ${cop(t.avg_daily_sales)}`;
+	document.getElementById('lg-k-business').textContent = cop(t.final_business_cash);
+	document.getElementById('lg-k-business-sub').textContent = `Inicial: ${cop(c.initial_business_cash)} + Ventas - Compras - %`;
+	document.getElementById('lg-k-pct').textContent = cop(t.final_pct_balance);
+	document.getElementById('lg-k-pct-sub').textContent = `Ganado (${c.default_pct}%): ${cop(t.sum_pct_amount)} · Gastos: ${cop(t.sum_pct_expense)}`;
+
+	const baseInputVal = lgNum(document.getElementById('lg-real-base').value);
+	const effBase = baseInputVal > 0 ? baseInputVal : (t.latest_base || 0);
+	document.getElementById('lg-k-combined').textContent = cop(t.final_business_cash + t.final_pct_balance + effBase);
+	document.getElementById('lg-k-combined-sub').textContent = `Base: ${cop(effBase)} · Fiado CxC: ${cop(t.cxc_pending)} · CxP: ${cop(t.cxp_pending)}`;
+
+	recalcLedgerGlobalArqueo();
 }
 
 function recalcLedgerGlobalArqueo() {
@@ -174,141 +322,503 @@ function recalcLedgerGlobalArqueo() {
 	document.getElementById('lg-health-net').textContent = cop(t.net_liquid_worth);
 }
 
-function recalcLedgerFormPreview() {
-	const sCash = lgNum(document.getElementById('lg-f-cash').value);
-	const sBold = lgNum(document.getElementById('lg-f-bold').value);
-	const sNequi = lgNum(document.getElementById('lg-f-nequi').value);
-	const sTotal = sCash + sBold + sNequi;
+/* ==================== RENDERIZADO DE LA CUADRÍCULA EXCEL ==================== */
 
-	const purchases = lgNum(document.getElementById('lg-f-purchases').value);
-	const capAdj = lgNum(document.getElementById('lg-f-capadj').value);
-	const pctRate = lgNum(document.getElementById('lg-f-pct-rate').value || (LEDGER_DATA ? LEDGER_DATA.config.default_pct : 15));
-	const pctManual = document.getElementById('lg-f-pct-manual').checked;
-	const roundStep = LEDGER_DATA ? (LEDGER_DATA.config.round_step || 100) : 100;
+function renderLedgerGrid() {
+	const thead = document.getElementById('lg-thead');
+	const tbody = document.getElementById('lg-tbody');
+	if (!LEDGER_DATA || !thead || !tbody) return;
 
-	const pctEl = document.getElementById('lg-f-pct-amt');
-	let pctVal = 0;
-	if (pctManual) {
-		pctEl.readOnly = false;
-		pctVal = lgNum(pctEl.value);
-	} else {
-		pctEl.readOnly = true;
-		pctVal = lgRoundStep(sTotal * (pctRate / 100), roundStep);
-		pctEl.value = pctVal > 0 ? Math.round(pctVal) : '';
+	const c = LEDGER_DATA.config;
+	const t = LEDGER_DATA.totals;
+	const onlyActive = document.getElementById('lg-only-active') && document.getElementById('lg-only-active').checked;
+	const todayIso = new Date().toISOString().slice(0, 10);
+
+	const visibleRows = onlyActive ? LEDGER_SHEET.filter(r => r.hasData) : LEDGER_SHEET;
+
+	if (LEDGER_VIEW === 'capital') {
+		thead.innerHTML = `
+			<tr class="xl-grp-row">
+				<th>FECHA</th>
+				<th colspan="5">CUADERNO CAPITAL DEL NEGOCIO (IGUAL A FOTO 2: VENTA - COMPRA - ${c.default_pct}% = EFECTIVO NEGOCIO)</th>
+			</tr>
+			<tr class="xl-col-row">
+				<th>Día</th>
+				<th>Venta (Efect.+Bold+Nequi)</th>
+				<th>Compra (Surtido)</th>
+				<th>Ajuste Cap.</th>
+				<th>Porcentaje (-${c.default_pct}%)</th>
+				<th>Efectivo del Negocio</th>
+			</tr>`;
+
+		let html = `<tr class="xl-init-row">
+			<td class="xl-day-cell">INI</td>
+			<td colspan="4" style="padding:4px 8px;color:#52525b;">Saldo Inicial de Efectivo del Negocio (edita aquí):</td>
+			<td><input type="text" inputmode="numeric" class="xl-in" style="font-weight:900;" data-init="bus" value="${lgFmtCell(c.initial_business_cash)}" onfocus="lgInitFocus(this,'bus')" oninput="lgInitInput(this,'bus')" onblur="lgInitBlur(this,'bus')" onkeydown="lgInitKey(event,this,'bus')"></td>
+		</tr>`;
+
+		visibleRows.forEach(r => {
+			const cls = (r.date === todayIso ? 'xl-today ' : '') + (r.isWeekend ? 'xl-weekend' : '');
+			html += `<tr class="${cls}" data-day="${r.day}">
+				<td class="xl-day-cell"><div class="xl-day-inner"><span>${r.day} <span class="xl-dow">${r.dow}</span></span><button type="button" class="xl-tpv-mini no-print" onclick="pullTpvIntoDay(${r.day})" title="Traer ventas y compras del TPV">TPV</button></div></td>
+				<td><input type="text" inputmode="numeric" class="xl-in" data-day="${r.day}" data-col="sales_cash" value="${lgFmtCell(r.sales_total)}" onfocus="lgCellFocus(this)" oninput="lgCellInput(this)" onblur="lgCellBlur(this)" onkeydown="lgCellKey(event,this)" title="Si tienes Bold/Nequi, edítalos en Cuadrícula Completa"></td>
+				<td><input type="text" inputmode="numeric" class="xl-in" data-day="${r.day}" data-col="purchases_total" value="${lgFmtCell(r.purchases_total)}" onfocus="lgCellFocus(this)" oninput="lgCellInput(this)" onblur="lgCellBlur(this)" onkeydown="lgCellKey(event,this)"></td>
+				<td><input type="text" inputmode="numeric" class="xl-in" data-day="${r.day}" data-col="capital_adjust" value="${lgFmtCell(r.capital_adjust)}" onfocus="lgCellFocus(this)" oninput="lgCellInput(this)" onblur="lgCellBlur(this)" onkeydown="lgCellKey(event,this)"></td>
+				<td class="xl-calc ${r.hasData ? '' : 'xl-dim'}" data-calc-day="${r.day}" data-calc="pct">${r.hasData ? '-' + lgFmtCell(r.pct_amount) : '—'}</td>
+				<td class="xl-bal ${r.hasData ? '' : 'xl-dim'} ${r.business_balance < 0 ? 'xl-neg' : ''}" data-calc-day="${r.day}" data-calc="bus">${r.hasData ? lgFmtCell(r.business_balance) : '—'}</td>
+			</tr>`;
+		});
+
+		html += `<tr class="xl-tot-row">
+			<td>TOTAL</td>
+			<td style="text-align:right;" id="lg-tot-sales">${cop(t.sum_sales_total)}</td>
+			<td style="text-align:right;" id="lg-tot-pur">${cop(t.sum_purchases)}</td>
+			<td style="text-align:right;" id="lg-tot-adj">${cop(t.sum_capital_adjust)}</td>
+			<td style="text-align:right;" id="lg-tot-pct">-${cop(t.sum_pct_amount)}</td>
+			<td style="text-align:right;" id="lg-tot-bus">${cop(t.final_business_cash)}</td>
+		</tr>`;
+		tbody.innerHTML = html;
+		return;
 	}
 
-	const pctExp = lgNum(document.getElementById('lg-f-exp').value);
-	const netBusDelta = sTotal - purchases - pctVal + capAdj;
-	const netPctDelta = pctVal - pctExp;
+	if (LEDGER_VIEW === 'pct') {
+		thead.innerHTML = `
+			<tr class="xl-grp-row">
+				<th>FECHA</th>
+				<th colspan="5">CUADERNO PORCENTAJE Y GASTOS (IGUAL A FOTO 1: ${c.default_pct}% - GASTOS = SALDO)</th>
+			</tr>
+			<tr class="xl-col-row">
+				<th>Día</th>
+				<th>Venta del Día</th>
+				<th>Porcentaje (${c.default_pct}%)</th>
+				<th>Concepto Gasto</th>
+				<th>Gasto (-)</th>
+				<th>Saldo Porcentaje</th>
+			</tr>`;
 
-	document.getElementById('lg-f-total-disp').textContent = cop(sTotal);
-	const prevInfo = document.getElementById('lg-f-live-summary');
-	if (prevInfo) {
-		let txt = `Efectivo Negocio hoy: ${netBusDelta >= 0 ? '+' : '-'}${cop(Math.abs(netBusDelta))}  ·  Porcentaje hoy: ${cop(pctVal)}  ·  Neto %: ${netPctDelta >= 0 ? '+' : '-'}${cop(Math.abs(netPctDelta))}`;
-		if (LEDGER_LAST_TPV && LEDGER_LAST_TPV.sales_total > 0) {
-			const diffTpv = Math.round(sTotal - LEDGER_LAST_TPV.sales_total);
-			txt += `  ·  TPV del día: ${cop(LEDGER_LAST_TPV.sales_total)} (${diffTpv === 0 ? 'Cuadra exacto' : (diffTpv > 0 ? 'Sobra ' + cop(diffTpv) : 'Falta ' + cop(Math.abs(diffTpv)))})`;
-		}
-		prevInfo.textContent = txt;
-	}
-}
+		let html = `<tr class="xl-init-row">
+			<td class="xl-day-cell">INI</td>
+			<td colspan="4" style="padding:4px 8px;color:#52525b;">Saldo Inicial del Porcentaje (edita aquí):</td>
+			<td><input type="text" inputmode="numeric" class="xl-in" style="font-weight:900;" data-init="pct" value="${lgFmtCell(c.initial_pct_balance)}" onfocus="lgInitFocus(this,'pct')" oninput="lgInitInput(this,'pct')" onblur="lgInitBlur(this,'pct')" onkeydown="lgInitKey(event,this,'pct')"></td>
+		</tr>`;
 
-function clearLedgerForm(keepDate) {
-	if (!keepDate && LEDGER_DATA) {
-		const todayYm = new Date().toISOString().slice(0, 7);
-		document.getElementById('lg-f-date').value = (LEDGER_DATA.ym === todayYm) ? new Date().toISOString().slice(0, 10) : (LEDGER_DATA.ym + '-01');
+		visibleRows.forEach(r => {
+			const cls = (r.date === todayIso ? 'xl-today ' : '') + (r.isWeekend ? 'xl-weekend' : '');
+			html += `<tr class="${cls}" data-day="${r.day}">
+				<td class="xl-day-cell"><div class="xl-day-inner"><span>${r.day} <span class="xl-dow">${r.dow}</span></span><button type="button" class="xl-tpv-mini no-print" onclick="pullTpvIntoDay(${r.day})">TPV</button></div></td>
+				<td class="xl-calc ${r.hasData ? '' : 'xl-dim'}" data-calc-day="${r.day}" data-calc="sales">${r.hasData ? lgFmtCell(r.sales_total) : '—'}</td>
+				<td><input type="text" inputmode="numeric" class="xl-in ${r.pct_manual ? 'xl-pct-manual' : ''}" data-day="${r.day}" data-col="pct_amount" value="${lgFmtCell(r.pct_amount)}" onfocus="lgCellFocus(this)" oninput="lgCellInput(this)" onblur="lgCellBlur(this)" onkeydown="lgCellKey(event,this)" ondblclick="lgResetPctAuto(${r.day})" title="Doble clic para volver a automático (${c.default_pct}%)"></td>
+				<td><input type="text" class="xl-in xl-txt" list="lg-exp-presets" data-day="${r.day}" data-col="pct_expense_concept" value="${esc(r.pct_expense_concept)}" placeholder="" oninput="lgCellInput(this)" onblur="lgCellBlur(this)" onkeydown="lgCellKey(event,this)"></td>
+				<td><input type="text" inputmode="numeric" class="xl-in" data-day="${r.day}" data-col="pct_expense" value="${lgFmtCell(r.pct_expense)}" onfocus="lgCellFocus(this)" oninput="lgCellInput(this)" onblur="lgCellBlur(this)" onkeydown="lgCellKey(event,this)"></td>
+				<td class="xl-bal ${r.hasData ? '' : 'xl-dim'} ${r.pct_balance < 0 ? 'xl-neg' : ''}" data-calc-day="${r.day}" data-calc="pctbal">${r.hasData ? lgFmtCell(r.pct_balance) : '—'}</td>
+			</tr>`;
+		});
+
+		html += `<tr class="xl-tot-row">
+			<td>TOTAL</td>
+			<td style="text-align:right;" id="lg-tot-sales">${cop(t.sum_sales_total)}</td>
+			<td style="text-align:right;" id="lg-tot-pct">${cop(t.sum_pct_amount)}</td>
+			<td>Saldo Libre Final -></td>
+			<td style="text-align:right;" id="lg-tot-exp">-${cop(t.sum_pct_expense)}</td>
+			<td style="text-align:right;" id="lg-tot-pctbal">${cop(t.final_pct_balance)}</td>
+		</tr>`;
+		tbody.innerHTML = html;
+		return;
 	}
-	['lg-f-base', 'lg-f-cash', 'lg-f-bold', 'lg-f-nequi', 'lg-f-purchases', 'lg-f-purnote', 'lg-f-capadj', 'lg-f-pct-amt', 'lg-f-exp', 'lg-f-exp-concept'].forEach(id => {
-		const el = document.getElementById(id);
-		if (el) el.value = '';
+
+	// ===== VISTA COMPLETA: CUADRÍCULA EXCEL CON TODAS LAS COLUMNAS AMARRADAS =====
+	thead.innerHTML = `
+		<tr class="xl-grp-row">
+			<th>FECHA</th>
+			<th colspan="5">CAJA DEL DÍA (SUMA AUTOMÁTICA)</th>
+			<th colspan="3">CAPITAL DEL NEGOCIO (FOTO 2)</th>
+			<th colspan="4">PORCENTAJE ${c.default_pct}% Y GASTOS (FOTO 1)</th>
+		</tr>
+		<tr class="xl-col-row">
+			<th>Día</th>
+			<th>Base</th>
+			<th>Efectivo</th>
+			<th>Bold</th>
+			<th>Nequi</th>
+			<th>Total Venta</th>
+			<th>Compras</th>
+			<th>Ajuste</th>
+			<th>Efectivo Negocio</th>
+			<th>% (${c.default_pct}%)</th>
+			<th>Gasto %</th>
+			<th>Concepto Gasto</th>
+			<th>Saldo %</th>
+		</tr>`;
+
+	let html = `<tr class="xl-init-row">
+		<td class="xl-day-cell">INI</td>
+		<td colspan="7" style="padding:4px 8px;color:#52525b;">Saldos iniciales con que arranca ${esc(LEDGER_DATA.month_label)} (edita directo aquí):</td>
+		<td><input type="text" inputmode="numeric" class="xl-in" style="font-weight:900;" data-init="bus" value="${lgFmtCell(c.initial_business_cash)}" onfocus="lgInitFocus(this,'bus')" oninput="lgInitInput(this,'bus')" onblur="lgInitBlur(this,'bus')" onkeydown="lgInitKey(event,this,'bus')" title="Efectivo inicial del negocio"></td>
+		<td colspan="3" style="padding:4px 8px;text-align:right;color:#52525b;font-size:11.5px;">Saldo Inicial % →</td>
+		<td><input type="text" inputmode="numeric" class="xl-in" style="font-weight:900;" data-init="pct" value="${lgFmtCell(c.initial_pct_balance)}" onfocus="lgInitFocus(this,'pct')" oninput="lgInitInput(this,'pct')" onblur="lgInitBlur(this,'pct')" onkeydown="lgInitKey(event,this,'pct')" title="Saldo inicial del porcentaje"></td>
+	</tr>`;
+
+	visibleRows.forEach(r => {
+		const cls = (r.date === todayIso ? 'xl-today ' : '') + (r.isWeekend ? 'xl-weekend' : '');
+		html += `<tr class="${cls}" data-day="${r.day}">
+			<td class="xl-day-cell"><div class="xl-day-inner"><span>${r.day} <span class="xl-dow">${r.dow}</span></span><button type="button" class="xl-tpv-mini no-print" onclick="pullTpvIntoDay(${r.day})" title="Traer Base, Efectivo, Bold, Nequi y Compras del TPV">TPV</button></div></td>
+			<td><input type="text" inputmode="numeric" class="xl-in" data-day="${r.day}" data-col="base_caja" value="${lgFmtCell(r.base_caja)}" onfocus="lgCellFocus(this)" oninput="lgCellInput(this)" onblur="lgCellBlur(this)" onkeydown="lgCellKey(event,this)"></td>
+			<td><input type="text" inputmode="numeric" class="xl-in" data-day="${r.day}" data-col="sales_cash" value="${lgFmtCell(r.sales_cash)}" onfocus="lgCellFocus(this)" oninput="lgCellInput(this)" onblur="lgCellBlur(this)" onkeydown="lgCellKey(event,this)"></td>
+			<td><input type="text" inputmode="numeric" class="xl-in" data-day="${r.day}" data-col="sales_bold" value="${lgFmtCell(r.sales_bold)}" onfocus="lgCellFocus(this)" oninput="lgCellInput(this)" onblur="lgCellBlur(this)" onkeydown="lgCellKey(event,this)"></td>
+			<td><input type="text" inputmode="numeric" class="xl-in" data-day="${r.day}" data-col="sales_nequi" value="${lgFmtCell(r.sales_nequi)}" onfocus="lgCellFocus(this)" oninput="lgCellInput(this)" onblur="lgCellBlur(this)" onkeydown="lgCellKey(event,this)"></td>
+			<td class="xl-calc ${r.hasData ? '' : 'xl-dim'}" data-calc-day="${r.day}" data-calc="sales">${r.hasData ? lgFmtCell(r.sales_total) : '—'}</td>
+			<td><input type="text" inputmode="numeric" class="xl-in" data-day="${r.day}" data-col="purchases_total" value="${lgFmtCell(r.purchases_total)}" onfocus="lgCellFocus(this)" oninput="lgCellInput(this)" onblur="lgCellBlur(this)" onkeydown="lgCellKey(event,this)"></td>
+			<td><input type="text" inputmode="numeric" class="xl-in" data-day="${r.day}" data-col="capital_adjust" value="${lgFmtCell(r.capital_adjust)}" onfocus="lgCellFocus(this)" oninput="lgCellInput(this)" onblur="lgCellBlur(this)" onkeydown="lgCellKey(event,this)" title="Solo si inyectas o sacas capital aparte"></td>
+			<td class="xl-bal ${r.hasData ? '' : 'xl-dim'} ${r.business_balance < 0 ? 'xl-neg' : ''}" data-calc-day="${r.day}" data-calc="bus">${r.hasData ? lgFmtCell(r.business_balance) : '—'}</td>
+			<td><input type="text" inputmode="numeric" class="xl-in ${r.pct_manual ? 'xl-pct-manual' : ''}" data-day="${r.day}" data-col="pct_amount" value="${lgFmtCell(r.pct_amount)}" onfocus="lgCellFocus(this)" oninput="lgCellInput(this)" onblur="lgCellBlur(this)" onkeydown="lgCellKey(event,this)" ondblclick="lgResetPctAuto(${r.day})" title="Automático ${c.default_pct}%. Puedes editarlo manual o hacer doble clic para volver a automático"></td>
+			<td><input type="text" inputmode="numeric" class="xl-in" data-day="${r.day}" data-col="pct_expense" value="${lgFmtCell(r.pct_expense)}" onfocus="lgCellFocus(this)" oninput="lgCellInput(this)" onblur="lgCellBlur(this)" onkeydown="lgCellKey(event,this)"></td>
+			<td><input type="text" class="xl-in xl-txt" list="lg-exp-presets" data-day="${r.day}" data-col="pct_expense_concept" value="${esc(r.pct_expense_concept)}" oninput="lgCellInput(this)" onblur="lgCellBlur(this)" onkeydown="lgCellKey(event,this)"></td>
+			<td class="xl-bal ${r.hasData ? '' : 'xl-dim'} ${r.pct_balance < 0 ? 'xl-neg' : ''}" data-calc-day="${r.day}" data-calc="pctbal">${r.hasData ? lgFmtCell(r.pct_balance) : '—'}</td>
+		</tr>`;
 	});
-	document.getElementById('lg-f-pct-manual').checked = false;
-	if (LEDGER_DATA) document.getElementById('lg-f-pct-rate').value = LEDGER_DATA.config.default_pct;
-	LEDGER_LAST_TPV = null;
-	recalcLedgerFormPreview();
+
+	html += `<tr class="xl-tot-row">
+		<td>TOTAL</td>
+		<td style="text-align:right;" id="lg-tot-base">${t.latest_base > 0 ? cop(t.latest_base) : '—'}</td>
+		<td style="text-align:right;" id="lg-tot-cash">${cop(t.sum_sales_cash)}</td>
+		<td style="text-align:right;" id="lg-tot-bold">${cop(t.sum_sales_bold)}</td>
+		<td style="text-align:right;" id="lg-tot-nequi">${cop(t.sum_sales_nequi)}</td>
+		<td style="text-align:right;" id="lg-tot-sales">${cop(t.sum_sales_total)}</td>
+		<td style="text-align:right;" id="lg-tot-pur">${cop(t.sum_purchases)}</td>
+		<td style="text-align:right;" id="lg-tot-adj">${t.sum_capital_adjust ? cop(t.sum_capital_adjust) : '—'}</td>
+		<td style="text-align:right;" id="lg-tot-bus">${cop(t.final_business_cash)}</td>
+		<td style="text-align:right;" id="lg-tot-pct">${cop(t.sum_pct_amount)}</td>
+		<td style="text-align:right;" id="lg-tot-exp">-${cop(t.sum_pct_expense)}</td>
+		<td style="text-align:right;font-size:11px;color:#d4d4d8;">Saldo Final →</td>
+		<td style="text-align:right;" id="lg-tot-pctbal">${cop(t.final_pct_balance)}</td>
+	</tr>`;
+
+	tbody.innerHTML = html;
 }
 
-function editLedgerRow(dateStr) {
-	if (!LEDGER_DATA) return;
-	const row = (LEDGER_DATA.rows || []).find(r => r.date === dateStr);
+/**
+ * Actualiza solo las celdas calculadas (fórmulas y totales) sin perder el foco del teclado.
+ */
+function refreshCalculatedCellsOnly() {
+	const t = recalcLedgerSheetInMemory();
+	if (!t) return;
+	const activeEl = document.activeElement;
+
+	for (let i = 0; i < LEDGER_SHEET.length; i++) {
+		const r = LEDGER_SHEET[i];
+		const cSales = document.querySelector(`[data-calc-day="${r.day}"][data-calc="sales"]`);
+		if (cSales) {
+			cSales.textContent = r.hasData ? lgFmtCell(r.sales_total) : '—';
+			cSales.classList.toggle('xl-dim', !r.hasData);
+		}
+		const cBus = document.querySelector(`[data-calc-day="${r.day}"][data-calc="bus"]`);
+		if (cBus) {
+			cBus.textContent = r.hasData ? lgFmtCell(r.business_balance) : '—';
+			cBus.classList.toggle('xl-dim', !r.hasData);
+			cBus.classList.toggle('xl-neg', r.business_balance < 0);
+		}
+		const cPct = document.querySelector(`[data-calc-day="${r.day}"][data-calc="pct"]`);
+		if (cPct) {
+			cPct.textContent = r.hasData ? '-' + lgFmtCell(r.pct_amount) : '—';
+			cPct.classList.toggle('xl-dim', !r.hasData);
+		}
+		const cPctBal = document.querySelector(`[data-calc-day="${r.day}"][data-calc="pctbal"]`);
+		if (cPctBal) {
+			cPctBal.textContent = r.hasData ? lgFmtCell(r.pct_balance) : '—';
+			cPctBal.classList.toggle('xl-dim', !r.hasData);
+			cPctBal.classList.toggle('xl-neg', r.pct_balance < 0);
+		}
+		// Actualizar celda % si es automática y el usuario no está escribiendo en ella
+		const pctInp = document.querySelector(`input[data-day="${r.day}"][data-col="pct_amount"]`);
+		if (pctInp && pctInp !== activeEl && !r.pct_manual) {
+			pctInp.value = lgFmtCell(r.pct_amount);
+			pctInp.classList.remove('xl-pct-manual');
+		}
+	}
+
+	const setTxt = (id, val) => { const e = document.getElementById(id); if (e) e.textContent = val; };
+	setTxt('lg-tot-base', t.latest_base > 0 ? cop(t.latest_base) : '—');
+	setTxt('lg-tot-cash', cop(t.sum_sales_cash));
+	setTxt('lg-tot-bold', cop(t.sum_sales_bold));
+	setTxt('lg-tot-nequi', cop(t.sum_sales_nequi));
+	setTxt('lg-tot-sales', cop(t.sum_sales_total));
+	setTxt('lg-tot-pur', cop(t.sum_purchases));
+	setTxt('lg-tot-adj', t.sum_capital_adjust ? cop(t.sum_capital_adjust) : '—');
+	setTxt('lg-tot-bus', cop(t.final_business_cash));
+	setTxt('lg-tot-pct', LEDGER_VIEW === 'capital' ? '-' + cop(t.sum_pct_amount) : cop(t.sum_pct_amount));
+	setTxt('lg-tot-exp', '-' + cop(t.sum_pct_expense));
+	setTxt('lg-tot-pctbal', cop(t.final_pct_balance));
+
+	updateLedgerKpisAndArqueo();
+}
+
+/* ==================== INTERACCIÓN EXCEL (EDITAR, ENTER, FLECHAS, AUTO-GUARDADO) ==================== */
+
+function lgCellFocus(inp) {
+	const day = parseInt(inp.dataset.day, 10);
+	const col = inp.dataset.col;
+	const row = LEDGER_SHEET[day - 1];
+	if (!row || col === 'pct_expense_concept') return;
+	const val = (LEDGER_VIEW === 'capital' && col === 'sales_cash') ? row.sales_total : row[col];
+	inp.value = lgFmtRaw(val);
+	setTimeout(() => inp.select(), 0);
+}
+
+function lgCellInput(inp) {
+	const day = parseInt(inp.dataset.day, 10);
+	const col = inp.dataset.col;
+	const row = LEDGER_SHEET[day - 1];
 	if (!row) return;
-	document.getElementById('lg-f-date').value = row.date;
-	document.getElementById('lg-f-base').value = lgFmtInput(row.base_caja);
-	document.getElementById('lg-f-cash').value = lgFmtInput(row.sales_cash);
-	document.getElementById('lg-f-bold').value = lgFmtInput(row.sales_bold);
-	document.getElementById('lg-f-nequi').value = lgFmtInput(row.sales_nequi + row.sales_other);
-	document.getElementById('lg-f-purchases').value = lgFmtInput(row.purchases_total);
-	document.getElementById('lg-f-purnote').value = row.purchases_note || '';
-	document.getElementById('lg-f-capadj').value = lgFmtInput(row.capital_adjust);
-	document.getElementById('lg-f-pct-rate').value = row.pct_rate;
-	document.getElementById('lg-f-pct-manual').checked = (row.pct_manual === 1);
-	document.getElementById('lg-f-pct-amt').value = lgFmtInput(row.pct_amount);
-	document.getElementById('lg-f-exp').value = lgFmtInput(row.pct_expense);
-	document.getElementById('lg-f-exp-concept').value = row.pct_expense_concept || '';
-	LEDGER_LAST_TPV = row.tpv_sales_total > 0 ? { sales_total: row.tpv_sales_total } : null;
-	recalcLedgerFormPreview();
-	document.getElementById('lg-entry-card').scrollIntoView({ behavior: 'smooth', block: 'center' });
-	document.getElementById('lg-f-cash').focus();
+
+	if (col === 'pct_expense_concept') {
+		row.pct_expense_concept = inp.value;
+	} else if (col === 'pct_amount') {
+		const rawTrim = (inp.value || '').trim();
+		if (rawTrim === '') {
+			row.pct_manual = false;
+			inp.classList.remove('xl-pct-manual');
+		} else {
+			row.pct_manual = true;
+			row.pct_amount = lgNum(rawTrim);
+			inp.classList.add('xl-pct-manual');
+		}
+	} else if (LEDGER_VIEW === 'capital' && col === 'sales_cash') {
+		row.sales_cash = lgNum(inp.value);
+		row.sales_bold = 0;
+		row.sales_nequi = 0;
+	} else {
+		row[col] = lgNum(inp.value);
+	}
+	LEDGER_DIRTY[day] = true;
+	lgSetSaveStatus('Sin guardar...', false);
+	refreshCalculatedCellsOnly();
 }
 
-async function pullTpvForLedgerDate(customDate) {
-	const dt = customDate || document.getElementById('lg-f-date').value;
-	if (!dt) { showToast('Selecciona primero la fecha.', 'err'); return; }
-	if (customDate) document.getElementById('lg-f-date').value = customDate;
-	try {
-		const r = await fetch('api_ledger.php?action=get_tpv_day&date=' + encodeURIComponent(dt), { credentials: 'same-origin' });
-		const data = await r.json();
-		if (!data.ok) { showToast(data.error || 'Error consultando TPV.', 'err'); return; }
-		const tpv = data.tpv;
-		LEDGER_LAST_TPV = tpv;
-		document.getElementById('lg-f-base').value = lgFmtInput(tpv.base);
-		document.getElementById('lg-f-cash').value = lgFmtInput(tpv.cash);
-		document.getElementById('lg-f-bold').value = lgFmtInput(tpv.bold);
-		document.getElementById('lg-f-nequi').value = lgFmtInput(tpv.nequi + tpv.other);
-		if (tpv.purchases > 0) {
-			document.getElementById('lg-f-purchases').value = lgFmtInput(tpv.purchases);
-			if (tpv.purchases_note) document.getElementById('lg-f-purnote').value = tpv.purchases_note;
-		}
-		if (tpv.expenses > 0) {
-			document.getElementById('lg-f-exp').value = lgFmtInput(tpv.expenses);
-			if (tpv.expenses_note) document.getElementById('lg-f-exp-concept').value = tpv.expenses_note;
-		}
-		document.getElementById('lg-f-pct-manual').checked = false;
-		recalcLedgerFormPreview();
-		if (tpv.sales_total > 0 || tpv.purchases > 0) {
-			showToast(`Datos TPV del ${dt} cargados: Ventas ${cop(tpv.sales_total)} · Compras ${cop(tpv.purchases)}. Revisa y pulsa Guardar Día.`);
-		} else {
-			showToast(`El ${dt} no tiene ventas/compras en TPV todavía; puedes digitar los valores manualmente.`);
-		}
-	} catch (e) {
-		showToast('Error consultando ventas del TPV.', 'err');
+function lgCellBlur(inp) {
+	const day = parseInt(inp.dataset.day, 10);
+	const col = inp.dataset.col;
+	const row = LEDGER_SHEET[day - 1];
+	if (!row) return;
+	if (col !== 'pct_expense_concept') {
+		const val = (LEDGER_VIEW === 'capital' && col === 'sales_cash') ? row.sales_total : row[col];
+		inp.value = lgFmtCell(val);
+	}
+	if (LEDGER_DIRTY[day]) {
+		saveLedgerRowAuto(day);
 	}
 }
 
-async function saveLedgerMonthConfig(fromArqueo) {
-	const ym = document.getElementById('lg-month').value;
+function lgCellKey(e, inp) {
+	const day = parseInt(inp.dataset.day, 10);
+	const col = inp.dataset.col;
+	if (e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+		e.preventDefault();
+		const step = (e.key === 'ArrowUp') ? -1 : 1;
+		const targetDay = day + step;
+		const nextInp = document.querySelector(`input[data-day="${targetDay}"][data-col="${col}"]`);
+		if (nextInp) {
+			nextInp.focus();
+		} else {
+			inp.blur();
+		}
+	}
+}
+
+function lgResetPctAuto(day) {
+	const row = LEDGER_SHEET[day - 1];
+	if (!row) return;
+	row.pct_manual = false;
+	LEDGER_DIRTY[day] = true;
+	refreshCalculatedCellsOnly();
+	const inp = document.querySelector(`input[data-day="${day}"][data-col="pct_amount"]`);
+	if (inp) {
+		inp.value = lgFmtCell(row.pct_amount);
+		inp.classList.remove('xl-pct-manual');
+	}
+	saveLedgerRowAuto(day);
+	showToast(`Día ${day}: porcentaje restablecido a automático (${LEDGER_DATA.config.default_pct}%).`);
+}
+
+function lgInitFocus(inp, which) {
+	if (!LEDGER_DATA) return;
+	const val = which === 'bus' ? LEDGER_DATA.config.initial_business_cash : LEDGER_DATA.config.initial_pct_balance;
+	inp.value = lgFmtRaw(val);
+	setTimeout(() => inp.select(), 0);
+}
+
+function lgInitInput(inp, which) {
+	if (!LEDGER_DATA) return;
+	const val = lgNum(inp.value);
+	if (which === 'bus') LEDGER_DATA.config.initial_business_cash = val;
+	else LEDGER_DATA.config.initial_pct_balance = val;
+	LEDGER_CFG_DIRTY = true;
+	lgSetSaveStatus('Sin guardar...', false);
+	refreshCalculatedCellsOnly();
+}
+
+function lgInitBlur(inp, which) {
+	if (!LEDGER_DATA) return;
+	const val = which === 'bus' ? LEDGER_DATA.config.initial_business_cash : LEDGER_DATA.config.initial_pct_balance;
+	inp.value = lgFmtCell(val);
+	if (LEDGER_CFG_DIRTY) {
+		LEDGER_CFG_DIRTY = false;
+		saveLedgerMonthConfig(false);
+	}
+}
+
+function lgInitKey(e, inp, which) {
+	if (e.key === 'Enter') {
+		e.preventDefault();
+		inp.blur();
+	}
+}
+
+async function saveLedgerRowAuto(day) {
+	const row = LEDGER_SHEET[day - 1];
+	if (!row) return;
+	LEDGER_DIRTY[day] = false;
+	lgSetSaveStatus('Guardando...', false);
+
 	const fd = new URLSearchParams();
-	fd.append('action', 'save_month_config');
 	fd.append('token', TOKEN);
-	fd.append('ym', ym);
-	fd.append('initial_business_cash', String(lgNum(document.getElementById('lg-init-bus').value)));
-	fd.append('initial_pct_balance', String(lgNum(document.getElementById('lg-init-pct').value)));
-	fd.append('default_pct', String(lgNum(document.getElementById('lg-def-pct').value || 15)));
-	fd.append('round_step', document.getElementById('lg-round-step').value || '100');
-	fd.append('real_cash_held', String(lgNum(document.getElementById('lg-real-cash').value)));
-	fd.append('real_bold_held', String(lgNum(document.getElementById('lg-real-bold').value)));
-	fd.append('real_nequi_held', String(lgNum(document.getElementById('lg-real-nequi').value)));
-	fd.append('real_base_held', String(lgNum(document.getElementById('lg-real-base').value)));
+	fd.append('date', row.date);
+
+	if (!row.hasData && row.saved) {
+		fd.append('action', 'delete_day');
+		try {
+			await fetch('api_ledger.php', { method: 'POST', credentials: 'same-origin', body: fd });
+			row.saved = false;
+			lgSetSaveStatus('Guardado ✓', true);
+		} catch (e) {
+			lgSetSaveStatus('Error al guardar', false);
+		}
+		return;
+	}
+	if (!row.hasData) {
+		lgSetSaveStatus('Guardado ✓', true);
+		return;
+	}
+
+	fd.append('action', 'save_day');
+	fd.append('base_caja', String(row.base_caja));
+	fd.append('sales_cash', String(row.sales_cash));
+	fd.append('sales_bold', String(row.sales_bold));
+	fd.append('sales_nequi', String(row.sales_nequi));
+	fd.append('purchases_total', String(row.purchases_total));
+	fd.append('purchases_note', row.purchases_note || '');
+	fd.append('capital_adjust', String(row.capital_adjust));
+	fd.append('pct_rate', String(row.pct_rate || LEDGER_DATA.config.default_pct || 15));
+	fd.append('pct_manual', row.pct_manual ? '1' : '0');
+	fd.append('pct_amount', String(row.pct_amount));
+	fd.append('pct_expense', String(row.pct_expense));
+	fd.append('pct_expense_concept', (row.pct_expense_concept || '').trim());
 
 	try {
 		const r = await fetch('api_ledger.php', { method: 'POST', credentials: 'same-origin', body: fd });
 		const data = await r.json();
-		if (!data.ok) { showToast(data.error || 'Error guardando configuración.', 'err'); return; }
-		LEDGER_DATA = data;
-		renderLedgerAll();
-		showToast(fromArqueo ? 'Arqueo global guardado.' : 'Saldos iniciales y porcentaje del mes actualizados.');
+		if (data && data.ok) {
+			row.saved = true;
+			lgSetSaveStatus('Guardado ✓', true);
+		} else {
+			lgSetSaveStatus('Error al guardar', false);
+			showToast((data && data.error) || 'No se pudo guardar el día.', 'err');
+		}
 	} catch (e) {
-		showToast('Error de conexión guardando configuración.', 'err');
+		lgSetSaveStatus('Sin conexión', false);
+	}
+}
+
+async function pullTpvIntoDay(day) {
+	const row = LEDGER_SHEET[day - 1];
+	if (!row) return;
+	lgSetSaveStatus('Leyendo TPV...', false);
+	try {
+		const r = await fetch('api_ledger.php?action=get_tpv_day&date=' + encodeURIComponent(row.date), { credentials: 'same-origin' });
+		const data = await r.json();
+		if (!data.ok) { showToast(data.error || 'Error leyendo TPV.', 'err'); return; }
+		const tpv = data.tpv;
+		if (tpv.sales_total <= 0 && tpv.purchases <= 0 && tpv.base <= 0) {
+			showToast(`El ${row.date} no tiene ventas/compras en la caja TPV.`);
+			lgSetSaveStatus('Guardado ✓', true);
+			return;
+		}
+		if (tpv.base > 0) row.base_caja = tpv.base;
+		row.sales_cash = tpv.cash;
+		row.sales_bold = tpv.bold;
+		row.sales_nequi = tpv.nequi + tpv.other;
+		if (tpv.purchases > 0) {
+			row.purchases_total = tpv.purchases;
+			if (tpv.purchases_note) row.purchases_note = tpv.purchases_note;
+		}
+		if (tpv.expenses > 0 && row.pct_expense === 0) {
+			row.pct_expense = tpv.expenses;
+			if (tpv.expenses_note) row.pct_expense_concept = tpv.expenses_note;
+		}
+		row.pct_manual = false;
+		recalcLedgerSheetInMemory();
+		renderLedgerGrid();
+		updateLedgerKpisAndArqueo();
+		await saveLedgerRowAuto(day);
+		showToast(`Día ${day} cargado desde TPV: Venta ${cop(row.sales_total)} · Base ${cop(row.base_caja)} · Compras ${cop(row.purchases_total)}.`);
+	} catch (e) {
+		showToast('Error consultando ventas del TPV.', 'err');
+		lgSetSaveStatus('Error', false);
+	}
+}
+
+async function pullTpvTodayIntoGrid() {
+	const todayIso = new Date().toISOString().slice(0, 10);
+	const todayYm = todayIso.slice(0, 7);
+	if (!LEDGER_DATA || LEDGER_DATA.ym !== todayYm) {
+		document.getElementById('lg-month').value = todayYm;
+		await loadLedgerMonth();
+	}
+	const todayDay = parseInt(todayIso.slice(8, 10), 10);
+	await pullTpvIntoDay(todayDay);
+	const tr = document.querySelector(`tr[data-day="${todayDay}"]`);
+	if (tr) tr.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+async function saveLedgerMonthConfig(fromArqueo) {
+	if (!LEDGER_DATA) return;
+	const c = LEDGER_DATA.config;
+	c.default_pct = lgNum(document.getElementById('lg-def-pct').value || 15);
+	c.round_step = parseInt(document.getElementById('lg-round-step').value, 10) || 100;
+	c.real_cash_held = lgNum(document.getElementById('lg-real-cash').value);
+	c.real_bold_held = lgNum(document.getElementById('lg-real-bold').value);
+	c.real_nequi_held = lgNum(document.getElementById('lg-real-nequi').value);
+	c.real_base_held = lgNum(document.getElementById('lg-real-base').value);
+
+	lgSetSaveStatus('Guardando...', false);
+	const fd = new URLSearchParams();
+	fd.append('action', 'save_month_config');
+	fd.append('token', TOKEN);
+	fd.append('ym', LEDGER_DATA.ym);
+	fd.append('initial_business_cash', String(c.initial_business_cash || 0));
+	fd.append('initial_pct_balance', String(c.initial_pct_balance || 0));
+	fd.append('default_pct', String(c.default_pct));
+	fd.append('round_step', String(c.round_step));
+	fd.append('real_cash_held', String(c.real_cash_held));
+	fd.append('real_bold_held', String(c.real_bold_held));
+	fd.append('real_nequi_held', String(c.real_nequi_held));
+	fd.append('real_base_held', String(c.real_base_held));
+
+	try {
+		const r = await fetch('api_ledger.php', { method: 'POST', credentials: 'same-origin', body: fd });
+		const data = await r.json();
+		if (!data.ok) {
+			showToast(data.error || 'Error guardando configuración.', 'err');
+			lgSetSaveStatus('Error', false);
+			return;
+		}
+		LEDGER_DATA = data;
+		buildLedgerSheetFromData();
+		renderLedgerAll();
+		lgSetSaveStatus('Guardado ✓', true);
+		showToast(fromArqueo ? 'Cuadre total de plata guardado.' : 'Saldos iniciales y porcentaje actualizados.');
+	} catch (e) {
+		showToast('Error de conexión.', 'err');
+		lgSetSaveStatus('Sin conexión', false);
 	}
 }
 
@@ -326,68 +836,10 @@ async function carryPrevMonthBalances() {
 		const data = await r.json();
 		if (!data.ok) { showToast(data.error || 'Error trayendo saldo.', 'err'); return; }
 		LEDGER_DATA = data;
+		buildLedgerSheetFromData();
 		renderLedgerAll();
-		showToast(`Saldos iniciales cargados desde ${p.label}.`);
-	} catch (e) {
-		showToast('Error de conexión.', 'err');
-	}
-}
-
-async function saveLedgerDay() {
-	const dt = document.getElementById('lg-f-date').value;
-	if (!dt) { showToast('Selecciona la fecha del día.', 'err'); return; }
-	const fd = new URLSearchParams();
-	fd.append('action', 'save_day');
-	fd.append('token', TOKEN);
-	fd.append('date', dt);
-	fd.append('base_caja', String(lgNum(document.getElementById('lg-f-base').value)));
-	fd.append('sales_cash', String(lgNum(document.getElementById('lg-f-cash').value)));
-	fd.append('sales_bold', String(lgNum(document.getElementById('lg-f-bold').value)));
-	fd.append('sales_nequi', String(lgNum(document.getElementById('lg-f-nequi').value)));
-	fd.append('purchases_total', String(lgNum(document.getElementById('lg-f-purchases').value)));
-	fd.append('purchases_note', document.getElementById('lg-f-purnote').value.trim());
-	fd.append('capital_adjust', String(lgNum(document.getElementById('lg-f-capadj').value)));
-	fd.append('pct_rate', String(lgNum(document.getElementById('lg-f-pct-rate').value || 15)));
-	fd.append('pct_manual', document.getElementById('lg-f-pct-manual').checked ? '1' : '0');
-	fd.append('pct_amount', String(lgNum(document.getElementById('lg-f-pct-amt').value)));
-	fd.append('pct_expense', String(lgNum(document.getElementById('lg-f-exp').value)));
-	fd.append('pct_expense_concept', document.getElementById('lg-f-exp-concept').value.trim());
-
-	try {
-		const r = await fetch('api_ledger.php', { method: 'POST', credentials: 'same-origin', body: fd });
-		const data = await r.json();
-		if (!data.ok) { showToast(data.error || 'Error guardando día.', 'err'); return; }
-		document.getElementById('lg-month').value = data.ym;
-		LEDGER_DATA = data;
-		renderLedgerAll();
-		showToast(`Día ${dt} guardado y saldos recalculados.`);
-
-		// Avanzar fecha +1 día para agilizar carga consecutiva del cuaderno
-		const nextD = new Date(dt + 'T12:00:00');
-		nextD.setDate(nextD.getDate() + 1);
-		const nextIso = nextD.toISOString().slice(0, 10);
-		clearLedgerForm(true);
-		if (nextIso.slice(0, 7) === data.ym) {
-			document.getElementById('lg-f-date').value = nextIso;
-		}
-	} catch (e) {
-		showToast('Error de conexión guardando día.', 'err');
-	}
-}
-
-async function deleteLedgerDay(dateStr) {
-	if (!confirm(`¿Eliminar el registro del ${dateStr} del Cuaderno Contable?`)) return;
-	const fd = new URLSearchParams();
-	fd.append('action', 'delete_day');
-	fd.append('token', TOKEN);
-	fd.append('date', dateStr);
-	try {
-		const r = await fetch('api_ledger.php', { method: 'POST', credentials: 'same-origin', body: fd });
-		const data = await r.json();
-		if (!data.ok) { showToast(data.error || 'No se pudo eliminar.', 'err'); return; }
-		LEDGER_DATA = data;
-		renderLedgerAll();
-		showToast(`Registro del ${dateStr} eliminado.`);
+		lgSetSaveStatus('Guardado ✓', true);
+		showToast(`Saldos iniciales traídos de ${p.label}.`);
 	} catch (e) {
 		showToast('Error de conexión.', 'err');
 	}
@@ -398,205 +850,3 @@ function exportLedgerExcel() {
 	window.location.href = 'api_ledger.php?action=export_xlsx&token=' + encodeURIComponent(TOKEN) + '&ym=' + encodeURIComponent(ym);
 	showToast('Descargando Cuaderno Contable en Excel (3 hojas)...');
 }
-
-function renderLedgerTable() {
-	const thead = document.getElementById('lg-thead');
-	const tbody = document.getElementById('lg-tbody');
-	if (!LEDGER_DATA || !thead || !tbody) return;
-
-	const c = LEDGER_DATA.config;
-	const rows = LEDGER_DATA.rows || [];
-	const t = LEDGER_DATA.totals;
-
-	if (LEDGER_VIEW === 'capital') {
-		// Espejo exacto Foto 2: Día | Venta | Compra | Porcentaje (-) | Efectivo Negocio | Detalle
-		thead.innerHTML = `<tr>
-			<th style="width:65px;">Día</th>
-			<th class="num">Venta</th>
-			<th class="num">Compra</th>
-			<th class="num">Porcentaje (${c.default_pct}%)</th>
-			<th class="num" style="background:#111111;color:#ffffff;">Efectivo del Negocio</th>
-			<th>Detalle / Notas</th>
-			<th class="no-print" style="width:95px;">Acción</th>
-		</tr>`;
-		let html = `<tr style="background:#f4f4f5;font-weight:700;">
-			<td>INI</td>
-			<td class="num">—</td>
-			<td class="num">—</td>
-			<td class="num">—</td>
-			<td class="num">${cop(c.initial_business_cash)}</td>
-			<td style="color:#52525b;">Saldo inicial del mes</td>
-			<td class="no-print"></td>
-		</tr>`;
-		if (!rows.length) {
-			html += '<tr><td colspan="7" style="text-align:center;color:#71717a;padding:20px;">Aún no hay días registrados en este mes. Usa el formulario de arriba o pulsa "Traer del TPV".</td></tr>';
-		} else {
-			html += rows.map(r => `<tr>
-				<td><b>${r.day}</b> <small style="color:#71717a;">${r.date.slice(5)}</small></td>
-				<td class="num" style="font-weight:700;">${cop(r.sales_total)}</td>
-				<td class="num" style="color:${r.purchases_total > 0 ? '#b91c1c' : '#71717a'};">${r.purchases_total > 0 ? cop(r.purchases_total) : '—'}</td>
-				<td class="num" style="color:#52525b;">-${cop(r.pct_amount)}</td>
-				<td class="num" style="font-weight:900;background:#fafafa;">${cop(r.business_balance)}</td>
-				<td style="font-size:12px;color:#52525b;">${esc(r.purchases_note || '')}${r.capital_adjust ? ` <span class="badge badge-blue">Ajuste ${r.capital_adjust > 0 ? '+' : ''}${cop(r.capital_adjust)}</span>` : ''}</td>
-				<td class="no-print" style="white-space:nowrap;">
-					<button type="button" class="btn btn-light btn-sm" onclick="editLedgerRow('${r.date}')">Editar</button>
-					<button type="button" class="btn btn-red btn-sm" onclick="deleteLedgerDay('${r.date}')" title="Eliminar">&times;</button>
-				</td>
-			</tr>`).join('');
-		}
-		html += `<tr style="background:#111111;color:#ffffff;font-weight:800;">
-			<td>TOTAL</td>
-			<td class="num">${cop(t.sum_sales_total)}</td>
-			<td class="num">${cop(t.sum_purchases)}</td>
-			<td class="num">-${cop(t.sum_pct_amount)}</td>
-			<td class="num">${cop(t.final_business_cash)}</td>
-			<td>Saldo final Efectivo del Negocio</td>
-			<td class="no-print"></td>
-		</tr>`;
-		tbody.innerHTML = html;
-		return;
-	}
-
-	if (LEDGER_VIEW === 'pct') {
-		// Espejo exacto Foto 1: Día | Porcentaje | Concepto y Gasto | Saldo
-		thead.innerHTML = `<tr>
-			<th style="width:65px;">Día</th>
-			<th class="num">Venta del Día</th>
-			<th class="num">Porcentaje (${c.default_pct}%)</th>
-			<th>Concepto del Gasto</th>
-			<th class="num">Gasto (-)</th>
-			<th class="num" style="background:#111111;color:#ffffff;">Saldo Porcentaje</th>
-			<th class="no-print" style="width:95px;">Acción</th>
-		</tr>`;
-		let html = `<tr style="background:#f4f4f5;font-weight:700;">
-			<td>INI</td>
-			<td class="num">—</td>
-			<td class="num">—</td>
-			<td style="color:#52525b;">Saldo inicial del porcentaje</td>
-			<td class="num">—</td>
-			<td class="num">${cop(c.initial_pct_balance)}</td>
-			<td class="no-print"></td>
-		</tr>`;
-		if (!rows.length) {
-			html += '<tr><td colspan="7" style="text-align:center;color:#71717a;padding:20px;">Aún no hay días registrados en este mes.</td></tr>';
-		} else {
-			html += rows.map(r => `<tr>
-				<td><b>${r.day}</b> <small style="color:#71717a;">${r.date.slice(5)}</small></td>
-				<td class="num" style="color:#52525b;">${cop(r.sales_total)}</td>
-				<td class="num" style="font-weight:700;">${cop(r.pct_amount)}</td>
-				<td style="font-size:12.5px;">${esc(r.pct_expense_concept || '')}</td>
-				<td class="num" style="color:${r.pct_expense > 0 ? '#b91c1c' : '#71717a'};font-weight:${r.pct_expense > 0 ? '700' : '400'};">${r.pct_expense > 0 ? '-' + cop(r.pct_expense) : '—'}</td>
-				<td class="num" style="font-weight:900;background:#fafafa;">${cop(r.pct_balance)}</td>
-				<td class="no-print" style="white-space:nowrap;">
-					<button type="button" class="btn btn-light btn-sm" onclick="editLedgerRow('${r.date}')">Editar</button>
-					<button type="button" class="btn btn-red btn-sm" onclick="deleteLedgerDay('${r.date}')" title="Eliminar">&times;</button>
-				</td>
-			</tr>`).join('');
-		}
-		html += `<tr style="background:#111111;color:#ffffff;font-weight:800;">
-			<td>TOTAL</td>
-			<td class="num">${cop(t.sum_sales_total)}</td>
-			<td class="num">${cop(t.sum_pct_amount)}</td>
-			<td>Saldo final libre del porcentaje</td>
-			<td class="num">-${cop(t.sum_pct_expense)}</td>
-			<td class="num">${cop(t.final_pct_balance)}</td>
-			<td class="no-print"></td>
-		</tr>`;
-		tbody.innerHTML = html;
-		return;
-	}
-
-	// Vista Completa (Tipo Excel con Bold, Nequi, Efectivo, Base, Compras, Negocio, % y Gastos)
-	thead.innerHTML = `<tr>
-		<th style="width:52px;">Día</th>
-		<th class="num">Base</th>
-		<th class="num">Efectivo</th>
-		<th class="num">Bold</th>
-		<th class="num">Nequi</th>
-		<th class="num" style="background:#f4f4f5;color:#111111;">Total Venta</th>
-		<th class="num">Compras</th>
-		<th class="num" style="background:#111111;color:#ffffff;">Efectivo Negocio</th>
-		<th class="num">% (${c.default_pct}%)</th>
-		<th>Gasto del %</th>
-		<th class="num" style="background:#27272a;color:#ffffff;">Saldo %</th>
-		<th class="no-print" style="width:92px;">Acción</th>
-	</tr>`;
-
-	let html = `<tr style="background:#f4f4f5;font-weight:700;font-size:12.5px;">
-		<td>INI</td>
-		<td colspan="6" style="color:#52525b;">Saldos iniciales de ${esc(LEDGER_DATA.month_label)}</td>
-		<td class="num">${cop(c.initial_business_cash)}</td>
-		<td class="num">—</td>
-		<td style="color:#52525b;">Inicial %</td>
-		<td class="num">${cop(c.initial_pct_balance)}</td>
-		<td class="no-print"></td>
-	</tr>`;
-
-	if (!rows.length) {
-		html += '<tr><td colspan="12" style="text-align:center;color:#71717a;padding:24px;">No hay registros en este mes. Digita un día arriba o pulsa <b>Traer del TPV</b> para cargar las ventas y compras de hoy.</td></tr>';
-	} else {
-		html += rows.map(r => {
-			const nequiAll = r.sales_nequi + r.sales_other;
-			const expCell = r.pct_expense > 0
-				? `<span style="color:#b91c1c;font-weight:700;">-${cop(r.pct_expense)}</span>${r.pct_expense_concept ? ` <small style="color:#52525b;">(${esc(r.pct_expense_concept)})</small>` : ''}`
-				: (r.pct_expense_concept ? `<small style="color:#71717a;">${esc(r.pct_expense_concept)}</small>` : '<span style="color:#a1a1aa;">—</span>');
-			const diffTag = (r.tpv_sales_total > 0 && Math.abs(r.tpv_diff) >= 100)
-				? `<div style="font-size:10.5px;color:${r.tpv_diff > 0 ? '#15803d' : '#b91c1c'};">vs TPV: ${r.tpv_diff > 0 ? '+' : ''}${cop(r.tpv_diff)}</div>`
-				: '';
-			return `<tr>
-				<td><b>${r.day}</b></td>
-				<td class="num" style="color:#52525b;">${r.base_caja > 0 ? cop(r.base_caja) : '—'}</td>
-				<td class="num">${r.sales_cash > 0 ? cop(r.sales_cash) : '—'}</td>
-				<td class="num">${r.sales_bold > 0 ? cop(r.sales_bold) : '—'}</td>
-				<td class="num">${nequiAll > 0 ? cop(nequiAll) : '—'}</td>
-				<td class="num" style="font-weight:800;background:#fafafa;">${cop(r.sales_total)}${diffTag}</td>
-				<td class="num" style="color:${r.purchases_total > 0 ? '#b91c1c' : '#a1a1aa'};">${r.purchases_total > 0 ? cop(r.purchases_total) : '—'}${r.purchases_note ? `<div style="font-size:10.5px;color:#71717a;">${esc(r.purchases_note)}</div>` : ''}</td>
-				<td class="num" style="font-weight:900;background:#f4f4f5;">${cop(r.business_balance)}</td>
-				<td class="num">${cop(r.pct_amount)}</td>
-				<td style="font-size:12px;">${expCell}</td>
-				<td class="num" style="font-weight:900;background:#fafafa;">${cop(r.pct_balance)}</td>
-				<td class="no-print" style="white-space:nowrap;">
-					<button type="button" class="btn btn-light btn-sm" onclick="editLedgerRow('${r.date}')">Editar</button>
-					<button type="button" class="btn btn-red btn-sm" onclick="deleteLedgerDay('${r.date}')" title="Eliminar">&times;</button>
-				</td>
-			</tr>`;
-		}).join('');
-	}
-
-	html += `<tr style="background:#111111;color:#ffffff;font-weight:800;">
-		<td>TOT</td>
-		<td class="num">${cop(t.sum_base)}</td>
-		<td class="num">${cop(t.sum_sales_cash)}</td>
-		<td class="num">${cop(t.sum_sales_bold)}</td>
-		<td class="num">${cop(t.sum_sales_nequi + t.sum_sales_other)}</td>
-		<td class="num">${cop(t.sum_sales_total)}</td>
-		<td class="num">${cop(t.sum_purchases)}</td>
-		<td class="num">${cop(t.final_business_cash)}</td>
-		<td class="num">${cop(t.sum_pct_amount)}</td>
-		<td>-${cop(t.sum_pct_expense)}</td>
-		<td class="num">${cop(t.final_pct_balance)}</td>
-		<td class="no-print"></td>
-	</tr>`;
-	tbody.innerHTML = html;
-}
-
-// Navegación rápida tipo Excel con Enter dentro del formulario del Cuaderno Contable
-(function initLedgerEnterFlow() {
-	const order = ['lg-f-base', 'lg-f-cash', 'lg-f-bold', 'lg-f-nequi', 'lg-f-purchases', 'lg-f-purnote', 'lg-f-exp', 'lg-f-exp-concept'];
-	order.forEach((id, idx) => {
-		const el = document.getElementById(id);
-		if (!el) return;
-		el.addEventListener('keydown', e => {
-			if (e.key === 'Enter') {
-				e.preventDefault();
-				if (idx < order.length - 1) {
-					const next = document.getElementById(order[idx + 1]);
-					if (next) { next.focus(); if (next.select) next.select(); }
-				} else {
-					saveLedgerDay();
-				}
-			}
-		});
-	});
-})();
-
