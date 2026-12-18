@@ -433,6 +433,11 @@ if (empty($reshook)) {
 			}
 		}
 
+		// Freeze historical unit cost (buy_price_ht) on sold lines so future cost updates never distort past profit reports
+		if (!$error && $res >= 0 && $invoice->id > 0) {
+			$db->query("UPDATE ".MAIN_DB_PREFIX."facturedet fd JOIN ".MAIN_DB_PREFIX."product p ON p.rowid=fd.fk_product SET fd.buy_price_ht = COALESCE(NULLIF(p.cost_price,0), NULLIF(p.pmp,0), 0) WHERE fd.fk_facture=".(int) $invoice->id." AND COALESCE(fd.buy_price_ht,0)=0");
+		}
+
 		// Add the payment
 		if (!$error && $res >= 0) {
 			$remaintopay = $invoice->getRemainToPay();

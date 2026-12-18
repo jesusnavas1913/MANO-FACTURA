@@ -730,9 +730,15 @@ tr:hover td { background: #fafafa; }
 				</div>
 			</div>
 			<div class="toolbar">
-				<input type="text" id="prod-q" style="flex:1;min-width:260px;" placeholder="🔍 Escanea código de barras o escribe nombre / código interno (codmer)...">
-				<select id="prod-group-filter" style="min-width:210px;">
+				<input type="text" id="prod-q" style="flex:1;min-width:220px;" placeholder="Escanea código de barras o escribe nombre / código...">
+				<select id="prod-group-filter" style="min-width:185px;">
 					<option value="0">Todos los grupos</option>
+				</select>
+				<select id="prod-audit-filter" style="min-width:190px;" onchange="loadProducts(1)">
+					<option value="">Filtro contable: Todos</option>
+					<option value="loss">Con pérdida (Precio &lt; Costo)</option>
+					<option value="no_cost">Sin costo ($ 0)</option>
+					<option value="neg_stock">Stock negativo</option>
 				</select>
 				<label style="display:inline-flex;align-items:center;gap:5px;font-weight:700;font-size:13px;cursor:pointer;">
 					<input type="checkbox" id="prod-only-kg"> Solo pesables (kg)
@@ -1290,6 +1296,13 @@ tr:hover td { background: #fafafa; }
 					<div style="font-size:11px;opacity:0.85;">Saldo restante después de sacar el %</div>
 				</div>
 			</div>
+			<div id="pct-capital-strip" style="margin-top:12px;padding-top:10px;border-top:1px solid #27272a;display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;font-size:12px;color:#d4d4d8;">
+				<span>Capital Surtido (Costo): <b id="cap-cost" style="color:#fff;">$ 0</b></span>
+				<span>IVA Recaudado: <b id="cap-iva" style="color:#fff;">$ 0</b></span>
+				<span>Utilidad Bruta Real: <b id="cap-profit" style="color:#fff;">$ 0</b></span>
+				<span>Crédito / Fiado Hoy: <b id="cap-credit" style="color:#fff;">$ 0</b></span>
+			</div>
+			<div id="pct-accountant-warn" style="display:none;margin-top:9px;padding:8px 11px;border-radius:6px;background:#fef2f2;color:#991b1b;font-size:12.5px;font-weight:700;"></div>
 		</div>
 
 		<div class="two-col">
@@ -1686,7 +1699,7 @@ tr:hover td { background: #fafafa; }
 			<div class="form-grid-3" style="margin-top:10px;">
 				<div class="field">
 					<label>IVA (%)</label>
-					<select id="pm-iva" onchange="syncCostFromTtc()">
+					<select id="pm-iva" onchange="onProdIvaChange()">
 						<option value="0">0% (Exento / Excluido)</option>
 						<option value="5">5% (Canasta básica)</option>
 						<option value="19" selected>19% (General)</option>
@@ -1728,37 +1741,55 @@ tr:hover td { background: #fafafa; }
 				<input type="text" id="pm-new-subcat" autocomplete="off" placeholder="Déjalo vacío para usar el grupo/subcategoría seleccionado arriba">
 			</div>
 
-			<!-- COSTOS Y PRECIOS DETAL, MAYORISTA Y MÍNIMO -->
+			<!-- COSTOS, IVA Y PRECIOS DETAL / MAYORISTA CON % DE GANANCIA MANUAL -->
 			<div class="price-panel">
-				<div style="font-weight:800;color:#166534;margin-bottom:8px;">💵 Costos y Precios de Venta (en COP — puedes escribir con o sin puntos, ej: 4500 o 4.500)</div>
+				<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+					<span style="font-weight:800;color:#111111;">Costos, % de Ganancia Manual y Precios (COP)</span>
+					<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;">
+						<label style="display:inline-flex;align-items:center;gap:4px;font-weight:700;cursor:pointer;">
+							<input type="checkbox" id="pm-auto-recalc"> Recalcular precios al cambiar Costo/IVA
+						</label>
+						<select id="pm-round-step" style="padding:4px 7px;font-size:12px;" onchange="onRoundStepChange()">
+							<option value="50" selected>Redondear a $ 50</option>
+							<option value="100">Redondear a $ 100</option>
+							<option value="1">Exacto (sin redondeo)</option>
+						</select>
+					</div>
+				</div>
 				<div class="form-grid" style="margin-bottom:10px;">
 					<div class="field">
 						<label>Costo de compra SIN IVA (Base COP)</label>
-						<input type="text" inputmode="decimal" id="pm-cost-ht" autocomplete="off" placeholder="Ej: 1500" oninput="syncCostFromHt()" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('pm-detal').focus();}">
+						<input type="text" inputmode="decimal" id="pm-cost-ht" autocomplete="off" placeholder="Ej: 1500" oninput="syncCostFromHt()" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('pm-detal-pct').focus();}">
 						<div class="margin-tag" id="pm-cost-ht-info">Base sin IVA: $ 0</div>
 					</div>
 					<div class="field">
 						<label>Costo de compra CON IVA (Total COP)</label>
-						<input type="text" inputmode="decimal" id="pm-cost" autocomplete="off" placeholder="Ej: 1785" oninput="syncCostFromTtc()" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('pm-detal').focus();}">
+						<input type="text" inputmode="decimal" id="pm-cost" autocomplete="off" placeholder="Ej: 1785" oninput="syncCostFromTtc()" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('pm-detal-pct').focus();}">
 						<div class="margin-tag" id="pm-cost-ttc-info">Costo con IVA: $ 0</div>
 					</div>
 				</div>
 				<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
-					<span style="font-size:12px;font-weight:700;color:#166534;">Sugerir precios desde costo:</span>
-					<button type="button" class="btn btn-light btn-sm" onclick="suggestPrices(15, 10)">Detal +15% / May +10%</button>
-					<button type="button" class="btn btn-light btn-sm" onclick="suggestPrices(20, 12)">Detal +20% / May +12%</button>
-					<button type="button" class="btn btn-light btn-sm" onclick="suggestPrices(25, 15)">Detal +25% / May +15%</button>
-					<button type="button" class="btn btn-light btn-sm" onclick="suggestPrices(30, 18)">Detal +30% / May +18%</button>
+					<span style="font-size:12px;font-weight:700;color:#52525b;">Márgenes rápidos:</span>
+					<button type="button" class="btn btn-light btn-sm" onclick="suggestPrices(15, 8)">Detal 15% / May 8%</button>
+					<button type="button" class="btn btn-light btn-sm" onclick="suggestPrices(20, 12)">Detal 20% / May 12%</button>
+					<button type="button" class="btn btn-light btn-sm" onclick="suggestPrices(25, 15)">Detal 25% / May 15%</button>
+					<button type="button" class="btn btn-light btn-sm" onclick="suggestPrices(30, 18)">Detal 30% / May 18%</button>
 				</div>
 				<div class="form-grid-3">
 					<div class="field">
-						<label>Precio DETAL (Nivel 1) *</label>
-						<input type="text" inputmode="decimal" id="pm-detal" autocomplete="off" placeholder="Ej: 2500" style="font-size:17px;font-weight:800;" oninput="recalcProdMargins()" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('pm-mayor').focus();}">
+						<label>Lista 1: DETAL (% Margen ⇄ Precio) *</label>
+						<div style="display:grid;grid-template-columns:82px 1fr;gap:5px;">
+							<input type="text" inputmode="decimal" id="pm-detal-pct" autocomplete="off" placeholder="% Detal" title="Escribe el % de ganancia manual para Detal" style="font-weight:800;text-align:center;" oninput="applyManualMarginPct('detal')" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('pm-mayor-pct').focus();}">
+							<input type="text" inputmode="decimal" id="pm-detal" autocomplete="off" placeholder="Precio COP" style="font-size:16px;font-weight:800;" oninput="recalcProdMargins()" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('pm-mayor').focus();}">
+						</div>
 						<div class="margin-tag" id="pm-detal-margin">Margen: —</div>
 					</div>
 					<div class="field">
-						<label>Precio MAYORISTA (Nivel 2) *</label>
-						<input type="text" inputmode="decimal" id="pm-mayor" autocomplete="off" placeholder="Ej: 2200" style="font-size:17px;font-weight:800;" oninput="recalcProdMargins()" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('pm-min').focus();}">
+						<label>Lista 2: MAYORISTA (% Margen ⇄ Precio) *</label>
+						<div style="display:grid;grid-template-columns:82px 1fr;gap:5px;">
+							<input type="text" inputmode="decimal" id="pm-mayor-pct" autocomplete="off" placeholder="% May." title="Escribe el % de ganancia manual para Mayorista" style="font-weight:800;text-align:center;" oninput="applyManualMarginPct('mayor')" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('pm-min').focus();}">
+							<input type="text" inputmode="decimal" id="pm-mayor" autocomplete="off" placeholder="Precio COP" style="font-size:16px;font-weight:800;" oninput="recalcProdMargins()" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('pm-min').focus();}">
+						</div>
 						<div class="margin-tag" id="pm-mayor-margin">Margen: —</div>
 					</div>
 					<div class="field">
@@ -2053,8 +2084,9 @@ async function loadProducts(page) {
 	const q = document.getElementById('prod-q').value.trim();
 	const group_id = document.getElementById('prod-group-filter').value;
 	const only_weighed = document.getElementById('prod-only-kg').checked ? 1 : 0;
+	const audit = (document.getElementById('prod-audit-filter')?.value || '').trim();
 
-	const res = await apiGet({ action: 'search_products', q, group_id, only_weighed, page: prodPage });
+	const res = await apiGet({ action: 'search_products', q, group_id, only_weighed, audit, page: prodPage });
 	if (!res.ok) { showToast(res.error || 'Error cargando productos', 'err'); return; }
 
 	prodCache = res.items || [];
@@ -2066,26 +2098,32 @@ async function loadProducts(page) {
 
 	const tb = document.getElementById('prod-tbody');
 	if (!prodCache.length) {
-		tb.innerHTML = '<tr><td colspan="12" style="text-align:center;padding:24px;color:#64748b;">No se encontraron productos. Puedes crearlo con el botón <b>➕ Nuevo Producto</b>.</td></tr>';
+		tb.innerHTML = '<tr><td colspan="12" style="text-align:center;padding:24px;color:#71717a;">No se encontraron productos con este filtro.</td></tr>';
 		return;
 	}
+	const fmtPctTag = (sale, cost) => {
+		if (!cost || cost <= 0) return '<div style="font-size:10.5px;color:#b91c1c;font-weight:700;">Sin costo</div>';
+		const pct = ((sale - cost) / cost) * 100;
+		const isLoss = pct < -0.05;
+		return `<div style="font-size:10.5px;font-weight:700;color:${isLoss ? '#b91c1c' : '#71717a'};">${isLoss ? 'PÉRDIDA ' : '+'}${pct.toFixed(1)}%</div>`;
+	};
 	tb.innerHTML = prodCache.map((p, idx) => `
 		<tr>
 			<td><b>${esc(p.ref)}</b></td>
 			<td style="font-family:monospace;">${esc(p.barcode)}</td>
 			<td><b>${esc(p.label)}</b> ${p.tosell ? '' : '<span class="badge badge-gray">Oculto</span>'}</td>
-			<td style="font-size:12px;color:#475569;">${esc(p.cat_display)}</td>
+			<td style="font-size:12px;color:#71717a;">${esc(p.cat_display)}</td>
 			<td class="num">${cop(p.cost_ttc)}</td>
-			<td class="num" style="font-weight:800;color:#142843;">${cop(p.detal_ttc)}</td>
-			<td class="num" style="font-weight:800;color:#15803d;">${cop(p.mayorista_ttc)}</td>
-			<td class="num" style="color:#64748b;">${cop(p.min_ttc)}</td>
+			<td class="num" style="font-weight:800;color:#111111;">${cop(p.detal_ttc)}${fmtPctTag(p.detal_ttc, p.cost_ttc)}</td>
+			<td class="num" style="font-weight:800;color:#111111;">${cop(p.mayorista_ttc)}${fmtPctTag(p.mayorista_ttc, p.cost_ttc)}</td>
+			<td class="num" style="color:#71717a;">${cop(p.min_ttc)}</td>
 			<td class="num">${p.iva}%</td>
-			<td>${p.is_kg ? '<span class="badge badge-amber">kg</span>' : '<span class="badge badge-blue">und</span>'}</td>
-			<td class="num">${p.stock}</td>
+			<td>${p.is_kg ? '<span class="badge badge-gray">kg</span>' : '<span class="badge badge-gray">und</span>'}</td>
+			<td class="num" style="color:${p.stock < 0 ? '#b91c1c' : '#18181b'};font-weight:${p.stock < 0 ? '800' : '500'};">${p.stock}</td>
 			<td style="white-space:nowrap;">
-				<button class="btn btn-primary btn-sm" onclick="openProductModal(${idx})" title="Editar producto, costos y precios">✏️ Editar</button>
-				<button class="btn btn-light btn-sm" onclick="openKardexFromProduct(${p.id})" title="Ver Kardex">📋</button>
-				<button class="btn btn-light btn-sm" onclick="openProductLabel(${p.id})" title="Imprimir hablador con código de barras">🏷️</button>
+				<button class="btn btn-primary btn-sm" onclick="openProductModal(${idx})" title="Editar producto, costos, IVA y % margen">Editar</button>
+				<button class="btn btn-light btn-sm" onclick="openKardexFromProduct(${p.id})" title="Ver Kardex">Kardex</button>
+				<button class="btn btn-light btn-sm" onclick="openProductLabel(${p.id})" title="Imprimir hablador">Etiqueta</button>
 			</td>
 		</tr>
 	`).join('');
@@ -2179,6 +2217,12 @@ function genBarcode() {
 	document.getElementById('pm-label').focus();
 }
 
+function roundPriceCop(val) {
+	const step = parseInt(document.getElementById('pm-round-step')?.value || '50', 10) || 1;
+	if (step <= 1) return Math.round(val);
+	return Math.max(step, Math.round(val / step) * step);
+}
+
 function syncCostFromHt() {
 	const ht = parseCopInput(document.getElementById('pm-cost-ht').value);
 	const iva = parseFloat(document.getElementById('pm-iva').value) || 0;
@@ -2186,6 +2230,10 @@ function syncCostFromHt() {
 		document.getElementById('pm-cost').value = Math.round(ht * (1 + iva / 100));
 	} else {
 		document.getElementById('pm-cost').value = '';
+	}
+	if (document.getElementById('pm-auto-recalc')?.checked) {
+		applyManualMarginPct('detal', true);
+		applyManualMarginPct('mayor', true);
 	}
 	recalcProdMargins();
 }
@@ -2198,22 +2246,69 @@ function syncCostFromTtc() {
 	} else {
 		document.getElementById('pm-cost-ht').value = '';
 	}
+	if (document.getElementById('pm-auto-recalc')?.checked) {
+		applyManualMarginPct('detal', true);
+		applyManualMarginPct('mayor', true);
+	}
 	recalcProdMargins();
+}
+
+function onProdIvaChange() {
+	// Keep base cost HT fixed and recalculate cost with new IVA
+	const ht = parseCopInput(document.getElementById('pm-cost-ht').value);
+	const iva = parseFloat(document.getElementById('pm-iva').value) || 0;
+	if (ht > 0) {
+		document.getElementById('pm-cost').value = Math.round(ht * (1 + iva / 100));
+	}
+	if (document.getElementById('pm-auto-recalc')?.checked) {
+		applyManualMarginPct('detal', true);
+		applyManualMarginPct('mayor', true);
+	}
+	recalcProdMargins();
+}
+
+function onRoundStepChange() {
+	if (parseCopInput(document.getElementById('pm-cost').value) > 0) {
+		if (document.getElementById('pm-detal-pct')?.value !== '') applyManualMarginPct('detal', true);
+		if (document.getElementById('pm-mayor-pct')?.value !== '') applyManualMarginPct('mayor', true);
+	}
+}
+
+function applyManualMarginPct(which, silent) {
+	const cost = parseCopInput(document.getElementById('pm-cost').value);
+	const pctEl = document.getElementById(which === 'detal' ? 'pm-detal-pct' : 'pm-mayor-pct');
+	const priceEl = document.getElementById(which === 'detal' ? 'pm-detal' : 'pm-mayor');
+	const raw = String(pctEl ? pctEl.value : '').replace(',', '.').replace(/[^0-9.-]/g, '').trim();
+	if (raw === '' || isNaN(parseFloat(raw))) return;
+	const pct = parseFloat(raw);
+	if (cost <= 0) {
+		if (!silent) setProdModalError('Escribe primero el Costo (sin IVA o con IVA) para calcular desde % de margen.');
+		return;
+	}
+	if (!silent) setProdModalError('');
+	const calcPrice = roundPriceCop(cost * (1 + pct / 100));
+	priceEl.value = calcPrice;
+	if (which === 'mayor' && (!parseCopInput(document.getElementById('pm-min').value) || document.getElementById('pm-id').value === '0')) {
+		document.getElementById('pm-min').value = calcPrice;
+	}
+	recalcProdMargins(true);
 }
 
 function suggestPrices(pctDetal, pctMayor) {
 	const cost = parseCopInput(document.getElementById('pm-cost').value);
 	if (cost <= 0) { setProdModalError('Escribe primero el costo (sin IVA o con IVA).'); return; }
 	setProdModalError('');
-	const d = Math.max(100, Math.round((cost * (1 + pctDetal / 100)) / 100) * 100);
-	const m = Math.max(100, Math.round((cost * (1 + pctMayor / 100)) / 100) * 100);
+	document.getElementById('pm-detal-pct').value = pctDetal;
+	document.getElementById('pm-mayor-pct').value = pctMayor;
+	const d = roundPriceCop(cost * (1 + pctDetal / 100));
+	const m = roundPriceCop(cost * (1 + pctMayor / 100));
 	document.getElementById('pm-detal').value = d;
 	document.getElementById('pm-mayor').value = m;
 	document.getElementById('pm-min').value = m;
-	recalcProdMargins();
+	recalcProdMargins(true);
 }
 
-function recalcProdMargins() {
+function recalcProdMargins(skipPctSync) {
 	const cost = parseCopInput(document.getElementById('pm-cost').value);
 	const iva = parseFloat(document.getElementById('pm-iva').value) || 0;
 	const detal = parseCopInput(document.getElementById('pm-detal').value);
@@ -2222,23 +2317,48 @@ function recalcProdMargins() {
 
 	document.getElementById('pm-cost-ht-info').textContent = `Base sin IVA: ${cop(costHt)}`;
 	document.getElementById('pm-cost-ttc-info').textContent = `Costo con IVA (${iva}%): ${cop(cost)}`;
+
+	const dTag = document.getElementById('pm-detal-margin');
+	const mTag = document.getElementById('pm-mayor-margin');
+	const dPctEl = document.getElementById('pm-detal-pct');
+	const mPctEl = document.getElementById('pm-mayor-pct');
+
 	if (cost > 0 && detal > 0) {
 		const g = detal - cost;
 		const pct = (g / cost) * 100;
-		document.getElementById('pm-detal-margin').textContent = `${cop(detal)} · Utilidad: ${cop(g)} (+${pct.toFixed(1)}%)`;
+		if (!skipPctSync && dPctEl && document.activeElement !== dPctEl) dPctEl.value = pct.toFixed(1);
+		const isLoss = g < -0.5;
+		dTag.style.color = isLoss ? '#b91c1c' : '#52525b';
+		dTag.textContent = isLoss
+			? `⚠️ PÉRDIDA: ${cop(g)} (${pct.toFixed(1)}%) — menor al costo`
+			: `Utilidad: ${cop(g)} (+${pct.toFixed(1)}%) · Base: ${cop(detal / (1 + iva / 100))}`;
 	} else if (detal > 0) {
-		document.getElementById('pm-detal-margin').textContent = `Precio: ${cop(detal)}`;
+		if (!skipPctSync && dPctEl && document.activeElement !== dPctEl) dPctEl.value = '';
+		dTag.style.color = '#71717a';
+		dTag.textContent = `Precio: ${cop(detal)} (sin costo)`;
 	} else {
-		document.getElementById('pm-detal-margin').textContent = 'Margen: —';
+		if (!skipPctSync && dPctEl && document.activeElement !== dPctEl) dPctEl.value = '';
+		dTag.style.color = '#71717a';
+		dTag.textContent = 'Margen: —';
 	}
+
 	if (cost > 0 && mayor > 0) {
 		const g = mayor - cost;
 		const pct = (g / cost) * 100;
-		document.getElementById('pm-mayor-margin').textContent = `${cop(mayor)} · Utilidad: ${cop(g)} (+${pct.toFixed(1)}%)`;
+		if (!skipPctSync && mPctEl && document.activeElement !== mPctEl) mPctEl.value = pct.toFixed(1);
+		const isLoss = g < -0.5;
+		mTag.style.color = isLoss ? '#b91c1c' : '#52525b';
+		mTag.textContent = isLoss
+			? `⚠️ PÉRDIDA: ${cop(g)} (${pct.toFixed(1)}%) — menor al costo`
+			: `Utilidad: ${cop(g)} (+${pct.toFixed(1)}%) · Base: ${cop(mayor / (1 + iva / 100))}`;
 	} else if (mayor > 0) {
-		document.getElementById('pm-mayor-margin').textContent = `Precio: ${cop(mayor)}`;
+		if (!skipPctSync && mPctEl && document.activeElement !== mPctEl) mPctEl.value = '';
+		mTag.style.color = '#71717a';
+		mTag.textContent = `Precio: ${cop(mayor)} (sin costo)`;
 	} else {
-		document.getElementById('pm-mayor-margin').textContent = 'Margen: —';
+		if (!skipPctSync && mPctEl && document.activeElement !== mPctEl) mPctEl.value = '';
+		mTag.style.color = '#71717a';
+		mTag.textContent = 'Margen: —';
 	}
 }
 
@@ -2470,6 +2590,32 @@ function recalcWithdrawal() {
 	document.getElementById('pct-amount-out').textContent = cop(c.out);
 	document.getElementById('pct-amount-remain').textContent = cop(c.remain);
 	document.getElementById('pct-base-info').textContent = `${c.baseLabel}: ${cop(c.baseVal)}`;
+
+	if (dailyData && dailyData.summary) {
+		const s = dailyData.summary;
+		const paidSum = (s.sales_cash || 0) + (s.sales_card || 0) + (s.sales_transfer || 0) + (s.sales_other || 0);
+		const creditSales = Math.max(0, Math.round((s.sales_total || 0) - paidSum));
+		const marginPct = s.total_ht > 0 ? ((s.gross_profit / s.total_ht) * 100).toFixed(1) : '0.0';
+		const elCost = document.getElementById('cap-cost');
+		const elIva = document.getElementById('cap-iva');
+		const elProf = document.getElementById('cap-profit');
+		const elCred = document.getElementById('cap-credit');
+		if (elCost) elCost.textContent = cop(s.total_cost || 0);
+		if (elIva) elIva.textContent = cop(s.total_tva || 0);
+		if (elProf) elProf.textContent = `${cop(s.gross_profit || 0)} (${marginPct}%)`;
+		if (elCred) elCred.textContent = cop(creditSales);
+
+		const warn = document.getElementById('pct-accountant-warn');
+		if (warn) {
+			if (c.out > 0 && s.gross_profit >= 0 && c.out > s.gross_profit + 1) {
+				const excess = Math.round(c.out - s.gross_profit);
+				warn.style.display = 'block';
+				warn.innerHTML = `⚠️ Alerta contable: este retiro (${cop(c.out)}) supera tu Utilidad Bruta Real del día (${cop(s.gross_profit)}) por ${cop(excess)}. Estarías tomando capital de surtido. Recomendación: calcula el % sobre <b>Utilidad Bruta Real</b>.`;
+			} else {
+				warn.style.display = 'none';
+			}
+		}
+	}
 }
 
 async function registerPctWithdrawal() {

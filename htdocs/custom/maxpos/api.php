@@ -161,6 +161,7 @@ if ($action === 'search_products') {
 	$q = maxpos_clean(GETPOST('q', 'alphanohtml'));
 	$groupId = GETPOSTINT('group_id');
 	$onlyWeighed = GETPOSTINT('only_weighed');
+	$auditFilter = GETPOST('audit', 'aZ09');
 	$page = max(1, GETPOSTINT('page'));
 	$limit = 50;
 	$offset = ($page - 1) * $limit;
@@ -175,6 +176,13 @@ if ($action === 'search_products') {
 	}
 	if ($onlyWeighed === 1) {
 		$where[] = "p.fk_unit=2";
+	}
+	if ($auditFilter === 'loss') {
+		$where[] = "p.tosell=1 AND COALESCE(p.cost_price,0)>0 AND (p.price < p.cost_price OR EXISTS (SELECT 1 FROM ".MAIN_DB_PREFIX."product_price pp2 WHERE pp2.fk_product=p.rowid AND pp2.price_level=2 AND pp2.entity=".$entity." AND pp2.rowid=(SELECT MAX(x.rowid) FROM ".MAIN_DB_PREFIX."product_price x WHERE x.fk_product=p.rowid AND x.price_level=2 AND x.entity=".$entity.") AND pp2.price>0 AND pp2.price < p.cost_price))";
+	} elseif ($auditFilter === 'no_cost') {
+		$where[] = "p.tosell=1 AND COALESCE(p.cost_price,0)<=0";
+	} elseif ($auditFilter === 'neg_stock') {
+		$where[] = "COALESCE((SELECT ps2.reel FROM ".MAIN_DB_PREFIX."product_stock ps2 WHERE ps2.fk_product=p.rowid AND ps2.fk_entrepot=".$warehouseId." LIMIT 1), 0) < 0";
 	}
 	$whereSql = implode(' AND ', $where);
 
@@ -1297,6 +1305,7 @@ if ($action === 'mixed_checkout') {
 			$db->rollback();
 			maxpos_json(['ok' => false, 'error' => 'Error validando factura: '.$inv->error.' '.implode('; ', $inv->errors)]);
 		}
+		$db->query("UPDATE ".MAIN_DB_PREFIX."facturedet fd JOIN ".MAIN_DB_PREFIX."product p ON p.rowid=fd.fk_product SET fd.buy_price_ht = COALESCE(NULLIF(p.cost_price,0), NULLIF(p.pmp,0), 0) WHERE fd.fk_facture=".(int) $facid." AND COALESCE(fd.buy_price_ht,0)=0");
 		$inv->fetch($facid);
 	}
 
