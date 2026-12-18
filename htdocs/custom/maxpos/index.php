@@ -693,6 +693,7 @@ tr:hover td { background: #fafafa; }
 		<nav class="sb-nav">
 			<div class="sb-group-lbl">Caja y Ventas</div>
 			<button class="nav-tab" data-tab="tab-closure" data-title="Cierre de Caja (Noche)" onclick="switchTab('tab-closure')">Cierre de Caja</button>
+			<button class="nav-tab" data-tab="tab-ledger" data-title="Cuaderno Contable (Capital y Porcentaje)" onclick="switchTab('tab-ledger')">Cuaderno Contable</button>
 			<button class="nav-tab" data-tab="tab-invoices" data-title="Facturas Emitidas" onclick="switchTab('tab-invoices')">Facturas</button>
 			<button class="nav-tab" data-tab="tab-monthly" data-title="Reporte por Fechas y Mes" onclick="switchTab('tab-monthly')">Reportes</button>
 			<button class="nav-tab" data-tab="tab-customers" data-title="Clientes y Cartera (Fiado)" onclick="switchTab('tab-customers')">Clientes y Fiado</button>
@@ -719,6 +720,7 @@ tr:hover td { background: #fafafa; }
 			</div>
 			<div class="top-actions">
 				<button type="button" class="btn btn-light btn-sm" onclick="switchTab('tab-closure')">Cierre Nocturno</button>
+				<button type="button" class="btn btn-light btn-sm" onclick="switchTab('tab-ledger')">Cuaderno</button>
 				<button type="button" class="btn btn-light btn-sm" onclick="switchTab('tab-invoices')">Facturas Hoy</button>
 				<a class="btn btn-primary btn-sm" href="<?php echo DOL_URL_ROOT; ?>/takepos/index.php">Ir a Caja</a>
 			</div>
@@ -1729,6 +1731,240 @@ tr:hover td { background: #fafafa; }
 		</div>
 	</div>
 
+	<!-- ==================== TAB: CUADERNO CONTABLE MENSUAL (TIPO EXCEL: CAPITAL + 15% + BOLD/NEQUI/EFECTIVO/BASE/COMPRAS) ==================== -->
+	<div id="tab-ledger" class="tab-pane">
+		<!-- Barra de Mes y Acciones -->
+		<div class="card">
+			<div class="toolbar" style="margin-bottom:0;justify-content:space-between;">
+				<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+					<span style="font-weight:800;font-size:15px;">Mes:</span>
+					<button type="button" class="btn btn-light btn-sm" onclick="lgMonthShift(-1)">◀ Anterior</button>
+					<input type="month" id="lg-month" value="<?php echo date('Y-m'); ?>" onchange="loadLedgerMonth()">
+					<button type="button" class="btn btn-light btn-sm" onclick="lgMonthShift(1)">Siguiente ▶</button>
+					<button type="button" class="btn btn-light btn-sm" onclick="lgSetCurrentMonth()">Mes Actual</button>
+					<span id="lg-month-title" style="font-weight:800;font-size:15px;margin-left:4px;"></span>
+				</div>
+				<div style="display:flex;gap:8px;flex-wrap:wrap;" class="no-print">
+					<button type="button" class="btn btn-light btn-sm" onclick="window.print()">Imprimir</button>
+					<button type="button" class="btn btn-primary btn-sm" onclick="exportLedgerExcel()">Exportar Excel (3 hojas)</button>
+				</div>
+			</div>
+		</div>
+
+		<!-- KPIs Resumen del Mes -->
+		<div class="kpi-grid">
+			<div class="kpi">
+				<div class="kpi-label">Ventas del Mes (Efectivo + Bold + Nequi)</div>
+				<div class="kpi-val" id="lg-k-sales">$ 0</div>
+				<div class="kpi-sub" id="lg-k-sales-sub">Efectivo: $ 0 · Bold: $ 0 · Nequi: $ 0</div>
+			</div>
+			<div class="kpi">
+				<div class="kpi-label">Compras de Surtido del Mes</div>
+				<div class="kpi-val" id="lg-k-purchases">$ 0</div>
+				<div class="kpi-sub" id="lg-k-purchases-sub">0% sobre ventas</div>
+			</div>
+			<div class="kpi" style="border-left:4px solid #111111;">
+				<div class="kpi-label">Efectivo del Negocio (Capital)</div>
+				<div class="kpi-val" id="lg-k-business">$ 0</div>
+				<div class="kpi-sub" id="lg-k-business-sub">Inicial + Ventas - Compras - %</div>
+			</div>
+			<div class="kpi" style="border-left:4px solid #52525b;">
+				<div class="kpi-label">Saldo Porcentaje (Ganancia Libre)</div>
+				<div class="kpi-val" id="lg-k-pct">$ 0</div>
+				<div class="kpi-sub" id="lg-k-pct-sub">Ganado: $ 0 · Gastos: $ 0</div>
+			</div>
+			<div class="kpi" style="background:#111111;color:#ffffff;border-color:#111111;">
+				<div class="kpi-label" style="color:#d4d4d8;">Total en Libros (Negocio + %)</div>
+				<div class="kpi-val" id="lg-k-combined" style="color:#ffffff;">$ 0</div>
+				<div class="kpi-sub" id="lg-k-combined-sub" style="color:#a1a1aa;">Fiado CxC: $ 0 · CxP: $ 0</div>
+			</div>
+		</div>
+
+		<!-- Saldos Iniciales del Mes -->
+		<div class="card no-print">
+			<div class="card-title" style="margin-bottom:10px;">
+				<span>Saldos Iniciales y Regla del Mes</span>
+				<div style="display:flex;gap:8px;flex-wrap:wrap;">
+					<button type="button" id="lg-carry-prev-btn" class="btn btn-light btn-sm" style="display:none;" onclick="carryPrevMonthBalances()">Traer saldo mes anterior</button>
+					<button type="button" class="btn btn-primary btn-sm" onclick="saveLedgerMonthConfig(false)">Guardar Saldos Iniciales</button>
+				</div>
+			</div>
+			<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;">
+				<div class="field">
+					<label>Efectivo Inicial del Negocio (arranque del mes)</label>
+					<input type="text" inputmode="numeric" id="lg-init-bus" placeholder="Ej: 11863400">
+				</div>
+				<div class="field">
+					<label>Saldo Inicial del Porcentaje</label>
+					<input type="text" inputmode="numeric" id="lg-init-pct" placeholder="Ej: 0">
+				</div>
+				<div class="field">
+					<label>Porcentaje Diario (%)</label>
+					<input type="number" id="lg-def-pct" value="15" min="0" max="100" step="0.5">
+				</div>
+				<div class="field">
+					<label>Redondeo del Porcentaje</label>
+					<select id="lg-round-step">
+						<option value="100" selected>Redondear a $ 100 (como tu cuaderno)</option>
+						<option value="50">Redondear a $ 50</option>
+						<option value="1">Exacto (sin redondeo)</option>
+					</select>
+				</div>
+			</div>
+		</div>
+
+		<!-- Formulario Rápido de Día (Estilo Fila Excel) -->
+		<div class="card no-print" id="lg-entry-card">
+			<div class="card-title" style="margin-bottom:10px;">
+				<span>Registrar o Actualizar Día (Suma automática: Efectivo + Bold + Nequi)</span>
+				<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+					<input type="date" id="lg-f-date" value="<?php echo $today; ?>" style="padding:6px 9px;border:1px solid #d4d4d8;border-radius:7px;font-weight:700;">
+					<button type="button" class="btn btn-primary btn-sm" onclick="pullTpvForLedgerDate()">Traer Ventas y Compras del TPV</button>
+					<button type="button" class="btn btn-light btn-sm" onclick="clearLedgerForm(true)">Limpiar</button>
+				</div>
+			</div>
+
+			<!-- Fila 1: Ingresos del día -->
+			<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:10px;">
+				<div class="field">
+					<label>Base de Caja</label>
+					<input type="text" inputmode="numeric" id="lg-f-base" placeholder="Ej: 200000" oninput="recalcLedgerFormPreview()">
+				</div>
+				<div class="field">
+					<label>Efectivo Vendido</label>
+					<input type="text" inputmode="numeric" id="lg-f-cash" placeholder="0" oninput="recalcLedgerFormPreview()">
+				</div>
+				<div class="field">
+					<label>Bold (Datáfono)</label>
+					<input type="text" inputmode="numeric" id="lg-f-bold" placeholder="0" oninput="recalcLedgerFormPreview()">
+				</div>
+				<div class="field">
+					<label>Nequi / Transferencia</label>
+					<input type="text" inputmode="numeric" id="lg-f-nequi" placeholder="0" oninput="recalcLedgerFormPreview()">
+				</div>
+				<div class="field" style="background:#f4f4f5;border:1px solid #111111;border-radius:8px;padding:6px 10px;justify-content:center;">
+					<label style="color:#52525b;font-size:11px;margin:0;">TOTAL VENTA DEL DÍA</label>
+					<div id="lg-f-total-disp" style="font-size:20px;font-weight:900;color:#111111;">$ 0</div>
+				</div>
+			</div>
+
+			<!-- Fila 2: Compras, Porcentaje y Gastos del % -->
+			<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px;margin-bottom:10px;">
+				<div class="field">
+					<label>Compras del Día (Surtido)</label>
+					<input type="text" inputmode="numeric" id="lg-f-purchases" placeholder="0" oninput="recalcLedgerFormPreview()">
+				</div>
+				<div class="field">
+					<label>Detalle Compras (opcional)</label>
+					<input type="text" id="lg-f-purnote" placeholder="Ej: Polar, Fruver, Abastos">
+				</div>
+				<div class="field">
+					<label style="display:flex;justify-content:space-between;align-items:center;">
+						<span>Porcentaje (<input type="number" id="lg-f-pct-rate" value="15" min="0" max="100" step="0.5" style="width:48px;padding:1px 4px;font-size:11.5px;" oninput="recalcLedgerFormPreview()">%)</span>
+						<span style="font-weight:600;font-size:11px;cursor:pointer;"><input type="checkbox" id="lg-f-pct-manual" onchange="recalcLedgerFormPreview()"> Manual</span>
+					</label>
+					<input type="text" inputmode="numeric" id="lg-f-pct-amt" readonly placeholder="Automático" oninput="recalcLedgerFormPreview()">
+				</div>
+				<div class="field">
+					<label>Gasto sacado del %</label>
+					<input type="text" inputmode="numeric" id="lg-f-exp" placeholder="0" oninput="recalcLedgerFormPreview()">
+				</div>
+				<div class="field">
+					<label>Concepto del Gasto</label>
+					<input type="text" id="lg-f-exp-concept" list="lg-exp-presets" placeholder="Ej: Sueldo, Internet, Luz, Empleado">
+					<datalist id="lg-exp-presets">
+						<option value="Sueldo trabajo">
+						<option value="Empleado">
+						<option value="Internet">
+						<option value="Luz">
+						<option value="Agua">
+						<option value="Préstamo">
+						<option value="Arriendo">
+						<option value="Bolsas y empaques">
+					</datalist>
+				</div>
+				<div class="field">
+					<label>Ajuste Capital (+ / - opcional)</label>
+					<input type="text" inputmode="numeric" id="lg-f-capadj" placeholder="0" oninput="recalcLedgerFormPreview()" title="Solo si inyectas o retiras capital extraordinario del negocio">
+				</div>
+			</div>
+
+			<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding-top:8px;border-top:1px solid #e4e4e7;">
+				<div id="lg-f-live-summary" style="font-size:12.5px;color:#52525b;font-weight:600;"></div>
+				<button type="button" class="btn btn-primary" onclick="saveLedgerDay()">Guardar Día en el Cuaderno</button>
+			</div>
+		</div>
+
+		<!-- Hoja Tipo Excel del Mes -->
+		<div class="card">
+			<div class="card-title">
+				<span>Hoja Mensual de Cuentas</span>
+				<div style="display:flex;gap:6px;flex-wrap:wrap;" class="no-print">
+					<button type="button" id="lg-vbtn-full" class="btn btn-primary btn-sm" onclick="setLedgerView('full')">Vista Completa (Excel)</button>
+					<button type="button" id="lg-vbtn-capital" class="btn btn-light btn-sm" onclick="setLedgerView('capital')">Cuaderno Capital (Venta / Compra)</button>
+					<button type="button" id="lg-vbtn-pct" class="btn btn-light btn-sm" onclick="setLedgerView('pct')">Cuaderno Porcentaje (15% / Gastos)</button>
+				</div>
+			</div>
+			<div class="table-wrap">
+				<table>
+					<thead id="lg-thead"></thead>
+					<tbody id="lg-tbody"></tbody>
+				</table>
+			</div>
+		</div>
+
+		<!-- Arqueo Global: ¿Dónde está toda la plata hoy? -->
+		<div class="card">
+			<div class="card-title">
+				<span>Arqueo Global — ¿Dónde está toda la plata del negocio hoy?</span>
+				<div style="display:flex;gap:8px;align-items:center;" class="no-print">
+					<span id="lg-arq-status" class="badge badge-green">CUADRADO</span>
+					<button type="button" class="btn btn-primary btn-sm" onclick="saveLedgerMonthConfig(true)">Guardar Arqueo</button>
+				</div>
+			</div>
+			<p style="margin-top:0;font-size:12.5px;color:#52525b;">
+				Escribe cuánta plata real tienes hoy sumando efectivo guardado, Bold, Nequi y base en caja para verificar que <b>Efectivo del Negocio + Saldo Porcentaje + Base</b> cuadren al peso.
+			</p>
+			<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:12px;">
+				<div class="field">
+					<label>Efectivo Físico Guardado</label>
+					<input type="text" inputmode="numeric" id="lg-real-cash" placeholder="0" oninput="recalcLedgerGlobalArqueo()">
+				</div>
+				<div class="field">
+					<label>Saldo Real en Bold</label>
+					<input type="text" inputmode="numeric" id="lg-real-bold" placeholder="0" oninput="recalcLedgerGlobalArqueo()">
+				</div>
+				<div class="field">
+					<label>Saldo Real en Nequi / Banco</label>
+					<input type="text" inputmode="numeric" id="lg-real-nequi" placeholder="0" oninput="recalcLedgerGlobalArqueo()">
+				</div>
+				<div class="field">
+					<label>Base Fija en Caja</label>
+					<input type="text" inputmode="numeric" id="lg-real-base" placeholder="0" oninput="recalcLedgerGlobalArqueo()">
+				</div>
+			</div>
+			<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;padding:12px;background:#f4f4f5;border-radius:10px;">
+				<div>
+					<div style="font-size:11px;font-weight:700;color:#71717a;text-transform:uppercase;">Total Dinero Real Contado</div>
+					<div id="lg-arq-real" style="font-size:20px;font-weight:900;">$ 0</div>
+				</div>
+				<div>
+					<div style="font-size:11px;font-weight:700;color:#71717a;text-transform:uppercase;">Total que Debe Haber (Negocio + % + Base)</div>
+					<div id="lg-arq-books" style="font-size:20px;font-weight:900;">$ 0</div>
+				</div>
+				<div>
+					<div style="font-size:11px;font-weight:700;color:#71717a;text-transform:uppercase;">Diferencia (Sobrante / Faltante)</div>
+					<div id="lg-arq-diff" style="font-size:20px;font-weight:900;">$ 0</div>
+				</div>
+			</div>
+			<div style="margin-top:10px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;font-size:12.5px;color:#52525b;padding-top:8px;border-top:1px solid #e4e4e7;">
+				<span>Fiado por Cobrar (Clientes CxC): <b id="lg-health-cxc" style="color:#111111;">$ 0</b></span>
+				<span>Deuda a Proveedores (CxP): <b id="lg-health-cxp" style="color:#b91c1c;">$ 0</b></span>
+				<span>Patrimonio Líquido Estimado (Plata + Fiado - Deudas): <b id="lg-health-net" style="color:#111111;">$ 0</b></span>
+			</div>
+		</div>
+	</div>
+
 		</div><!-- /.container -->
 	</div><!-- /.main-area -->
 </div><!-- /.app-shell -->
@@ -2219,6 +2455,7 @@ function switchTab(id) {
 		if (typeof loadClosuresHistory === 'function') loadClosuresHistory();
 	}
 	if (id === 'tab-monthly' || id === 'tab-invoices') loadMonthlyReport();
+	if (id === 'tab-ledger' && typeof loadLedgerMonth === 'function') loadLedgerMonth();
 	if (id === 'tab-security' && typeof loadSecurityTab === 'function') loadSecurityTab();
 }
 
@@ -3295,6 +3532,9 @@ window.addEventListener('keydown', e => {
 	const tabMap = {
 		closure: 'tab-closure',
 		cierre: 'tab-closure',
+		ledger: 'tab-ledger',
+		cuaderno: 'tab-ledger',
+		cuentas: 'tab-ledger',
 		invoices: 'tab-invoices',
 		facturas: 'tab-invoices',
 		monthly: 'tab-monthly',
@@ -3318,5 +3558,6 @@ window.addEventListener('keydown', e => {
 })();
 </script>
 <script src="erp_modules.js?v=4"></script>
+<script src="ledger_module.js?v=1"></script>
 </body>
 </html>

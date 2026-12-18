@@ -120,4 +120,47 @@ if (!defined('MAXPOS_BOOTSTRAPPED')) {
 		fk_user INT NOT NULL DEFAULT 1,
 		KEY idx_maxpos_cnt_date (entity, date_count)
 	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+	// Cuaderno Contable Mensual (Capital del Negocio + Porcentaje 15% + Bold/Nequi/Efectivo/Base/Compras)
+	$db->query("CREATE TABLE IF NOT EXISTS ".MAIN_DB_PREFIX."maxpos_ledger_month (
+		rowid INT AUTO_INCREMENT PRIMARY KEY,
+		entity INT NOT NULL DEFAULT 1,
+		ym CHAR(7) NOT NULL,
+		initial_business_cash DOUBLE(24,2) NOT NULL DEFAULT 0,
+		initial_pct_balance DOUBLE(24,2) NOT NULL DEFAULT 0,
+		default_pct DOUBLE(10,4) NOT NULL DEFAULT 15,
+		round_step INT NOT NULL DEFAULT 100,
+		real_cash_held DOUBLE(24,2) NOT NULL DEFAULT 0,
+		real_bold_held DOUBLE(24,2) NOT NULL DEFAULT 0,
+		real_nequi_held DOUBLE(24,2) NOT NULL DEFAULT 0,
+		real_base_held DOUBLE(24,2) NOT NULL DEFAULT 0,
+		notes VARCHAR(255) NOT NULL DEFAULT '',
+		tms TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+		UNIQUE KEY uk_maxpos_lm (entity, ym)
+	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+	$db->query("CREATE TABLE IF NOT EXISTS ".MAIN_DB_PREFIX."maxpos_ledger_day (
+		rowid INT AUTO_INCREMENT PRIMARY KEY,
+		entity INT NOT NULL DEFAULT 1,
+		date_entry DATE NOT NULL,
+		base_caja DOUBLE(24,2) NOT NULL DEFAULT 0,
+		sales_cash DOUBLE(24,2) NOT NULL DEFAULT 0,
+		sales_bold DOUBLE(24,2) NOT NULL DEFAULT 0,
+		sales_nequi DOUBLE(24,2) NOT NULL DEFAULT 0,
+		sales_other DOUBLE(24,2) NOT NULL DEFAULT 0,
+		sales_total DOUBLE(24,2) NOT NULL DEFAULT 0,
+		purchases_total DOUBLE(24,2) NOT NULL DEFAULT 0,
+		purchases_note VARCHAR(255) NOT NULL DEFAULT '',
+		capital_adjust DOUBLE(24,2) NOT NULL DEFAULT 0,
+		pct_rate DOUBLE(10,4) NOT NULL DEFAULT 15,
+		pct_manual TINYINT(1) NOT NULL DEFAULT 0,
+		pct_amount DOUBLE(24,2) NOT NULL DEFAULT 0,
+		pct_expense DOUBLE(24,2) NOT NULL DEFAULT 0,
+		pct_expense_concept VARCHAR(255) NOT NULL DEFAULT '',
+		notes VARCHAR(255) NOT NULL DEFAULT '',
+		fk_user INT NOT NULL DEFAULT 1,
+		tms TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+		UNIQUE KEY uk_maxpos_ld (entity, date_entry),
+		KEY idx_maxpos_ld_date (entity, date_entry)
+	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 }
