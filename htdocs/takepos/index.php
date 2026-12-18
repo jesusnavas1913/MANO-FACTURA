@@ -3148,18 +3148,27 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 	</div>
 </div>
 
-<!-- Modal F7: Cambiar Precio -->
+<!-- Modal F7: Cambiar Precio (Libre: mayor o menor, sin bloqueo) -->
 <div id="MaxPosPriceModal" class="maxpos-overlay" role="dialog" aria-modal="true">
 	<div class="maxpos-dialog compact">
 		<div class="maxpos-dialog-header">
-			<span>Cambiar precio unitario (F7)</span>
+			<span>Cambiar precio en caja (F7)</span>
 			<button type="button" class="maxpos-dialog-close" onclick="MaxPosCloseModals()">&times;</button>
 		</div>
 		<div class="maxpos-dialog-body">
 			<div id="maxpos-price-prod" class="maxpos-prod-badge"></div>
-			<input type="text" id="maxpos-price-input" class="maxpos-input" inputmode="decimal" placeholder="Nuevo precio en COP (ej: 4000)" autocomplete="off">
+			<div class="maxpos-mode-pills" style="margin-bottom:8px;">
+				<button type="button" id="maxpos-pmode-unit" class="maxpos-mode-pill active" onclick="MaxPosSetPriceMode('unit')">Precio Unitario</button>
+				<button type="button" id="maxpos-pmode-total" class="maxpos-mode-pill" onclick="MaxPosSetPriceMode('total')">Total de la Línea</button>
+			</div>
+			<input type="text" id="maxpos-price-input" class="maxpos-input" inputmode="decimal" placeholder="Nuevo precio en COP (ej: 4000)" autocomplete="off" oninput="MaxPosUpdatePricePreview()">
+			<div id="maxpos-price-preview" class="maxpos-live-preview">Escribe cualquier precio (mayor o menor) y presiona Enter.</div>
+			<?php if ($user->admin || $user->hasRight('produit', 'creer')): ?>
+			<label style="display:flex;align-items:center;gap:7px;margin-top:8px;font-size:12.5px;font-weight:700;color:#27272a;cursor:pointer;">
+				<input type="checkbox" id="maxpos-price-save-cat"> Guardar también como precio fijo en el catálogo (lista actual)
+			</label>
+			<?php endif; ?>
 			<div id="maxpos-price-error" class="maxpos-error"></div>
-			<div class="maxpos-hint">Ingresa el nuevo precio unitario con IVA incluido y presiona <b>Enter</b>.</div>
 			<div class="maxpos-dialog-actions">
 				<button type="button" class="maxpos-btn-cancel" onclick="MaxPosCloseModals()">Cancelar (Esc)</button>
 				<button type="button" class="maxpos-btn-primary" onclick="MaxPosSubmitPrice()">Aplicar precio (Enter)</button>
@@ -4227,29 +4236,66 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 		});
 	};
 
-	/* ===== F7: Cambiar Precio Unitario ===== */
+	/* ===== F7: Cambiar Precio Unitario / Total Línea (Libre: mayor o menor) ===== */
+	var maxposPriceMode = 'unit';
+	var maxposPriceTargetLine = null;
+
+	window.MaxPosSetPriceMode = function(mode) {
+		maxposPriceMode = (mode === 'total') ? 'total' : 'unit';
+		$('#maxpos-pmode-unit').toggleClass('active', maxposPriceMode === 'unit');
+		$('#maxpos-pmode-total').toggleClass('active', maxposPriceMode === 'total');
+		$('#maxpos-price-input').attr('placeholder', maxposPriceMode === 'total' ? 'Valor total a cobrar por esta línea (ej: 5000)' : 'Nuevo precio unitario en COP (ej: 4000)').focus().select();
+		window.MaxPosUpdatePricePreview();
+	};
+
+	window.MaxPosUpdatePricePreview = function() {
+		var line = maxposPriceTargetLine || MaxPosGetTargetLine();
+		var $prev = $('#maxpos-price-preview');
+		if (!line) { $prev.text(''); return; }
+		var num = MaxPosParseCOP($('#maxpos-price-input').val());
+		var qty = line.qty > 0 ? line.qty : 1;
+		if (isNaN(num) || num < 0) {
+			$prev.text('Actual: ' + MaxPosFormatCOP(line.unitTtc) + ' × ' + qty + ' = ' + MaxPosFormatCOP(Math.round(line.unitTtc * qty)));
+			return;
+		}
+		if (maxposPriceMode === 'total') {
+			var unitCalc = num / qty;
+			$prev.text('Total línea: ' + MaxPosFormatCOP(num) + '  (Unitario: ' + MaxPosFormatCOP(Math.round(unitCalc)) + ' × ' + qty + ')');
+		} else {
+			$prev.text('Nuevo unitario: ' + MaxPosFormatCOP(num) + '  × ' + qty + ' = ' + MaxPosFormatCOP(Math.round(num * qty)));
+		}
+	};
+
 	window.MaxPosOpenPrice = function() {
 		MaxPosCloseModals();
 		var line = MaxPosGetTargetLine();
+		maxposPriceTargetLine = line;
+		maxposPriceMode = 'unit';
+		$('#maxpos-pmode-unit').addClass('active');
+		$('#maxpos-pmode-total').removeClass('active');
+		$('#maxpos-price-save-cat').prop('checked', false);
 		$('#MaxPosPriceModal').addClass('open');
 		var $badge = $('#maxpos-price-prod').removeClass('editing');
 		if (!line) {
 			$badge.text('No hay productos en el ticket actual.');
 			$('#maxpos-price-error').text('Primero agrega un producto al ticket (usa F12 para buscar).').show();
 			$('#maxpos-price-input').val('').prop('disabled', true);
+			$('#maxpos-price-preview').text('');
 			return;
 		}
+		var curTxt = line.unitTtc > 0 ? (' — Actual: ' + MaxPosFormatCOP(line.unitTtc)) : '';
 		if (line.isEditMode) {
-			$badge.addClass('editing').text('✏️ EDITANDO: ' + line.label);
+			$badge.addClass('editing').text('EDITANDO: ' + line.label + curTxt);
 		} else {
-			$badge.text('Último producto: ' + line.label);
+			$badge.text('Último producto: ' + line.label + curTxt);
 		}
 		$('#maxpos-price-error').hide();
 		$('#maxpos-price-input').prop('disabled', false).val('').focus();
+		window.MaxPosUpdatePricePreview();
 	};
 
 	window.MaxPosSubmitPrice = function() {
-		var line = MaxPosGetTargetLine();
+		var line = maxposPriceTargetLine || MaxPosGetTargetLine();
 		if (!line) return;
 		var num = MaxPosParseCOP($('#maxpos-price-input').val());
 		if (isNaN(num) || num < 0) {
@@ -4257,11 +4303,17 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 			$('#maxpos-price-input').focus().select();
 			return;
 		}
+		var qty = line.qty > 0 ? line.qty : 1;
+		var unitPrice = (maxposPriceMode === 'total') ? (Math.round((num / qty) * 10000) / 10000) : num;
+		var saveCat = $('#maxpos-price-save-cat').is(':checked') ? 1 : 0;
 		MaxPosCloseModals();
-		$('#poslines').load('invoice.php?action=updateprice&token=<?php echo currentToken(); ?>&place=' + encodeURIComponent(place) + '&idline=' + encodeURIComponent(line.id) + '&number=' + encodeURIComponent(num), function() {
+		$('#poslines').load('invoice.php?action=updateprice&token=<?php echo currentToken(); ?>&place=' + encodeURIComponent(place) + '&idline=' + encodeURIComponent(line.id) + '&number=' + encodeURIComponent(unitPrice) + '&savecatalog=' + saveCat, function() {
 			editnumber = '';
 			MaxPosBeep(true);
 			MaxPosUpdateRegisterPanel();
+			if (saveCat) {
+				MaxPosShowToast('Precio actualizado en ticket y guardado en el catálogo.');
+			}
 			if (!window.maxposEditMode && typeof ClearSearch === 'function') ClearSearch(false);
 		});
 	};

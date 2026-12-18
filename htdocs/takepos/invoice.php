@@ -1242,11 +1242,11 @@ if (empty($reshook)) {
 				}
 
 				$pu_ht = price2num((float) price2num($number, 'MU') / (1 + ((float) $vatratecleaned / 100)), 'MU');
-				// Check min price
+				// Permitir editar libremente cualquier precio en Caja (menor o mayor, sin bloqueo de precio mínimo)
+				$usercanproductignorepricemin = false;
 				if ($usercanproductignorepricemin && (!empty($price_min) && ((float) price2num($pu_ht) * (1 - (float) price2num($line->remise_percent) / 100) < price2num($price_min)))) {
 					$langs->load("products");
 					dol_htmloutput_errors($langs->trans("CantBeLessThanMinPrice", price(price2num($price_min, 'MU'), 0, $langs, 0, 0, -1, $conf->currency)));
-					// echo $langs->trans("CantBeLessThanMinPrice");
 				} else {
 					$permissiontoupdateline = ($user->hasRight('takepos', 'editlines') && ($user->hasRight('takepos', 'editorderedlines') || $line->special_code != "4"));
 					if (defined('INCLUDE_PHONEPAGE_FROM_PUBLIC_PAGE')) {
@@ -1268,6 +1268,15 @@ if (empty($reshook)) {
 						$result = $invoice->updateline($line->id, $line->desc, $number, $line->qty, $line->remise_percent, $line->date_start, $line->date_end, $vatratecode, $line->localtax1_tx, $line->localtax2_tx, 'HT', $line->info_bits, $line->product_type, $line->fk_parent_line, 0, $line->fk_fournprice, $line->pa_ht, $line->label, $line->special_code, $line->array_options, $line->situation_percent, $line->fk_unit);
 					} else {
 						$result = $invoice->updateline($line->id, $line->desc, $number, $line->qty, $line->remise_percent, $line->date_start, $line->date_end, $vatratecode, $line->localtax1_tx, $line->localtax2_tx, 'TTC', $line->info_bits, $line->product_type, $line->fk_parent_line, 0, $line->fk_fournprice, $line->pa_ht, $line->label, $line->special_code, $line->array_options, $line->situation_percent, $line->fk_unit);
+					}
+
+					// Si el administrador marcó guardar también en el catálogo, actualiza la lista activa (Detal o Mayorista)
+					if (GETPOSTINT('savecatalog') === 1 && ($user->admin || $user->hasRight('produit', 'creer')) && $line->fk_product > 0 && (float) $number > 0) {
+						$activeLevel = (!empty($customer->price_level) && (int) $customer->price_level >= 2) ? 2 : 1;
+						$newTtcCat = round((float) $number, 2);
+						$curMinTtc = (float) $prod->price_min_ttc;
+						$newMinTtc = ($curMinTtc > 0 && $curMinTtc <= $newTtcCat) ? $curMinTtc : $newTtcCat;
+						$prod->updatePrice($newTtcCat, 'TTC', $user, (float) $vatratecleaned, $newMinTtc, $activeLevel);
 					}
 				}
 			}
@@ -1294,7 +1303,8 @@ if (empty($reshook)) {
 
 				$pu_ht = price2num($line->subprice / (1 + ($line->tva_tx / 100)), 'MU');
 
-				// Check min price
+				// Permitir descuento libre en Caja sin bloqueo de precio mínimo
+				$usercanproductignorepricemin = false;
 				if ($usercanproductignorepricemin && (!empty($price_min) && ((float) price2num($line->subprice) * (1 - (float) price2num($number) / 100) < (float) price2num($price_min)))) {
 					$langs->load("products");
 					dol_htmloutput_errors($langs->trans("CantBeLessThanMinPrice", price(price2num($price_min, 'MU'), 0, $langs, 0, 0, -1, $conf->currency)));
