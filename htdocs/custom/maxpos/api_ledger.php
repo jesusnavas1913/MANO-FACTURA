@@ -188,6 +188,7 @@ function maxpos_lg_get_month_data($db, $entity, $ym, $includePrevSuggestion = tr
 	$cfg = [
 		'ym' => $ym,
 		'exists' => false,
+		'auto_carried' => false,
 		'initial_business_cash' => 0.0,
 		'initial_pct_balance' => 0.0,
 		'default_pct' => 15.0,
@@ -212,10 +213,46 @@ function maxpos_lg_get_month_data($db, $entity, $ym, $includePrevSuggestion = tr
 		$cfg['notes'] = (string) ($oc->notes ?? '');
 	}
 
-	// 2. Datos TPV del mes para referencia y cuadre
+	// 1b. Arrastre automático del mes anterior cuando el mes aún no tiene saldo inicial guardado
+	$prevInfo = null;
+	if ($includePrevSuggestion) {
+		$prevYm = date('Y-m', strtotime($fromDate.' -1 month'));
+		$rHasPrev = $db->query("SELECT COUNT(*) AS n FROM ".MAIN_DB_PREFIX."maxpos_ledger_day WHERE entity=".(int) $entity." AND date_entry LIKE '".$db->escape($prevYm)."-%'");
+		$hasPrevDays = ($rHasPrev && ($ohp = $db->fetch_object($rHasPrev)) && (int) $ohp->n > 0);
+		$rHasPrevCfg = $db->query("SELECT rowid FROM ".MAIN_DB_PREFIX."maxpos_ledger_month WHERE entity=".(int) $entity." AND ym='".$db->escape($prevYm)."' LIMIT 1");
+		if ($hasPrevDays || ($rHasPrevCfg && $db->num_rows($rHasPrevCfg) > 0)) {
+			$prevData = maxpos_lg_get_month_data($db, $entity, $prevYm, false);
+			$prevInfo = [
+				'ym' => $prevYm,
+				'label' => maxpos_lg_month_name($prevYm),
+				'business_balance' => $prevData['totals']['final_business_cash'],
+				'pct_balance' => $prevData['totals']['final_pct_balance'],
+			];
+			if (!$cfg['exists']) {
+				$cfg['initial_business_cash'] = $prevInfo['business_balance'];
+				$cfg['auto_carried'] = true;
+			}
+		}
+	}
+
+	// 2. Datos TPV en vivo del mes (ventas cobradas, compras pagadas, base y gastos)
 	$tpvMap = maxpos_lg_tpv_range($db, $entity, $fromDate, $toDate);
 
-	// 3. Filas guardadas del mes
+	// 3. Combinar filas guardadas + días con movimiento en vivo del TPV (sin pisar días ya guardados)
+	$savedByDate = [];
+	$rDays = $db->query("SELECT * FROM ".MAIN_DB_PREFIX."maxpos_ledger_day WHERE entity=".(int) $entity." AND date_entry>='".$db->escape($fromDate)."' AND date_entry<='".$db->escape($toDate)."' ORDER BY date_entry ASC");
+	while ($rDays && ($od = $db->fetch_object($rDays))) {
+		$savedByDate[(string) $od->date_entry] = $od;
+	}
+
+	$allDates = array_keys($savedByDate);
+	foreach ($tpvMap as $tpvDate => $tv) {
+		if (!isset($savedByDate[$tpvDate]) && ($tv['sales_total'] > 0 || $tv['purchases'] > 0 || $tv['base'] > 0 || $tv['expenses'] > 0)) {
+			$allDates[] = $tpvDate;
+		}
+	}
+	sort($allDates);
+
 	$rows = [];
 	$runningBusiness = $cfg['initial_business_cash'];
 	$runningPct = $cfg['initial_pct_balance'];
@@ -231,27 +268,55 @@ function maxpos_lg_get_month_data($db, $entity, $ym, $includePrevSuggestion = tr
 	$sumPct = 0.0;
 	$sumPctExp = 0.0;
 
-	$rDays = $db->query("SELECT * FROM ".MAIN_DB_PREFIX."maxpos_ledger_day WHERE entity=".(int) $entity." AND date_entry>='".$db->escape($fromDate)."' AND date_entry<='".$db->escape($toDate)."' ORDER BY date_entry ASC");
-	while ($rDays && ($od = $db->fetch_object($rDays))) {
-		$d = (string) $od->date_entry;
+	foreach ($allDates as $d) {
 		$dayNum = (int) substr($d, 8, 2);
-		$base = round((float) $od->base_caja, 2);
-		$sCash = round((float) $od->sales_cash, 2);
-		$sBold = round((float) $od->sales_bold, 2);
-		$sNequi = round((float) $od->sales_nequi, 2);
-		$sOther = round((float) $od->sales_other, 2);
-		$sTotal = round($sCash + $sBold + $sNequi + $sOther, 2);
-		if ($sTotal <= 0 && (float) $od->sales_total > 0) {
-			$sTotal = round((float) $od->sales_total, 2);
+		$tpvDay = $tpvMap[$d] ?? null;
+		$tpvTotal = $tpvDay ? $tpvDay['sales_total'] : 0.0;
+
+		if (isset($savedByDate[$d])) {
+			$od = $savedByDate[$d];
+			$rowId = (int) $od->rowid;
+			$isLiveTpv = 0;
+			$base = round((float) $od->base_caja, 2);
+			$sCash = round((float) $od->sales_cash, 2);
+			$sBold = round((float) $od->sales_bold, 2);
+			$sNequi = round((float) $od->sales_nequi, 2);
+			$sOther = round((float) $od->sales_other, 2);
+			$sTotal = round($sCash + $sBold + $sNequi + $sOther, 2);
+			if ($sTotal <= 0 && (float) $od->sales_total > 0) {
+				$sTotal = round((float) $od->sales_total, 2);
+			}
+			$purchases = round((float) $od->purchases_total, 2);
+			$purNote = (string) ($od->purchases_note ?? '');
+			$capAdj = round((float) $od->capital_adjust, 2);
+			$pctRate = (float) $od->pct_rate;
+			$pctManual = ((int) $od->pct_manual === 1);
+			$pctAmount = $pctManual
+				? round((float) $od->pct_amount, 2)
+				: maxpos_lg_round_step($sTotal * ($pctRate / 100.0), $cfg['round_step']);
+			$pctExp = round((float) $od->pct_expense, 2);
+			$pctExpConcept = (string) ($od->pct_expense_concept ?? '');
+			$notes = (string) ($od->notes ?? '');
+		} else {
+			// Día EN VIVO tomado automáticamente de facturas cobradas, compras y caja TPV
+			$rowId = 0;
+			$isLiveTpv = 1;
+			$base = round((float) ($tpvDay['base'] ?? 0), 2);
+			$sCash = round((float) ($tpvDay['cash'] ?? 0), 2);
+			$sBold = round((float) ($tpvDay['bold'] ?? 0), 2);
+			$sNequi = round((float) ($tpvDay['nequi'] ?? 0), 2);
+			$sOther = round((float) ($tpvDay['other'] ?? 0), 2);
+			$sTotal = round($sCash + $sBold + $sNequi + $sOther, 2);
+			$purchases = round((float) ($tpvDay['purchases'] ?? 0), 2);
+			$purNote = (string) ($tpvDay['purchases_note'] ?? '');
+			$capAdj = 0.0;
+			$pctRate = (float) $cfg['default_pct'];
+			$pctManual = false;
+			$pctAmount = maxpos_lg_round_step($sTotal * ($pctRate / 100.0), $cfg['round_step']);
+			$pctExp = round((float) ($tpvDay['expenses'] ?? 0), 2);
+			$pctExpConcept = (string) ($tpvDay['expenses_note'] ?? '');
+			$notes = 'En vivo desde TPV';
 		}
-		$purchases = round((float) $od->purchases_total, 2);
-		$capAdj = round((float) $od->capital_adjust, 2);
-		$pctRate = (float) $od->pct_rate;
-		$pctManual = ((int) $od->pct_manual === 1);
-		$pctAmount = $pctManual
-			? round((float) $od->pct_amount, 2)
-			: maxpos_lg_round_step($sTotal * ($pctRate / 100.0), $cfg['round_step']);
-		$pctExp = round((float) $od->pct_expense, 2);
 
 		// Fórmulas exactas de ambos cuadernos:
 		// Cuaderno Capital Negocio: Saldo = Anterior + Venta - Compra - Porcentaje (+ Ajuste)
@@ -259,8 +324,6 @@ function maxpos_lg_get_month_data($db, $entity, $ym, $includePrevSuggestion = tr
 		// Cuaderno Porcentaje (15%): Saldo = Anterior + Porcentaje - Gasto del %
 		$runningPct = round($runningPct + $pctAmount - $pctExp, 2);
 
-		$tpvDay = $tpvMap[$d] ?? null;
-		$tpvTotal = $tpvDay ? $tpvDay['sales_total'] : 0.0;
 		$tpvDiff = ($tpvTotal > 0) ? round($sTotal - $tpvTotal, 2) : 0.0;
 
 		$sumBase += $base;
@@ -275,7 +338,8 @@ function maxpos_lg_get_month_data($db, $entity, $ym, $includePrevSuggestion = tr
 		$sumPctExp += $pctExp;
 
 		$rows[] = [
-			'id' => (int) $od->rowid,
+			'id' => $rowId,
+			'is_live_tpv' => $isLiveTpv,
 			'date' => $d,
 			'day' => $dayNum,
 			'base_caja' => $base,
@@ -285,14 +349,14 @@ function maxpos_lg_get_month_data($db, $entity, $ym, $includePrevSuggestion = tr
 			'sales_other' => $sOther,
 			'sales_total' => $sTotal,
 			'purchases_total' => $purchases,
-			'purchases_note' => (string) ($od->purchases_note ?? ''),
+			'purchases_note' => $purNote,
 			'capital_adjust' => $capAdj,
 			'pct_rate' => $pctRate,
 			'pct_manual' => $pctManual ? 1 : 0,
 			'pct_amount' => $pctAmount,
 			'pct_expense' => $pctExp,
-			'pct_expense_concept' => (string) ($od->pct_expense_concept ?? ''),
-			'notes' => (string) ($od->notes ?? ''),
+			'pct_expense_concept' => $pctExpConcept,
+			'notes' => $notes,
 			'business_balance' => $runningBusiness,
 			'pct_balance' => $runningPct,
 			'combined_balance' => round($runningBusiness + $runningPct, 2),
@@ -318,24 +382,6 @@ function maxpos_lg_get_month_data($db, $entity, $ym, $includePrevSuggestion = tr
 	$totalBooks = round($runningBusiness + $runningPct + $cfg['real_base_held'], 2);
 	$globalDiff = round($totalRealHeld - $totalBooks, 2);
 	$daysCount = count($rows);
-
-	// 5. Sugerencia de arrastre del mes anterior
-	$prevInfo = null;
-	if ($includePrevSuggestion) {
-		$prevYm = date('Y-m', strtotime($fromDate.' -1 month'));
-		$rHasPrev = $db->query("SELECT COUNT(*) AS n FROM ".MAIN_DB_PREFIX."maxpos_ledger_day WHERE entity=".(int) $entity." AND date_entry LIKE '".$db->escape($prevYm)."-%'");
-		$hasPrevDays = ($rHasPrev && ($ohp = $db->fetch_object($rHasPrev)) && (int) $ohp->n > 0);
-		$rHasPrevCfg = $db->query("SELECT rowid FROM ".MAIN_DB_PREFIX."maxpos_ledger_month WHERE entity=".(int) $entity." AND ym='".$db->escape($prevYm)."' LIMIT 1");
-		if ($hasPrevDays || ($rHasPrevCfg && $db->num_rows($rHasPrevCfg) > 0)) {
-			$prevData = maxpos_lg_get_month_data($db, $entity, $prevYm, false);
-			$prevInfo = [
-				'ym' => $prevYm,
-				'label' => maxpos_lg_month_name($prevYm),
-				'business_balance' => $prevData['totals']['final_business_cash'],
-				'pct_balance' => $prevData['totals']['final_pct_balance'],
-			];
-		}
-	}
 
 	return [
 		'ok' => true,

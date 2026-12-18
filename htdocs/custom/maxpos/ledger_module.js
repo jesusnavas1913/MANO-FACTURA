@@ -123,7 +123,8 @@ function buildLedgerSheetFromData() {
 			date: dateStr,
 			dow: LG_DOW[dowIdx],
 			isWeekend: (dowIdx === 0),
-			saved: !!src,
+			saved: !!(src && src.is_live_tpv !== 1),
+			isLiveTpv: !!(src && src.is_live_tpv === 1),
 			base_caja: src ? Number(src.base_caja || 0) : 0,
 			sales_cash: src ? Number(src.sales_cash || 0) : 0,
 			sales_bold: src ? Number(src.sales_bold || 0) : 0,
@@ -461,7 +462,7 @@ function renderLedgerGrid() {
 	visibleRows.forEach(r => {
 		const cls = (r.date === todayIso ? 'xl-today ' : '') + (r.isWeekend ? 'xl-weekend' : '');
 		html += `<tr class="${cls}" data-day="${r.day}">
-			<td class="xl-day-cell"><div class="xl-day-inner"><span>${r.day} <span class="xl-dow">${r.dow}</span></span><button type="button" class="xl-tpv-mini no-print" onclick="pullTpvIntoDay(${r.day})" title="Traer Base, Efectivo, Bold, Nequi y Compras del TPV">TPV</button></div></td>
+			<td class="xl-day-cell"><div class="xl-day-inner"><span>${r.day} <span class="xl-dow">${r.dow}</span>${r.isLiveTpv ? ' <span style="background:#111;color:#fff;font-size:9px;padding:1px 4px;border-radius:3px;font-weight:800;" title="Actualizado en vivo desde las facturas de caja">VIVO</span>' : ''}</span><button type="button" class="xl-tpv-mini no-print" onclick="pullTpvIntoDay(${r.day})" title="Traer Base, Efectivo, Bold, Nequi y Compras del TPV">TPV</button></div></td>
 			<td><input type="text" inputmode="numeric" class="xl-in" data-day="${r.day}" data-col="base_caja" value="${lgFmtCell(r.base_caja)}" onfocus="lgCellFocus(this)" oninput="lgCellInput(this)" onblur="lgCellBlur(this)" onkeydown="lgCellKey(event,this)"></td>
 			<td><input type="text" inputmode="numeric" class="xl-in" data-day="${r.day}" data-col="sales_cash" value="${lgFmtCell(r.sales_cash)}" onfocus="lgCellFocus(this)" oninput="lgCellInput(this)" onblur="lgCellBlur(this)" onkeydown="lgCellKey(event,this)"></td>
 			<td><input type="text" inputmode="numeric" class="xl-in" data-day="${r.day}" data-col="sales_bold" value="${lgFmtCell(r.sales_bold)}" onfocus="lgCellFocus(this)" oninput="lgCellInput(this)" onblur="lgCellBlur(this)" onkeydown="lgCellKey(event,this)"></td>
@@ -718,6 +719,7 @@ async function saveLedgerRowAuto(day) {
 		const data = await r.json();
 		if (data && data.ok) {
 			row.saved = true;
+			row.isLiveTpv = false;
 			lgSetSaveStatus('Guardado ✓', true);
 		} else {
 			lgSetSaveStatus('Error al guardar', false);

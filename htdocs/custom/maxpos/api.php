@@ -887,6 +887,60 @@ if ($action === 'save_closure') {
 	}
 	$cid = (int) $db->last_insert_id(MAIN_DB_PREFIX.'maxpos_cash_closure');
 
+	// Sincronizar automáticamente este día cerrado al Cuaderno Contable (Efectivo Negocio + Porcentaje 15%)
+	$ledgerSynced = false;
+	try {
+		$ymCl = substr($date, 0, 7);
+		$defPct = 15.0;
+		$roundStep = 100;
+		$rLcfg = $db->query("SELECT default_pct, round_step FROM ".MAIN_DB_PREFIX."maxpos_ledger_month WHERE entity=".$entity." AND ym='".$db->escape($ymCl)."' LIMIT 1");
+		if ($rLcfg && ($olc = $db->fetch_object($rLcfg))) {
+			$defPct = (float) $olc->default_pct;
+			$roundStep = max(1, (int) $olc->round_step);
+		}
+		// Compras pagadas del día (contado / abonos a proveedores)
+		$purToday = 0.0;
+		$purNotes = [];
+		$rP = $db->query("SELECT pp.amount, p.supplier_name, pp.concept FROM ".MAIN_DB_PREFIX."maxpos_purchase_payment pp LEFT JOIN ".MAIN_DB_PREFIX."maxpos_purchase p ON p.rowid=pp.fk_purchase WHERE pp.entity=".$entity." AND pp.date_pay='".$escDate."'");
+		while ($rP && ($op2 = $db->fetch_object($rP))) {
+			$purToday += (float) $op2->amount;
+			$lbl = trim((string) ($op2->supplier_name ?: $op2->concept));
+			if ($lbl !== '' && count($purNotes) < 4) $purNotes[] = $lbl;
+		}
+		// Gastos de caja del día excluyendo pagos de compras ya contados arriba
+		$expToday = 0.0;
+		$expNotes = [];
+		$rEx = $db->query("SELECT amount, concept FROM ".MAIN_DB_PREFIX."maxpos_cash_movement WHERE entity=".$entity." AND date_mov='".$escDate."' AND mov_type='EXPENSE'");
+		while ($rEx && ($oe2 = $db->fetch_object($rEx))) {
+			$cLow = mb_strtolower((string) $oe2->concept, 'UTF-8');
+			if (strpos($cLow, 'compra ') === 0 || strpos($cLow, 'abono compra') === 0) continue;
+			$expToday += (float) $oe2->amount;
+			$lbl = trim((string) $oe2->concept);
+			if ($lbl !== '' && count($expNotes) < 4) $expNotes[] = $lbl;
+		}
+		$pctVal = ($roundStep <= 1) ? round($salesTotal * ($defPct / 100.0), 2) : (round(($salesTotal * ($defPct / 100.0)) / $roundStep) * $roundStep);
+		$nequiAll = round($salesTransfer + $salesOther, 2);
+		$purNoteStr = implode(', ', array_unique($purNotes));
+		$expNoteStr = implode(', ', array_unique($expNotes));
+
+		$sqlLg = "INSERT INTO ".MAIN_DB_PREFIX."maxpos_ledger_day
+			(entity, date_entry, base_caja, sales_cash, sales_bold, sales_nequi, sales_other, sales_total, purchases_total, purchases_note, capital_adjust, pct_rate, pct_manual, pct_amount, pct_expense, pct_expense_concept, notes, fk_user)
+			VALUES (".$entity.", '".$escDate."', ".round($opening, 2).", ".round($salesCash, 2).", ".round($salesCard, 2).", ".$nequiAll.", 0, ".round($salesTotal, 2).", ".round($purToday, 2).", '".$db->escape($purNoteStr)."', 0, ".$defPct.", 0, ".round($pctVal, 2).", ".round($expToday, 2).", '".$db->escape($expNoteStr)."', 'Sincronizado desde Cierre de Caja', ".(int) $user->id.")
+			ON DUPLICATE KEY UPDATE
+				base_caja=IF(VALUES(base_caja)>0, VALUES(base_caja), base_caja),
+				sales_cash=VALUES(sales_cash),
+				sales_bold=VALUES(sales_bold),
+				sales_nequi=VALUES(sales_nequi),
+				sales_other=0,
+				sales_total=VALUES(sales_total),
+				purchases_total=GREATEST(purchases_total, VALUES(purchases_total)),
+				purchases_note=IF(purchases_note='', VALUES(purchases_note), purchases_note),
+				pct_amount=IF(pct_manual=1, pct_amount, VALUES(pct_amount)),
+				pct_expense=GREATEST(pct_expense, VALUES(pct_expense)),
+				pct_expense_concept=IF(pct_expense_concept='', VALUES(pct_expense_concept), pct_expense_concept)";
+		$ledgerSynced = (bool) $db->query($sqlLg);
+	} catch (Throwable $e) {}
+
 	// Automatic daily SQL backup on Cash Closure (keeps last 14 auto-backups cleanly)
 	$autoBackupFile = '';
 	try {
@@ -917,7 +971,7 @@ if ($action === 'save_closure') {
 		}
 	} catch (Throwable $e) {}
 
-	maxpos_json(['ok' => true, 'closure_id' => $cid, 'auto_backup' => $autoBackupFile]);
+	maxpos_json(['ok' => true, 'closure_id' => $cid, 'auto_backup' => $autoBackupFile, 'ledger_synced' => $ledgerSynced]);
 }
 
 /* ==================== 9. MONTHLY / DATE RANGE REPORT ==================== */
