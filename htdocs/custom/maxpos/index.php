@@ -2154,10 +2154,10 @@ td.xl-bal.xl-neg { color: #b91c1c; }
 				</div>
 				<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
 					<span style="font-size:12px;font-weight:700;color:#52525b;">Márgenes rápidos (÷ Factor):</span>
-					<button type="button" class="btn btn-light btn-sm" onclick="suggestPrices(15, 10)">15% (÷0,85) / May 10%</button>
-					<button type="button" class="btn btn-light btn-sm" onclick="suggestPrices(20, 12)">20% (÷0,80) / May 12%</button>
-					<button type="button" class="btn btn-light btn-sm" onclick="suggestPrices(25, 15)">25% (÷0,75) / May 15%</button>
-					<button type="button" class="btn btn-light btn-sm" onclick="suggestPrices(30, 18)">30% (÷0,70) / May 18%</button>
+					<button type="button" class="btn btn-primary btn-sm" onclick="suggestPrices(20, 15)" title="Estándar del negocio para productos nuevos">Estándar: Detal 20% (÷0,80) / May 15% (÷0,85)</button>
+					<button type="button" class="btn btn-light btn-sm" onclick="suggestPrices(15, 10)">15% / May 10%</button>
+					<button type="button" class="btn btn-light btn-sm" onclick="suggestPrices(25, 15)">25% / May 15%</button>
+					<button type="button" class="btn btn-light btn-sm" onclick="suggestPrices(30, 18)">30% / May 18%</button>
 				</div>
 				<!-- Indicador en vivo de precios según factor (clic aplica directo a Detal) -->
 				<div id="pm-factor-strip" style="display:none;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:10px;padding:7px;background:#ffffff;border:1px solid #e4e4e7;border-radius:8px;"></div>
@@ -2767,21 +2767,29 @@ function openProductModal(cacheIdx) {
 
 	const modeWrap = document.getElementById('pm-stock-mode-wrap');
 	const saveNewBtn = document.getElementById('pm-save-new-btn');
+	const autoRecalcEl = document.getElementById('pm-auto-recalc');
 	if (p) {
+		// Producto existente: deja sus precios quietos y solo muestra el % real que se está ganando
 		modeWrap.style.display = 'block';
 		saveNewBtn.style.display = 'none';
+		if (autoRecalcEl) autoRecalcEl.checked = false;
 		document.getElementById('pm-stock-mode').value = 'none';
 		document.getElementById('pm-stock-mode-lbl').textContent = 'Ajustar Inventario (Bodega Principal)';
 		document.getElementById('pm-stock-val-lbl').textContent = `Cantidad (Stock actual: ${p.stock})`;
 		document.getElementById('pm-stock-val').value = '0';
+		recalcProdMargins(false);
 	} else {
+		// Producto NUEVO: aplica regla fija del negocio 20% Detal (÷0,80) y 15% Mayorista (÷0,85) automático al digitar el costo
 		modeWrap.style.display = 'none';
 		saveNewBtn.style.display = 'inline-flex';
+		if (autoRecalcEl) autoRecalcEl.checked = true;
+		document.getElementById('pm-detal-pct').value = '20';
+		document.getElementById('pm-mayor-pct').value = '15';
 		document.getElementById('pm-stock-val-lbl').textContent = 'Stock Inicial en Bodega Principal (opcional)';
 		document.getElementById('pm-stock-val').value = '0';
+		recalcProdMargins(true);
 	}
 
-	recalcProdMargins();
 	document.getElementById('prod-modal').classList.add('open');
 	setTimeout(() => {
 		const target = document.getElementById(p ? 'pm-detal' : 'pm-barcode');
@@ -2823,11 +2831,12 @@ function syncCostFromHt() {
 	} else {
 		document.getElementById('pm-cost').value = '';
 	}
-	if (document.getElementById('pm-auto-recalc')?.checked) {
+	const auto = !!document.getElementById('pm-auto-recalc')?.checked;
+	if (auto) {
 		applyManualMarginPct('detal', true);
 		applyManualMarginPct('mayor', true);
 	}
-	recalcProdMargins();
+	recalcProdMargins(auto);
 }
 
 function syncCostFromTtc() {
@@ -2838,11 +2847,12 @@ function syncCostFromTtc() {
 	} else {
 		document.getElementById('pm-cost-ht').value = '';
 	}
-	if (document.getElementById('pm-auto-recalc')?.checked) {
+	const auto = !!document.getElementById('pm-auto-recalc')?.checked;
+	if (auto) {
 		applyManualMarginPct('detal', true);
 		applyManualMarginPct('mayor', true);
 	}
-	recalcProdMargins();
+	recalcProdMargins(auto);
 }
 
 function onProdIvaChange() {
@@ -2852,11 +2862,12 @@ function onProdIvaChange() {
 	if (ht > 0) {
 		document.getElementById('pm-cost').value = Math.round(ht * (1 + iva / 100));
 	}
-	if (document.getElementById('pm-auto-recalc')?.checked) {
+	const auto = !!document.getElementById('pm-auto-recalc')?.checked;
+	if (auto) {
 		applyManualMarginPct('detal', true);
 		applyManualMarginPct('mayor', true);
 	}
-	recalcProdMargins();
+	recalcProdMargins(auto);
 }
 
 function onRoundStepChange() {
@@ -3047,8 +3058,9 @@ function renderMarginCalcTable() {
 		const gan = rounded - cost;
 		const b = storeMarginBadge(p);
 		const isKey = (p === 15 || p === 20 || p === customPct);
+		const roleLbl = p === 20 ? ' <span class="badge badge-green" style="font-size:10px;">Detal</span>' : (p === 15 ? ' <span class="badge badge-gray" style="font-size:10px;">Mayorista</span>' : (p === customPct ? ' <small>(tuyo)</small>' : ''));
 		return `<tr style="${isKey ? 'background:#f4f4f5;font-weight:700;' : ''}">
-			<td><b>${p}%</b>${p === customPct ? ' <small>(tuyo)</small>' : ''}</td>
+			<td><b>${p}%</b>${roleLbl}</td>
 			<td style="font-family:monospace;">Costo ÷ <b>${fac}</b></td>
 			<td class="num" style="color:#52525b;">${cop(Math.round(exact))}</td>
 			<td class="num" style="font-weight:900;font-size:14px;">${cop(rounded)}</td>
@@ -3813,7 +3825,7 @@ window.addEventListener('keydown', e => {
 	}
 })();
 </script>
-<script src="erp_modules.js?v=5"></script>
+<script src="erp_modules.js?v=6"></script>
 <script src="ledger_module.js?v=4"></script>
 </body>
 </html>

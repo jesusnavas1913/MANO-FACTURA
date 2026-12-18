@@ -799,8 +799,17 @@ function maxpos_xl_commit_rows($db, $user, $entity, $warehouseId, array $parsed,
 				$costHt = round($row['cost_ttc'] / (1 + $iva / 100), 4);
 			}
 
+			$costTtcCalc = round($costHt * (1 + $iva / 100), 2);
 			$detalTtc = ($row['detal'] !== null && $row['detal'] > 0) ? round($row['detal'], 2) : 0.0;
-			$mayorTtc = ($row['mayorista'] !== null && $row['mayorista'] > 0) ? round($row['mayorista'], 2) : $detalTtc;
+			$mayorTtc = ($row['mayorista'] !== null && $row['mayorista'] > 0) ? round($row['mayorista'], 2) : 0.0;
+			// Regla estándar del negocio para productos NUEVOS sin precio en Excel: 20% Detal (÷0,80) y 15% Mayorista (÷0,85)
+			if ($detalTtc <= 0 && $costTtcCalc > 0) {
+				$detalTtc = max(50.0, round(($costTtcCalc / 0.80) / 50.0) * 50.0);
+			}
+			if ($mayorTtc <= 0 && $costTtcCalc > 0) {
+				$mayorTtc = max(50.0, round(($costTtcCalc / 0.85) / 50.0) * 50.0);
+			}
+			if ($mayorTtc <= 0) $mayorTtc = $detalTtc;
 			if ($detalTtc <= 0 && $mayorTtc > 0) $detalTtc = $mayorTtc;
 			$minTtc = ($row['min_price'] !== null && $row['min_price'] > 0) ? round($row['min_price'], 2) : min($detalTtc, $mayorTtc);
 			$unitId = ($row['is_kg'] === true) ? 2 : 28;

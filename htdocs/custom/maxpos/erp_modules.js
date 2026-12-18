@@ -176,6 +176,16 @@ function removePurLine(idx) {
 	renderPurchaseCart();
 }
 
+function applyPurLineDefaultMargins(idx) {
+	const ln = purCart[idx];
+	if (!ln || !ln.cost_ttc || ln.cost_ttc <= 0) return;
+	// Estándar del negocio: 20% Detal (÷0,80) y 15% Mayorista (÷0,85) redondeado a $ 50
+	ln.detal_ttc = Math.max(50, Math.round((ln.cost_ttc / 0.80) / 50) * 50);
+	ln.mayor_ttc = Math.max(50, Math.round((ln.cost_ttc / 0.85) / 50) * 50);
+	ln.update_prices = true;
+	renderPurchaseCart();
+}
+
 function renderPurchaseCart() {
 	const tb = document.getElementById('pur-cart-tbody');
 	let total = 0;
@@ -219,7 +229,10 @@ function renderPurchaseCart() {
 				<td class="num"><b>${cop(sub)}</b></td>
 				<td>
 					<label style="font-size:11px;display:block;white-space:nowrap;"><input type="checkbox" ${ln.update_prices ? 'checked' : ''} onchange="updatePurLine(${idx},'update_prices',this.checked)"> Act. precios</label>
-					<button class="btn btn-red btn-sm" onclick="removePurLine(${idx})">✕</button>
+					<div style="display:flex;gap:4px;margin-top:3px;">
+						<button type="button" class="btn btn-light btn-sm" onclick="applyPurLineDefaultMargins(${idx})" title="Recalcular a 20% Detal (÷0,80) y 15% Mayorista (÷0,85)">20/15%</button>
+						<button type="button" class="btn btn-red btn-sm" onclick="removePurLine(${idx})">✕</button>
+					</div>
 				</td>
 			</tr>
 		`;
