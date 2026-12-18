@@ -38,7 +38,7 @@ $action = GETPOST('action', 'aZ09');
 $entity = (int) $conf->entity;
 $warehouseId = getDolGlobalInt('CASHDESK_ID_WAREHOUSE1', 1);
 
-$posAllowedActions = ['ping', 'set_invoice_date', 'pos_scan', 'pos_search_both', 'switch_price_list', 'list_parked_tickets', 'mixed_checkout'];
+$posAllowedActions = ['ping', 'set_invoice_date', 'pos_scan', 'pos_search_both', 'switch_price_list', 'list_parked_tickets', 'mixed_checkout', 'pos_customers', 'pos_set_credit_customer'];
 if (!in_array($action, $posAllowedActions, true) && !$user->admin && !$user->hasRight('produit', 'creer')) {
 	http_response_code(403);
 	echo json_encode(['ok' => false, 'error' => 'Acceso solo para Administradores'], JSON_UNESCAPED_UNICODE);
@@ -1593,6 +1593,85 @@ if ($action === 'closures_history') {
 		'totals' => $totals,
 		'years' => $years,
 		'items' => $items,
+	]);
+}
+
+/* ==================== 15. POS QUICK CREDIT CUSTOMERS ==================== */
+if ($action === 'pos_customers') {
+	$defaultSocId = (int) getDolGlobalInt('CASHDESK_ID_THIRDPARTY1', 2);
+	$mayorSocId = (int) getDolGlobalInt('MAXPOS_WHOLESALE_SOCID', 0);
+	$excludeIds = [1, $defaultSocId];
+	if ($mayorSocId > 0) $excludeIds[] = $mayorSocId;
+
+	$sql = "SELECT s.rowid, s.nom, s.phone, s.siren, COALESCE(s.price_level,1) AS price_level,
+		COALESCE((SELECT SUM(f.total_ttc) FROM ".MAIN_DB_PREFIX."facture f WHERE f.entity=".$entity." AND f.fk_soc=s.rowid AND f.fk_statut=1 AND f.paye=0 AND f.type=0),0)
+		- COALESCE((SELECT SUM(pf.amount) FROM ".MAIN_DB_PREFIX."paiement_facture pf JOIN ".MAIN_DB_PREFIX."facture f2 ON f2.rowid=pf.fk_facture WHERE f2.entity=".$entity." AND f2.fk_soc=s.rowid AND f2.fk_statut=1 AND f2.paye=0 AND f2.type=0),0) AS debt
+		FROM ".MAIN_DB_PREFIX."societe s
+		WHERE s.entity=".$entity." AND s.client IN (1,3) AND s.status=1
+		AND s.rowid NOT IN (".implode(',', array_map('intval', $excludeIds)).")
+		AND LOWER(TRIM(s.nom)) NOT IN ('consumidor final', 'cliente mayorista', 'cliente genérico de takepos', 'cliente generico de takepos')
+		ORDER BY s.nom ASC LIMIT 200";
+	$res = $db->query($sql);
+	$items = [];
+	while ($res && ($o = $db->fetch_object($res))) {
+		$items[] = [
+			'id' => (int) $o->rowid,
+			'name' => (string) $o->nom,
+			'phone' => (string) ($o->phone ?? ''),
+			'nit' => (string) ($o->siren ?? ''),
+			'price_level' => (int) $o->price_level,
+			'debt' => max(0.0, round((float) $o->debt, 2)),
+		];
+	}
+	maxpos_json(['ok' => true, 'items' => $items]);
+}
+
+if ($action === 'pos_set_credit_customer') {
+	$facid = GETPOSTINT('invoiceid');
+	$socid = GETPOSTINT('socid');
+	$newName = maxpos_clean(GETPOST('new_name', 'alphanohtml'));
+	$newPhone = maxpos_clean(GETPOST('new_phone', 'alphanohtml'));
+	$priceLevel = (GETPOSTINT('price_level') === 2) ? 2 : 1;
+
+	if ($socid <= 0 && $newName !== '') {
+		// Check if customer already exists by exact name
+		$rEx = $db->query("SELECT rowid, nom, phone FROM ".MAIN_DB_PREFIX."societe WHERE entity=".$entity." AND LOWER(TRIM(nom))=LOWER('".$db->escape($newName)."') LIMIT 1");
+		if ($rEx && ($oe = $db->fetch_object($rEx))) {
+			$socid = (int) $oe->rowid;
+		} else {
+			$soc = new Societe($db);
+			$soc->name = $newName;
+			$soc->client = 1;
+			$soc->code_client = 'CLI-'.date('ymdHis').rand(10, 99);
+			$soc->phone = $newPhone;
+			$soc->country_id = 70; // Colombia
+			$soc->price_level = $priceLevel;
+			$newId = $soc->create($user);
+			if ($newId <= 0) {
+				maxpos_json(['ok' => false, 'error' => 'No se pudo crear el cliente: '.$soc->error.' '.implode('; ', $soc->errors)]);
+			}
+			$socid = (int) $newId;
+		}
+	}
+
+	if ($socid <= 0) {
+		maxpos_json(['ok' => false, 'error' => 'Selecciona un cliente o escribe su nombre para facturar a crédito.']);
+	}
+
+	$socObj = new Societe($db);
+	if ($socObj->fetch($socid) <= 0) {
+		maxpos_json(['ok' => false, 'error' => 'Cliente no encontrado.']);
+	}
+
+	if ($facid > 0) {
+		$db->query("UPDATE ".MAIN_DB_PREFIX."facture SET fk_soc=".(int) $socid." WHERE rowid=".(int) $facid." AND entity=".$entity." AND fk_statut=0");
+	}
+
+	maxpos_json([
+		'ok' => true,
+		'socid' => (int) $socid,
+		'name' => (string) $socObj->name,
+		'phone' => (string) ($socObj->phone ?? ''),
 	]);
 }
 

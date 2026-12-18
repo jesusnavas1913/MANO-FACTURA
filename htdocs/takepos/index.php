@@ -1463,9 +1463,23 @@ if (!getDolGlobalString('TAKEPOS_HIDE_HEAD_BAR')) {
 				<button type="button" class="maxpos-sub-btn" onclick="MaxPosAddFloatingCaja()">+ Nueva caja</button>
 			</div>
 
-			<button type="button" class="maxpos-big-pay-btn" onclick="MaxPosHandlePayOrPrint()">
-				<span class="maxpos-big-pay-main">COBRAR Y FACTURAR</span>
-				<span class="maxpos-big-pay-sub">Intro (Enter) o Av Pág</span>
+			<div id="maxpos-credit-wrap" class="maxpos-credit-wrap">
+				<label id="maxpos-credit-toggle" class="maxpos-credit-toggle" title="Marcar esta factura como Crédito / Fiado (no entra a ventas hoy hasta que paguen)">
+					<input type="checkbox" id="maxpos-credit-chk" onchange="MaxPosToggleCreditSale(this.checked)">
+					<span class="maxpos-credit-lbl">Crédito / Fiado</span>
+					<span id="maxpos-credit-sub" class="maxpos-credit-sub">No suma hoy</span>
+				</label>
+				<div id="maxpos-panel-credit-cust" class="maxpos-panel-credit-cust">
+					<select id="maxpos-panel-cred-sel" onchange="MaxPosOnPanelCreditSelect()">
+						<option value="0">— Elegir cliente fiado —</option>
+					</select>
+					<input type="text" id="maxpos-panel-cred-new" placeholder="O escribe nombre cliente nuevo..." autocomplete="off">
+				</div>
+			</div>
+
+			<button type="button" id="maxpos-big-pay-btn" class="maxpos-big-pay-btn" onclick="MaxPosHandlePayOrPrint()">
+				<span id="maxpos-big-pay-main" class="maxpos-big-pay-main">COBRAR Y FACTURAR</span>
+				<span id="maxpos-big-pay-sub" class="maxpos-big-pay-sub">Intro (Enter) o Av Pág</span>
 			</button>
 		</div>
 
@@ -2658,6 +2672,78 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 	cursor: pointer;
 }
 .maxpos-sub-btn:hover { background: #ffffff; color: #111111; border-color: #a1a1aa; }
+.maxpos-credit-wrap {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+.maxpos-credit-toggle {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	background: #ffffff;
+	color: #18181b;
+	border: 1px solid #d4d4d8;
+	border-radius: 8px;
+	padding: 8px 11px;
+	cursor: pointer;
+	user-select: none;
+	transition: all 0.12s;
+}
+.maxpos-credit-toggle:hover { border-color: #111111; }
+.maxpos-credit-toggle.active {
+	background: #111111;
+	color: #ffffff;
+	border-color: #111111;
+}
+.maxpos-credit-toggle input[type="checkbox"] {
+	width: 16px;
+	height: 16px;
+	margin: 0;
+	accent-color: #111111;
+	cursor: pointer;
+}
+.maxpos-credit-lbl {
+	font-size: 13px;
+	font-weight: 800;
+}
+.maxpos-credit-sub {
+	margin-left: auto;
+	font-size: 11px;
+	color: #71717a;
+	font-weight: 600;
+}
+.maxpos-credit-toggle.active .maxpos-credit-sub { color: #d4d4d8; }
+.maxpos-panel-credit-cust {
+	display: none;
+	flex-direction: column;
+	gap: 5px;
+	background: #ffffff;
+	border: 1px solid #111111;
+	border-radius: 8px;
+	padding: 8px;
+}
+.maxpos-panel-credit-cust.open { display: flex; }
+.maxpos-panel-credit-cust select,
+.maxpos-panel-credit-cust input {
+	width: 100%;
+	box-sizing: border-box;
+	padding: 6px 8px;
+	border: 1px solid #d4d4d8;
+	border-radius: 6px;
+	font-size: 12.5px;
+	color: #111111;
+	background: #ffffff;
+}
+.maxpos-credit-box {
+	display: none;
+	background: #fafafa;
+	border: 1.5px solid #111111;
+	border-radius: 8px;
+	padding: 10px 12px;
+	margin-bottom: 10px;
+}
+.maxpos-credit-box.open { display: block; }
 .maxpos-big-pay-btn {
 	margin-top: auto;
 	background: #111111;
@@ -3127,6 +3213,17 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 						<label style="font-size:11.5px;font-weight:700;display:block;margin-bottom:3px;">Valor Electrónico (COP)</label>
 						<input type="text" id="maxpos-mix-other" class="maxpos-input" style="margin:0;padding:7px;font-size:15px;" inputmode="decimal" placeholder="Resto" oninput="MaxPosRecalcMixed('other')">
 					</div>
+				</div>
+			</div>
+
+			<div id="maxpos-credit-box" class="maxpos-credit-box">
+				<div style="font-size:12px;font-weight:800;color:#111111;margin-bottom:6px;">Cliente para Crédito / Fiado (se guarda en Cartera — NO suma a ventas hoy hasta que pague)</div>
+				<select id="maxpos-credit-sel" style="width:100%;padding:8px;border:1px solid #d4d4d8;border-radius:6px;font-size:13.5px;font-weight:700;margin-bottom:7px;background:#fff;color:#111;" onchange="if(this.value!='0'){$('#maxpos-credit-new-name').val('');}">
+					<option value="0">— Seleccionar cliente registrado —</option>
+				</select>
+				<div style="display:grid;grid-template-columns:1.4fr 1fr;gap:7px;">
+					<input type="text" id="maxpos-credit-new-name" class="maxpos-input" style="font-size:13.5px;padding:7px 9px;" placeholder="O crear cliente nuevo (ej: Don Pedro)" autocomplete="off">
+					<input type="text" id="maxpos-credit-new-phone" class="maxpos-input" style="font-size:13.5px;padding:7px 9px;" placeholder="Teléfono (opcional)" autocomplete="off">
 				</div>
 			</div>
 
@@ -4165,11 +4262,17 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 			return;
 		}
 		$('#maxpos-mixed-box').removeClass('open');
-		$('#maxpos-single-pay-wrap').show();
 		if (code === 'delayed') {
+			$('#maxpos-credit-box').addClass('open');
+			$('#maxpos-single-pay-wrap').hide();
 			$('#maxpos-pay-received').val('0').prop('disabled', true);
+			$('#maxpos-checkout-confirm-btn').text('Guardar Factura a Crédito (Intro)');
+			MaxPosLoadCreditCustomers();
 		} else {
+			$('#maxpos-credit-box').removeClass('open');
+			$('#maxpos-single-pay-wrap').show();
 			$('#maxpos-pay-received').prop('disabled', false);
+			$('#maxpos-checkout-confirm-btn').text('Facturar y Ver Ticket (Intro)');
 			if (code !== 'LIQ' && maxposCheckoutInvoice) {
 				$('#maxpos-pay-received').val(Math.round(maxposCheckoutInvoice.total_ttc));
 			}
@@ -4177,6 +4280,62 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 		MaxPosRecalcChange();
 		if (code !== 'delayed') {
 			$('#maxpos-pay-received').focus().select();
+		} else {
+			setTimeout(function() {
+				if ($('#maxpos-credit-sel').val() === '0') {
+					$('#maxpos-credit-new-name').focus();
+				}
+			}, 40);
+		}
+	};
+
+	var maxposCreditSaleMode = false;
+	var maxposCreditCustomersCache = [];
+
+	window.MaxPosLoadCreditCustomers = function(callback) {
+		$.getJSON('<?php echo DOL_URL_ROOT; ?>/custom/maxpos/api.php', {
+			action: 'pos_customers',
+			token: '<?php echo currentToken(); ?>'
+		}, function(res) {
+			if (!res || !res.ok) return;
+			maxposCreditCustomersCache = res.items || [];
+			var opts = '<option value="0">— Elegir cliente fiado —</option>';
+			for (var i = 0; i < maxposCreditCustomersCache.length; i++) {
+				var c = maxposCreditCustomersCache[i];
+				var debtTxt = (c.debt > 0) ? (' (Debe ' + MaxPosFormatCOP(c.debt) + ')') : '';
+				opts += '<option value="' + c.id + '">' + MaxPosEscapeHtml(c.name) + debtTxt + '</option>';
+			}
+			var prevPanel = $('#maxpos-panel-cred-sel').val() || '0';
+			var prevModal = $('#maxpos-credit-sel').val() || '0';
+			$('#maxpos-panel-cred-sel').html(opts);
+			$('#maxpos-credit-sel').html(opts);
+			if (prevPanel !== '0') $('#maxpos-panel-cred-sel').val(prevPanel);
+			if (prevModal !== '0') $('#maxpos-credit-sel').val(prevModal);
+			if (typeof callback === 'function') callback();
+		});
+	};
+
+	window.MaxPosOnPanelCreditSelect = function() {
+		var v = $('#maxpos-panel-cred-sel').val() || '0';
+		if (v !== '0') {
+			$('#maxpos-panel-cred-new').val('');
+		}
+	};
+
+	window.MaxPosToggleCreditSale = function(checked) {
+		maxposCreditSaleMode = !!checked;
+		$('#maxpos-credit-chk').prop('checked', maxposCreditSaleMode);
+		$('#maxpos-credit-toggle').toggleClass('active', maxposCreditSaleMode);
+		$('#maxpos-panel-credit-cust').toggleClass('open', maxposCreditSaleMode);
+		if (maxposCreditSaleMode) {
+			$('#maxpos-big-pay-main').text('FACTURAR A CRÉDITO / FIADO');
+			$('#maxpos-big-pay-sub').text('Se guarda en Cartera (Intro o Av Pág)');
+			MaxPosLoadCreditCustomers();
+		} else {
+			$('#maxpos-big-pay-main').text('COBRAR Y FACTURAR');
+			$('#maxpos-big-pay-sub').text('Intro (Enter) o Av Pág');
+			$('#maxpos-panel-cred-sel').val('0');
+			$('#maxpos-panel-cred-new').val('');
 		}
 	};
 
@@ -4284,19 +4443,42 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 		);
 		$('#maxpos-checkout-total').text(MaxPosFormatCOP(invData.total_ttc));
 		$('.maxpos-method-btn').removeClass('active');
-		$('.maxpos-method-btn[data-pay="LIQ"]').addClass('active');
 		$('#maxpos-mixed-box').removeClass('open');
-		$('#maxpos-single-pay-wrap').show();
+		$('#maxpos-credit-box').removeClass('open');
 		$('#maxpos-pay-received').prop('disabled', false).val('');
 		$('#maxpos-pay-date').val('<?php echo date('Y-m-d'); ?>');
 		$('#maxpos-checkout-error').hide().text('');
-		$('#maxpos-checkout-confirm-btn').prop('disabled', false).text('✅ Facturar y Ver Ticket (Intro)');
-		MaxPosRecalcChange();
+
+		// Pre-sync any customer selected/typed in the main Caja Credit checkbox
+		var panelSel = $('#maxpos-panel-cred-sel').val() || '0';
+		var panelNew = ($('#maxpos-panel-cred-new').val() || '').trim();
+		$('#maxpos-credit-new-name').val(panelNew);
+		$('#maxpos-credit-new-phone').val('');
+
+		var curSocIdOpen = parseInt(invData.socid, 10) || 0;
+		var defaultSocIdOpen = <?php echo (int) getDolGlobalInt('CASHDESK_ID_THIRDPARTY1', 2); ?>;
+		var mayorSocIdOpen = <?php echo (int) getDolGlobalInt('MAXPOS_WHOLESALE_SOCID', 0); ?>;
+		var isGenericSoc = (curSocIdOpen <= 1 || curSocIdOpen === defaultSocIdOpen || (mayorSocIdOpen > 0 && curSocIdOpen === mayorSocIdOpen) || /^consumidor final$|^cliente mayorista$/i.test(customerName));
 
 		$('#MaxPosCheckoutModal').addClass('open');
-		setTimeout(function() {
-			$('#maxpos-pay-received').focus();
-		}, 40);
+		if (maxposCreditSaleMode) {
+			MaxPosSelectPayMethod('delayed');
+			MaxPosLoadCreditCustomers(function() {
+				if (panelSel !== '0') {
+					$('#maxpos-credit-sel').val(panelSel);
+				} else if (!isGenericSoc && curSocIdOpen > 0) {
+					$('#maxpos-credit-sel').val(String(curSocIdOpen));
+				}
+			});
+		} else {
+			$('.maxpos-method-btn[data-pay="LIQ"]').addClass('active');
+			$('#maxpos-single-pay-wrap').show();
+			$('#maxpos-checkout-confirm-btn').prop('disabled', false).text('Facturar y Ver Ticket (Intro)');
+			MaxPosRecalcChange();
+			setTimeout(function() {
+				$('#maxpos-pay-received').focus();
+			}, 40);
+		}
 	};
 
 	window.MaxPosConfirmCheckout = function() {
@@ -4362,8 +4544,53 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 		if (isCredit) {
 			var curSocId = parseInt(maxposCheckoutInvoice.socid, 10) || 0;
 			var defaultSocId = <?php echo (int) getDolGlobalInt('CASHDESK_ID_THIRDPARTY1', 2); ?>;
-			if (curSocId === defaultSocId) {
-				$('#maxpos-checkout-error').text('Para vender a Crédito / Fiado selecciona primero un Cliente con nombre (botón "Cliente" arriba en el TPV).').show();
+			var mayorSocId = <?php echo (int) getDolGlobalInt('MAXPOS_WHOLESALE_SOCID', 0); ?>;
+			var chosenSocId = parseInt($('#maxpos-credit-sel').val(), 10) || parseInt($('#maxpos-panel-cred-sel').val(), 10) || 0;
+			var newCustName = ($('#maxpos-credit-new-name').val() || $('#maxpos-panel-cred-new').val() || '').trim();
+			var newCustPhone = ($('#maxpos-credit-new-phone').val() || '').trim();
+			var curCustName = ($('#customer').text() || '').trim();
+			var isGeneric = (curSocId <= 1 || curSocId === defaultSocId || (mayorSocId > 0 && curSocId === mayorSocId) || /^consumidor final$|^cliente mayorista$/i.test(curCustName));
+
+			if (chosenSocId <= 0 && newCustName === '' && isGeneric) {
+				$('#maxpos-checkout-error').text('Elige un cliente de la lista o escribe su nombre arriba para guardar la factura a Crédito / Fiado.').show();
+				$('#maxpos-credit-new-name').focus();
+				return;
+			}
+			if (chosenSocId > 0 || newCustName !== '') {
+				maxposPayBusy = true;
+				$('#maxpos-checkout-error').hide();
+				$('#maxpos-checkout-confirm-btn').prop('disabled', true).text('Asignando cliente y guardando crédito...');
+				$.post('<?php echo DOL_URL_ROOT; ?>/custom/maxpos/api.php', {
+					action: 'pos_set_credit_customer',
+					token: '<?php echo currentToken(); ?>',
+					invoiceid: maxposCheckoutInvoice.id,
+					socid: chosenSocId,
+					new_name: newCustName,
+					new_phone: newCustPhone,
+					price_level: window.maxposActivePriceLevel || 1
+				}, function(cres) {
+					if (!cres || !cres.ok) {
+						maxposPayBusy = false;
+						$('#maxpos-checkout-confirm-btn').prop('disabled', false).text('Guardar Factura a Crédito (Intro)');
+						$('#maxpos-checkout-error').text((cres && cres.error) ? cres.error : 'No se pudo asignar el cliente de crédito.').show();
+						return;
+					}
+					maxposCheckoutInvoice.socid = cres.socid;
+					$('#thirdpartyid').val(cres.socid);
+					$('#idcustomer').val(cres.socid);
+					if ($('#customer').length) $('#customer').text(cres.name);
+					$('#maxpos-credit-sel').val('0');
+					$('#maxpos-credit-new-name').val('');
+					$('#maxpos-credit-new-phone').val('');
+					$('#maxpos-panel-cred-sel').val('0');
+					$('#maxpos-panel-cred-new').val('');
+					maxposPayBusy = false;
+					window.MaxPosConfirmCheckout();
+				}, 'json').fail(function() {
+					maxposPayBusy = false;
+					$('#maxpos-checkout-confirm-btn').prop('disabled', false).text('Guardar Factura a Crédito (Intro)');
+					$('#maxpos-checkout-error').text('Error de conexión asignando el cliente.').show();
+				});
 				return;
 			}
 		} else {
@@ -4574,6 +4801,7 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 		selectedline = 0;
 		maxposCheckoutInvoice = null;
 		MaxPosToggleEditMode(false);
+		MaxPosToggleCreditSale(false);
 		maxposSlotState[curPl] = { lines: 0, total_ttc: 0, price_level: 1, customer: 'Consumidor Final' };
 		$('#invoiceid').val('');
 		$('#idcustomer').val('');
@@ -4658,6 +4886,14 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 				e.preventDefault();
 				e.stopPropagation();
 				MaxPosConfirmCheckout();
+			}
+		});
+
+		$('#maxpos-panel-cred-new').on('keydown', function(e) {
+			if (e.key === 'Enter') {
+				e.preventDefault();
+				e.stopPropagation();
+				MaxPosHandlePayOrPrint();
 			}
 		});
 
