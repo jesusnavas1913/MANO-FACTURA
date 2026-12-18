@@ -512,7 +512,7 @@ tr:hover td { background: #f8fafc; }
 	<button class="nav-tab" data-tab="tab-closure" onclick="switchTab('tab-closure')">💰 Cierre de Caja &amp; 15%</button>
 	<button class="nav-tab" data-tab="tab-monthly" onclick="switchTab('tab-monthly')">📊 Reporte Mensual</button>
 	<button class="nav-tab" data-tab="tab-invoices" onclick="switchTab('tab-invoices')">🧾 Facturas</button>
-	<button class="nav-tab" data-tab="tab-security" onclick="switchTab('tab-security')">🔐 Cajeros y Backups</button>
+	<button class="nav-tab" data-tab="tab-security" onclick="switchTab('tab-security')">⚙️ Negocio, Cajeros y Backups</button>
 </div>
 
 <div class="container">
@@ -521,7 +521,11 @@ tr:hover td { background: #f8fafc; }
 	<div id="tab-products" class="tab-pane active">
 		<div class="card">
 			<div class="card-title">
-				<span>Catálogo de Productos — Costos, Precios Detal y Mayorista</span>
+				<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+					<span>Catálogo de Productos</span>
+					<span class="badge badge-blue" style="font-size:12px;padding:4px 9px;">🏷️ Lista 1: DETAL</span>
+					<span class="badge badge-green" style="font-size:12px;padding:4px 9px;">⭐ Lista 2: MAYORISTA</span>
+				</div>
 				<div style="display:flex;gap:8px;flex-wrap:wrap;">
 					<button type="button" class="btn btn-navy" onclick="openLabelsForCurrentFilter()">🏷️ Imprimir Habladores</button>
 					<button type="button" class="btn btn-amber" onclick="openBulkModal()">⚡ Ajuste Masivo %</button>
@@ -548,8 +552,8 @@ tr:hover td { background: #f8fafc; }
 							<th>Producto</th>
 							<th>Categoría</th>
 							<th class="num">Costo</th>
-							<th class="num">Detal (N1)</th>
-							<th class="num">Mayorista (N2)</th>
+							<th class="num" style="background:#dbeafe;color:#1e3a8a;">Lista 1 (Detal)</th>
+							<th class="num" style="background:#dcfce7;color:#166534;">Lista 2 (Mayorista)</th>
 							<th class="num">Mínimo</th>
 							<th class="num">IVA</th>
 							<th>Und</th>
@@ -868,8 +872,30 @@ tr:hover td { background: #f8fafc; }
 		</div>
 	</div>
 
-	<!-- ==================== TAB: CAJEROS, SEGURIDAD Y COPIAS DE SEGURIDAD ==================== -->
+	<!-- ==================== TAB: NEGOCIO, CAJEROS Y COPIAS DE SEGURIDAD ==================== -->
 	<div id="tab-security" class="tab-pane">
+		<div class="card">
+			<div class="card-title">
+				<span>🏪 Datos del Negocio (se imprimen en Tirilla 80mm y Factura Normal Tamaño Carta)</span>
+				<button type="button" class="btn btn-green btn-sm" onclick="saveStoreInfo()">💾 Guardar Datos del Negocio</button>
+			</div>
+			<div class="form-grid-3" style="margin-bottom:10px;">
+				<div class="field"><label>Nombre Comercial *</label><input type="text" id="st-name" placeholder="Ej: Max Ahorro Mayorista"></div>
+				<div class="field"><label>NIT / Cédula</label><input type="text" id="st-nit" placeholder="Ej: 901.234.567-8"></div>
+				<div class="field"><label>Teléfono / WhatsApp</label><input type="text" id="st-phone" placeholder="Ej: 310 555 1234"></div>
+			</div>
+			<div class="form-grid-3" style="margin-bottom:10px;">
+				<div class="field"><label>Dirección</label><input type="text" id="st-address" placeholder="Ej: Calle 10 # 20-30"></div>
+				<div class="field"><label>Ciudad / Municipio</label><input type="text" id="st-town" placeholder="Ej: Bogotá / Medellín / Cali"></div>
+				<div class="field"><label>Correo electrónico</label><input type="text" id="st-email" placeholder="Ej: ventas@maxahorro.com"></div>
+			</div>
+			<div class="form-grid-3">
+				<div class="field"><label>Régimen Tributario</label><input type="text" id="st-regime" placeholder="Ej: Responsable de IVA / No Responsable de IVA"></div>
+				<div class="field"><label>Mensaje Pie de Tirilla / Factura</label><input type="text" id="st-footer" placeholder="Ej: Gracias por su compra en Max Ahorro Mayorista"></div>
+				<div class="field"><label>Datos de Pago (Nequi / Bancolombia / Daviplata)</label><input type="text" id="st-qrnote" placeholder="Ej: Nequi 310-555-1234 · Ahorros Bancolombia 123-456789"></div>
+			</div>
+		</div>
+
 		<div class="two-col">
 			<div class="card">
 				<div class="card-title">👤 Crear Usuario Cajero (Solo TPV) o Administrador</div>
@@ -2021,17 +2047,21 @@ async function loadDailySummary() {
 	const itb = document.getElementById('day-inv-tbody');
 	itb.innerHTML = res.invoices.length ? res.invoices.map(i => `
 		<tr>
-			<td><b>${esc(i.ref)}</b></td>
+			<td>
+				<b>${esc(i.ref)}</b>
+				${i.type === 2 ? ' <span class="badge badge-red">Nota Crédito</span>' : (i.is_annulled ? ' <span class="badge badge-red">Anulada</span>' : '')}
+			</td>
 			<td>${esc(i.time)}</td>
 			<td>${esc(i.customer)}</td>
 			<td>${payBadge(i.pay_code)}</td>
 			<td class="num">${cop(i.total_ht)}</td>
 			<td class="num">${cop(i.total_tva)}</td>
-			<td class="num"><b>${cop(i.total_ttc)}</b></td>
+			<td class="num" style="font-weight:800;color:${i.total_ttc < 0 ? '#dc2626' : '#0f172a'};">${cop(i.total_ttc)}</td>
 			<td class="num">${cop(i.pos_change)}</td>
-			<td>
-				<a class="btn btn-navy btn-sm" href="${DOL_ROOT}/takepos/receipt.php?facid=${i.id}&forcenoautoopen=1" target="_blank">🧾 Ticket</a>
-				<a class="btn btn-light btn-sm" href="${DOL_ROOT}/compta/facture/card.php?facid=${i.id}" target="_blank">📄 Ver</a>
+			<td style="white-space:nowrap;">
+				<a class="btn btn-navy btn-sm" href="${DOL_ROOT}/takepos/receipt.php?facid=${i.id}&forcenoautoopen=1" target="_blank" title="Tirilla térmica 80mm">🧾 Tirilla</a>
+				<a class="btn btn-primary btn-sm" href="invoice_print.php?facid=${i.id}" target="_blank" title="Factura formal tamaño carta / PDF">📄 Carta</a>
+				${(i.type !== 2 && !i.is_annulled) ? `<button type="button" class="btn btn-red btn-sm" onclick="annulInvoicePrompt(${i.id}, '${esc(i.ref)}')" title="Devolver / Anular factura y reingresar stock">↩️ Anular</button>` : ''}
 			</td>
 		</tr>
 	`).join('') : '<tr><td colspan="9" style="text-align:center;color:#64748b;">Sin facturas emitidas en esta fecha.</td></tr>';
@@ -2044,6 +2074,7 @@ function payBadge(code) {
 	if (code === 'LIQ') return '<span class="badge badge-green">Efectivo</span>';
 	if (code === 'CB') return '<span class="badge badge-blue">Tarjeta</span>';
 	if (code === 'VIR') return '<span class="badge badge-amber">Transf.</span>';
+	if (code === 'CREDITO') return '<span class="badge badge-red">Crédito</span>';
 	return `<span class="badge badge-gray">${esc(code)}</span>`;
 }
 
@@ -2269,16 +2300,20 @@ function renderInvoicesTab() {
 	const tb = document.getElementById('all-inv-tbody');
 	tb.innerHTML = rows.length ? rows.map(i => `
 		<tr>
-			<td><b>${esc(i.ref)}</b></td>
+			<td>
+				<b>${esc(i.ref)}</b>
+				${i.type === 2 ? ' <span class="badge badge-red">Nota Crédito</span>' : (i.is_annulled ? ' <span class="badge badge-red">Anulada</span>' : '')}
+			</td>
 			<td>${esc(i.date)}</td>
 			<td>${esc(i.customer)}</td>
 			<td>${payBadge(i.pay_code)}</td>
 			<td class="num">${cop(i.total_ht)}</td>
 			<td class="num">${cop(i.total_tva)}</td>
-			<td class="num"><b>${cop(i.total_ttc)}</b></td>
-			<td>
-				<a class="btn btn-navy btn-sm" href="${DOL_ROOT}/takepos/receipt.php?facid=${i.id}&forcenoautoopen=1" target="_blank">🧾 Ticket</a>
-				<a class="btn btn-light btn-sm" href="${DOL_ROOT}/compta/facture/card.php?facid=${i.id}" target="_blank">📄 Ver</a>
+			<td class="num" style="font-weight:800;color:${i.total_ttc < 0 ? '#dc2626' : '#0f172a'};">${cop(i.total_ttc)}</td>
+			<td style="white-space:nowrap;">
+				<a class="btn btn-navy btn-sm" href="${DOL_ROOT}/takepos/receipt.php?facid=${i.id}&forcenoautoopen=1" target="_blank">🧾 Tirilla</a>
+				<a class="btn btn-primary btn-sm" href="invoice_print.php?facid=${i.id}" target="_blank">📄 Carta</a>
+				${(i.type !== 2 && !i.is_annulled) ? `<button type="button" class="btn btn-red btn-sm" onclick="annulInvoicePrompt(${i.id}, '${esc(i.ref)}')">↩️ Anular</button>` : ''}
 			</td>
 		</tr>
 	`).join('') : '<tr><td colspan="8" style="text-align:center;color:#64748b;padding:20px;">Sin facturas para mostrar.</td></tr>';
@@ -2318,6 +2353,6 @@ window.addEventListener('keydown', e => {
 	await loadProducts(1);
 })();
 </script>
-<script src="erp_modules.js?v=2"></script>
+<script src="erp_modules.js?v=3"></script>
 </body>
 </html>

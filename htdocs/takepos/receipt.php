@@ -208,30 +208,43 @@ table th, table td {
 <br><!-- Need a margin to avoid that the print of the ticket is cut by the browser -->
 <?php
 echo '<b>'.dolPrintHTML($mysoc->name).'</b>';
-
 if (GETPOST('specimen')) {
-	print '<br>';
-	print '!!! SPECIMEN !!!';
+	print '<br>!!! SPECIMEN !!!';
 }
 ?>
 </div>
+<?php
+$nitStore = trim((string) getDolGlobalString('MAIN_INFO_SIREN', ''));
+$addrStore = trim((string) getDolGlobalString('MAIN_INFO_SOCIETE_ADDRESS', ''));
+$townStore = trim((string) getDolGlobalString('MAIN_INFO_SOCIETE_TOWN', ''));
+$telStore = trim((string) getDolGlobalString('MAIN_INFO_SOCIETE_TEL', ''));
+$regStore = trim((string) getDolGlobalString('MAXPOS_STORE_REGIME', ''));
+print '<div style="font-size: 11px; line-height: 1.35; margin-top: 2px;">';
+if ($nitStore !== '') print 'NIT: '.dolPrintHTML($nitStore).'<br>';
+if ($addrStore !== '' || $townStore !== '') print dolPrintHTML(trim($addrStore.($townStore ? ' - '.$townStore : ''))).'<br>';
+if ($telStore !== '') print 'Tel: '.dolPrintHTML($telStore).'<br>';
+if ($regStore !== '') print dolPrintHTML($regStore).'<br>';
+print '</div>';
+?>
 </center>
-<br>
 <?php
 $constFreeText = 'TAKEPOS_HEADER'.(empty($_SESSION['takeposterminal']) ? '0' : $_SESSION['takeposterminal']);
-if (getDolGlobalString('TAKEPOS_HEADER') || getDolGlobalString($constFreeText)) {
+$hdrA = trim((string) getDolGlobalString('TAKEPOS_HEADER'));
+$hdrB = trim((string) getDolGlobalString($constFreeText));
+// Avoid printing store name twice if TAKEPOS_HEADER1 equals company name
+if (strcasecmp($hdrB, trim((string) $mysoc->name)) === 0) $hdrB = '';
+if (strcasecmp($hdrA, trim((string) $mysoc->name)) === 0) $hdrA = '';
+if ($hdrA !== '' || $hdrB !== '') {
 	$newfreetext = '';
 	$substitutionarray = getCommonSubstitutionArray($langs);
 	complete_substitutions_array($substitutionarray, $langs, $object);
-	if (getDolGlobalString('TAKEPOS_HEADER')) {
-		$newfreetext .= make_substitutions(getDolGlobalString('TAKEPOS_HEADER'), $substitutionarray);
+	if ($hdrA !== '') {
+		$newfreetext .= make_substitutions($hdrA, $substitutionarray);
 	}
-	if (getDolGlobalString($constFreeText)) {
-		$newfreetext .= make_substitutions(getDolGlobalString($constFreeText), $substitutionarray);
+	if ($hdrB !== '') {
+		$newfreetext .= ($newfreetext !== '' ? "\n" : '').make_substitutions($hdrB, $substitutionarray);
 	}
-	print '<p class="left">';
-	print nl2br($newfreetext);
-	print '<p>';
+	print '<p class="center" style="margin:4px 0;">'.nl2br($newfreetext).'</p>';
 }
 
 if ($object->status == Facture::STATUS_DRAFT) {
@@ -279,6 +292,11 @@ if (getDolGlobalString('TAKEPOS_SHOW_CUSTOMER')) {
 	}
 	if (!empty($soc->name)) {
 		print "<br>".$langs->trans("Customer").': '.dolPrintHTML($soc->name);
+		if (!empty($soc->idprof1)) {
+			print "<br>NIT/CC: ".dolPrintHTML($soc->idprof1);
+		}
+		$lvlTxt = ((int) $soc->price_level === 2) ? 'Lista 2 (MAYORISTA)' : 'Lista 1 (DETAL)';
+		print "<br>Tarifa: <b>".$lvlTxt."</b>";
 	}
 }
 // Date
@@ -574,7 +592,56 @@ if (getDolGlobalString('TAKEPOS_FOOTER') || getDolGlobalString($constFreeText)) 
 	if (getDolGlobalString('TAKEPOS_FOOTER')) {
 		$newfreetext .= make_substitutions(getDolGlobalString('TAKEPOS_FOOTER'), $substitutionarray);
 	}
-	print $newfreetext;
+	print '<div class="center" style="margin-top:6px;">'.nl2br($newfreetext).'</div>';
+}
+$payNoteStore = trim((string) getDolGlobalString('MAXPOS_PAYMENT_NOTE', ''));
+if ($payNoteStore !== '') {
+	print '<div class="center" style="margin-top:6px;font-size:11px;border-top:1px dashed #999;padding-top:4px;">'.nl2br(dolPrintHTML($payNoteStore)).'</div>';
+}
+
+// Crisp offline Code 128B barcode of Invoice Ref for fast returns / lookup
+if (!empty($object->ref) && !GETPOST('specimen')) {
+	$bcPatterns = [
+		'212222','222122','222221','121223','121322','131222','122213','122312','132212','221213',
+		'221312','231212','112232','122132','122231','113222','123122','123221','223211','221132',
+		'221231','213212','223112','312131','311222','321122','321221','312212','322112','322211',
+		'212123','212321','232121','111323','131123','131321','112313','132113','132311','211313',
+		'231113','231311','112133','112331','132131','113123','113321','133121','313121','211331',
+		'231131','213113','213311','213131','311123','311321','331121','312113','312311','332111',
+		'314111','221411','431111','111224','111422','121124','121421','141122','141221','112214',
+		'112412','122114','122411','142112','142211','241211','221114','413111','241112','134111',
+		'111242','121142','121241','114212','124112','124211','411212','421112','421211','212141',
+		'214121','412121','111143','111341','131141','114113','114311','411113','411311','113141',
+		'114131','311141','411131','211412','211214','211232','2331112'
+	];
+	$bcClean = preg_replace('/[^\x20-\x7E]/', '', (string) $object->ref);
+	if ($bcClean !== '') {
+		$bcCodes = [104];
+		$bcChk = 104;
+		$bcLen = strlen($bcClean);
+		for ($bi = 0; $bi < $bcLen; $bi++) {
+			$bv = ord($bcClean[$bi]) - 32;
+			$bcCodes[] = $bv;
+			$bcChk += $bv * ($bi + 1);
+		}
+		$bcCodes[] = $bcChk % 103;
+		$bcCodes[] = 106;
+		$bx = 6;
+		$bRects = '';
+		foreach ($bcCodes as $bc) {
+			$bPat = $bcPatterns[$bc] ?? '212222';
+			for ($bj = 0; $bj < strlen($bPat); $bj++) {
+				$bw = (int) $bPat[$bj];
+				if ($bj % 2 === 0) $bRects .= '<rect x="'.$bx.'" y="0" width="'.$bw.'" height="28" fill="#000"/>';
+				$bx += $bw;
+			}
+		}
+		$bTotW = $bx + 6;
+		print '<div class="center" style="margin-top:8px;">';
+		print '<svg viewBox="0 0 '.$bTotW.' 28" width="90%" height="28" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">'.$bRects.'</svg>';
+		print '<div style="font-size:10px;letter-spacing:1px;">'.dolPrintHTML($bcClean).'</div>';
+		print '</div>';
+	}
 }
 
 if (isALNEQualifiedVersion() || isALNERunningVersion()) {

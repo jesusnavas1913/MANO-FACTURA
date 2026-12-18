@@ -1856,6 +1856,88 @@ if ($reshook == 0) {  //add buttons
 .maxpos-pill.scale-btn:hover {
 	background: #115e59;
 }
+.maxpos-list-switch {
+	display: inline-flex;
+	background: #0f172a;
+	border: 2px solid #38bdf8;
+	border-radius: 8px;
+	padding: 2px;
+	gap: 2px;
+	box-shadow: 0 3px 10px rgba(0,0,0,0.32);
+}
+.maxpos-list-opt {
+	border: none;
+	border-radius: 5px;
+	padding: 5px 10px;
+	font-size: 12.5px;
+	font-weight: 800;
+	cursor: pointer;
+	color: #cbd5e1;
+	background: transparent;
+	transition: all 0.14s;
+	white-space: nowrap;
+}
+.maxpos-list-opt:hover {
+	color: #fff;
+	background: rgba(255,255,255,0.1);
+}
+.maxpos-list-opt.active-detal {
+	background: #2563eb;
+	color: #fff;
+	box-shadow: 0 0 0 1px #93c5fd inset;
+}
+.maxpos-list-opt.active-mayor {
+	background: linear-gradient(135deg, #15803d 0%, #16a34a 100%);
+	color: #fff;
+	box-shadow: 0 0 0 1px #86efac inset;
+}
+.maxpos-list-switch.is-mayor {
+	border-color: #4ade80;
+}
+.maxpos-pill.hold-btn {
+	background: #7c3aed;
+	border-color: #a78bfa;
+}
+.maxpos-pill.hold-btn:hover {
+	background: #6d28d9;
+}
+.maxpos-hold-badge {
+	display: inline-block;
+	background: #facc15;
+	color: #111;
+	border-radius: 10px;
+	padding: 0 6px;
+	font-size: 11px;
+	font-weight: 900;
+	margin-left: 4px;
+}
+.maxpos-col-active {
+	background: #dcfce7 !important;
+	color: #14532d !important;
+	font-weight: 900 !important;
+}
+.maxpos-col-active-detal {
+	background: #dbeafe !important;
+	color: #1e3a8a !important;
+	font-weight: 900 !important;
+}
+.maxpos-mixed-box {
+	display: none;
+	background: #f8fafc;
+	border: 1.5px solid #cbd5e1;
+	border-radius: 8px;
+	padding: 10px 12px;
+	margin-bottom: 10px;
+}
+.maxpos-mixed-box.open {
+	display: block;
+}
+.maxpos-mixed-grid {
+	display: grid;
+	grid-template-columns: 1fr 1fr 1fr;
+	gap: 8px;
+	align-items: end;
+}
 #maxpos-edit-banner {
 	display: none;
 	position: fixed;
@@ -2258,26 +2340,37 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 </div>
 
 <div id="maxpos-shortcut-bar">
+	<div id="maxpos-list-switch" class="maxpos-list-switch" title="Cambiar tarifa activa del ticket (Atajo F2)">
+		<button type="button" id="maxpos-btn-l1" class="maxpos-list-opt active-detal" onclick="MaxPosSwitchPriceList(1)">🏷️ Lista 1: DETAL</button>
+		<button type="button" id="maxpos-btn-l2" class="maxpos-list-opt" onclick="MaxPosSwitchPriceList(2)">⭐ Lista 2: MAYORISTA</button>
+	</div>
 	<button type="button" class="maxpos-pill" onclick="MaxPosOpenSearch()"><kbd>F12</kbd>Buscar</button>
-	<button type="button" class="maxpos-pill" onclick="MaxPosOpenWeight()"><kbd>F5</kbd>Peso manual</button>
-	<button type="button" class="maxpos-pill scale-btn" onclick="MaxPosOpenScale()"><kbd>F8</kbd>Peso electrónico</button>
-	<button type="button" class="maxpos-pill" onclick="MaxPosOpenPrice()"><kbd>F7</kbd>Cambiar precio</button>
+	<button type="button" class="maxpos-pill" onclick="MaxPosOpenWeight()"><kbd>F5</kbd>Cant. / Peso</button>
+	<button type="button" class="maxpos-pill scale-btn" onclick="MaxPosOpenScale()"><kbd>F8</kbd>Báscula</button>
+	<button type="button" class="maxpos-pill" onclick="MaxPosOpenPrice()"><kbd>F7</kbd>Precio</button>
 	<button type="button" id="maxpos-edit-toggle-btn" class="maxpos-pill edit-btn" onclick="MaxPosToggleEditMode()"><kbd>F4</kbd>Editar</button>
-	<button type="button" class="maxpos-pill pay-btn" onclick="MaxPosHandlePayOrPrint()"><kbd>Av Pág / Intro</kbd>Cobrar e Imprimir</button>
+	<button type="button" id="maxpos-hold-btn" class="maxpos-pill hold-btn" onclick="MaxPosOpenHoldModal()"><kbd>F9</kbd>Espera<span id="maxpos-hold-count" class="maxpos-hold-badge" style="display:none;">0</span></button>
+	<button type="button" class="maxpos-pill pay-btn" onclick="MaxPosHandlePayOrPrint()"><kbd>Intro / Av Pág</kbd>Cobrar</button>
 	<?php if ($user->admin || $user->hasRight('produit', 'creer')) { ?>
-	<a class="maxpos-pill" style="background:#334155;border-color:#64748b;text-decoration:none;" href="<?php echo DOL_URL_ROOT; ?>/custom/maxpos/index.php" target="_blank">⚙️ Admin / Cierre Caja</a>
+	<a class="maxpos-pill" style="background:#334155;border-color:#64748b;text-decoration:none;" href="<?php echo DOL_URL_ROOT; ?>/custom/maxpos/index.php" target="_blank">⚙️ Admin</a>
 	<?php } ?>
 </div>
 
-<!-- Modal F12: Buscar Producto -->
+<!-- Modal F12: Buscar Producto (con Lista 1 Detal y Lista 2 Mayorista) -->
 <div id="MaxPosSearchModal" class="maxpos-overlay" role="dialog" aria-modal="true">
-	<div class="maxpos-dialog">
+	<div class="maxpos-dialog" style="max-width:820px;">
 		<div class="maxpos-dialog-header">
-			<span>Buscar producto (F12)</span>
+			<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+				<span>🔍 Buscar producto (F12)</span>
+				<div class="maxpos-list-switch" style="border-width:1px;padding:1px;">
+					<button type="button" id="maxpos-f12-l1" class="maxpos-list-opt active-detal" style="padding:3px 8px;font-size:11.5px;" onclick="MaxPosSwitchPriceList(1)">Lista 1: DETAL</button>
+					<button type="button" id="maxpos-f12-l2" class="maxpos-list-opt" style="padding:3px 8px;font-size:11.5px;" onclick="MaxPosSwitchPriceList(2)">Lista 2: MAYORISTA</button>
+				</div>
+			</div>
 			<button type="button" class="maxpos-dialog-close" onclick="MaxPosCloseModals()">&times;</button>
 		</div>
 		<div class="maxpos-dialog-body">
-			<input type="text" id="maxpos-search-input" class="maxpos-input" placeholder="Escribe nombre, referencia o código de barras (ej: arroz, aceite, leche)..." autocomplete="off">
+			<input type="text" id="maxpos-search-input" class="maxpos-input" placeholder="Escribe nombre, referencia, código de barras o 5*código para agregar 5 und..." autocomplete="off">
 			<div id="maxpos-search-results">
 				<table class="maxpos-search-table">
 					<thead>
@@ -2285,41 +2378,88 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 							<th>Ref</th>
 							<th>Producto</th>
 							<th>Código barras</th>
-							<th style="text-align:right;">Precio</th>
+							<th style="text-align:right;">Lista 1 (Detal)</th>
+							<th style="text-align:right;">Lista 2 (Mayorista)</th>
 						</tr>
 					</thead>
 					<tbody id="maxpos-search-tbody"></tbody>
 				</table>
 			</div>
-			<div class="maxpos-hint">Usa <b>↑ / ↓</b> y <b>Enter</b> para agregar al ticket, o haz clic en un producto. <b>Esc</b> para cerrar.</div>
+			<div class="maxpos-hint">Usa <b>↑ / ↓</b> y <b>Enter</b> para agregar al ticket (o escribe <b>5*código</b>). <b>F2</b> cambia entre <b>Lista 1 Detal</b> y <b>Lista 2 Mayorista</b>. <b>Esc</b> cierra.</div>
 		</div>
 	</div>
 </div>
 
-<!-- Modal F5: Peso / Cantidad Manual -->
+<!-- Modal F5: Cantidad / Peso Manual -->
 <div id="MaxPosWeightModal" class="maxpos-overlay" role="dialog" aria-modal="true">
 	<div class="maxpos-dialog compact">
 		<div class="maxpos-dialog-header">
-			<span>Peso / Cantidad manual (F5)</span>
+			<span>🔢 Cantidad / Peso manual (F5)</span>
 			<button type="button" class="maxpos-dialog-close" onclick="MaxPosCloseModals()">&times;</button>
 		</div>
 		<div class="maxpos-dialog-body">
 			<div id="maxpos-weight-prod" class="maxpos-prod-badge"></div>
-			<input type="text" id="maxpos-weight-input" class="maxpos-input" inputmode="decimal" placeholder="Ej: 1.5 o 0.750 (kg / unidades)" autocomplete="off">
+			<input type="text" id="maxpos-weight-input" class="maxpos-input" inputmode="decimal" placeholder="Ej: 5 (unidades) o 1.250 (kg)" autocomplete="off">
+			<div style="font-size:11.5px;font-weight:700;color:#475569;margin-bottom:4px;">Unidades rápidas:</div>
+			<div class="maxpos-quick-weights">
+				<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyWeightValue('1')">1</button>
+				<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyWeightValue('2')">2</button>
+				<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyWeightValue('3')">3</button>
+				<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyWeightValue('4')">4</button>
+				<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyWeightValue('5')">5</button>
+				<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyWeightValue('6')">6</button>
+				<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyWeightValue('10')">10</button>
+				<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyWeightValue('12')">12</button>
+				<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyWeightValue('24')">24</button>
+			</div>
+			<div style="font-size:11.5px;font-weight:700;color:#475569;margin-bottom:4px;">Pesos rápidos (kg):</div>
 			<div class="maxpos-quick-weights">
 				<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyWeightValue('0.25')">0.25 kg</button>
 				<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyWeightValue('0.5')">0.5 kg</button>
-				<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyWeightValue('1')">1 kg</button>
+				<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyWeightValue('0.75')">0.75 kg</button>
 				<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyWeightValue('1.5')">1.5 kg</button>
-				<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyWeightValue('2')">2 kg</button>
-				<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyWeightValue('3')">3</button>
-				<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyWeightValue('6')">6</button>
+				<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyWeightValue('2.5')">2.5 kg</button>
 			</div>
 			<div id="maxpos-weight-error" class="maxpos-error"></div>
-			<div class="maxpos-hint">Escribe la cantidad o el peso manual y presiona <b>Enter</b>. Para báscula electrónica usa <b>F8</b>.</div>
+			<div class="maxpos-hint">Escribe la cantidad o el peso y presiona <b>Enter</b>. Para báscula electrónica usa <b>F8</b>.</div>
 			<div class="maxpos-dialog-actions">
 				<button type="button" class="maxpos-btn-cancel" onclick="MaxPosCloseModals()">Cancelar (Esc)</button>
-				<button type="button" class="maxpos-btn-primary" onclick="MaxPosSubmitWeight()">Aplicar manual (Enter)</button>
+				<button type="button" class="maxpos-btn-primary" onclick="MaxPosSubmitWeight()">Aplicar cantidad / peso (Enter)</button>
+			</div>
+		</div>
+	</div>
+</div>
+
+<!-- Modal F9: Ventas en Espera ("Parquear Ticket") -->
+<div id="MaxPosHoldModal" class="maxpos-overlay" role="dialog" aria-modal="true">
+	<div class="maxpos-dialog compact" style="max-width:560px;">
+		<div class="maxpos-dialog-header" style="background:#5b21b6;">
+			<span>⏸️ Ventas en Espera / Parquear Ticket (F9)</span>
+			<button type="button" class="maxpos-dialog-close" onclick="MaxPosCloseModals()">&times;</button>
+		</div>
+		<div class="maxpos-dialog-body">
+			<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
+				<div style="font-size:13px;color:#334155;">Ticket actual en pantalla: <b id="maxpos-current-place-lbl">Caja #0</b></div>
+				<button type="button" class="maxpos-btn-primary" style="background:#7c3aed;" onclick="MaxPosParkCurrentSale()">⏸️ Parquear esta venta y abrir nueva</button>
+			</div>
+			<div style="max-height:280px;overflow-y:auto;border:1px solid #cbd5e1;border-radius:6px;">
+				<table class="maxpos-search-table">
+					<thead>
+						<tr>
+							<th>Ticket</th>
+							<th>Cliente / Lista</th>
+							<th style="text-align:right;">Ítems</th>
+							<th style="text-align:right;">Total</th>
+							<th></th>
+						</tr>
+					</thead>
+					<tbody id="maxpos-hold-tbody">
+						<tr><td colspan="5" style="text-align:center;color:#64748b;padding:16px;">Cargando...</td></tr>
+					</tbody>
+				</table>
+			</div>
+			<div class="maxpos-dialog-actions">
+				<button type="button" class="maxpos-btn-cancel" onclick="MaxPosCloseModals()">Cerrar (Esc)</button>
 			</div>
 		</div>
 	</div>
@@ -2404,9 +2544,32 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 				<button type="button" class="maxpos-method-btn active" data-pay="LIQ" onclick="MaxPosSelectPayMethod('LIQ')">💵 Efectivo</button>
 				<button type="button" class="maxpos-method-btn" data-pay="CB" onclick="MaxPosSelectPayMethod('CB')">💳 Tarjeta</button>
 				<button type="button" class="maxpos-method-btn" data-pay="VIR" onclick="MaxPosSelectPayMethod('VIR')">📱 Transf. / Nequi</button>
+				<button type="button" class="maxpos-method-btn" data-pay="MIXED" onclick="MaxPosSelectPayMethod('MIXED')">🔀 Pago Mixto</button>
 				<button type="button" class="maxpos-method-btn" data-pay="delayed" onclick="MaxPosSelectPayMethod('delayed')">📝 Crédito / Fiado</button>
 			</div>
 
+			<div id="maxpos-mixed-box" class="maxpos-mixed-box">
+				<div style="font-size:12px;font-weight:800;color:#1e3a8a;margin-bottom:6px;">🔀 Pago Mixto (Efectivo + Tarjeta / Transferencia)</div>
+				<div class="maxpos-mixed-grid">
+					<div>
+						<label style="font-size:11.5px;font-weight:700;display:block;margin-bottom:3px;">Parte en Efectivo (COP)</label>
+						<input type="text" id="maxpos-mix-cash" class="maxpos-input" style="margin:0;padding:7px;font-size:15px;" inputmode="decimal" placeholder="Ej: 10000" oninput="MaxPosRecalcMixed('cash')">
+					</div>
+					<div>
+						<label style="font-size:11.5px;font-weight:700;display:block;margin-bottom:3px;">Segundo Medio</label>
+						<select id="maxpos-mix-code" style="width:100%;padding:8px;border:1px solid #94a3b8;border-radius:6px;font-weight:700;">
+							<option value="VIR">📱 Transf. / Nequi</option>
+							<option value="CB">💳 Tarjeta / Datáfono</option>
+						</select>
+					</div>
+					<div>
+						<label style="font-size:11.5px;font-weight:700;display:block;margin-bottom:3px;">Valor Electrónico (COP)</label>
+						<input type="text" id="maxpos-mix-other" class="maxpos-input" style="margin:0;padding:7px;font-size:15px;" inputmode="decimal" placeholder="Resto" oninput="MaxPosRecalcMixed('other')">
+					</div>
+				</div>
+			</div>
+
+			<div id="maxpos-single-pay-wrap">
 			<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
 				<label for="maxpos-pay-received" style="font-size:13px;font-weight:700;color:#334155;">Recibido del cliente (COP) — vacío = exacto:</label>
 				<div style="display:flex;align-items:center;gap:5px;">
@@ -2425,6 +2588,7 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 				<button type="button" class="maxpos-quick-btn" onclick="MaxPosSetCashAmount(50000)">$ 50.000</button>
 				<button type="button" class="maxpos-quick-btn" onclick="MaxPosSetCashAmount(100000)">$ 100.000</button>
 				<button type="button" class="maxpos-quick-btn" onclick="MaxPosSetCashAmount('clear')">Limpiar</button>
+			</div>
 			</div>
 
 			<div id="maxpos-checkout-error" class="maxpos-error"></div>
@@ -2451,9 +2615,10 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 			</div>
 			<div class="maxpos-hint">Revisa el ticket arriba. Presiona <b>Av Pág</b> o <b>Intro</b> para imprimir, o <b>Esc</b> para cerrar y pasar a una nueva venta.</div>
 			<div class="maxpos-dialog-actions">
-				<a id="maxpos-receipt-card-link" class="maxpos-btn-secondary" href="#" target="_blank" style="display:none;">📄 Ver Factura</a>
+				<a id="maxpos-receipt-letter-link" class="maxpos-btn-secondary" href="#" target="_blank" style="display:none;background:#1d4ed8;color:#fff;text-decoration:none;padding:9px 14px;border-radius:6px;font-weight:700;">📄 Factura Carta (PDF)</a>
+				<a id="maxpos-receipt-card-link" class="maxpos-btn-secondary" href="#" target="_blank" style="display:none;">📋 Dolibarr</a>
 				<button type="button" class="maxpos-btn-cancel" onclick="MaxPosFinishAndNewSale()">✓ Nueva Venta (Esc)</button>
-				<button type="button" id="maxpos-receipt-print-btn" class="maxpos-btn-primary" onclick="MaxPosPrintCurrentReceipt()">🖨️ Imprimir Ticket (Av Pág)</button>
+				<button type="button" id="maxpos-receipt-print-btn" class="maxpos-btn-primary" onclick="MaxPosPrintCurrentReceipt()">🖨️ Imprimir Tirilla (Av Pág)</button>
 			</div>
 		</div>
 	</div>
@@ -2469,6 +2634,194 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 	// Modo Edición global (leído también por invoice.php)
 	window.maxposEditMode = false;
 	window.maxposEditedLineId = 0;
+	window.maxposActivePriceLevel = 1; // 1 = Lista 1 DETAL, 2 = Lista 2 MAYORISTA
+	var maxposScanBuf = '';
+	var maxposScanLastTs = 0;
+
+	function MaxPosBeep(ok) {
+		try {
+			var AudioCtx = window.AudioContext || window.webkitAudioContext;
+			if (!AudioCtx) return;
+			if (!window._maxposAudioCtx) window._maxposAudioCtx = new AudioCtx();
+			var ctx = window._maxposAudioCtx;
+			if (ctx.state === 'suspended') ctx.resume();
+			var osc = ctx.createOscillator();
+			var gain = ctx.createGain();
+			osc.connect(gain);
+			gain.connect(ctx.destination);
+			osc.type = ok ? 'sine' : 'sawtooth';
+			osc.frequency.setValueAtTime(ok ? 1180 : 240, ctx.currentTime);
+			gain.gain.setValueAtTime(0.09, ctx.currentTime);
+			gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + (ok ? 0.08 : 0.22));
+			osc.start();
+			osc.stop(ctx.currentTime + (ok ? 0.085 : 0.23));
+		} catch (err) {}
+	}
+
+	function MaxPosRenderPriceListUI(level) {
+		window.maxposActivePriceLevel = (level === 2) ? 2 : 1;
+		var isMay = (window.maxposActivePriceLevel === 2);
+		$('#maxpos-list-switch').toggleClass('is-mayor', isMay);
+		$('#maxpos-btn-l1, #maxpos-f12-l1').toggleClass('active-detal', !isMay);
+		$('#maxpos-btn-l2, #maxpos-f12-l2').toggleClass('active-mayor', isMay);
+		if ($('#MaxPosSearchModal').hasClass('open')) {
+			MaxPosRenderSearchRows();
+		}
+	}
+
+	window.MaxPosSwitchPriceList = function(targetLevel) {
+		var lvl = (targetLevel === 2) ? 2 : 1;
+		var curInvId = parseInt($('#invoiceid').val(), 10) || 0;
+		$.post('<?php echo DOL_URL_ROOT; ?>/custom/maxpos/api.php', {
+			action: 'switch_price_list',
+			token: '<?php echo currentToken(); ?>',
+			level: lvl,
+			place: place || '0',
+			invoiceid: curInvId
+		}, function(res) {
+			if (!res || !res.ok) {
+				MaxPosShowToast('No se pudo cambiar la lista de precios.');
+				return;
+			}
+			MaxPosRenderPriceListUI(res.level);
+			if (res.socid) {
+				$('#thirdpartyid').val(res.socid);
+				$('#idcustomer').val(res.socid);
+			}
+			if (res.soc_name && $('#customer').length) {
+				$('#customer').text(res.soc_name);
+			}
+			MaxPosBeep(true);
+			$('#poslines').load('invoice.php?place=' + encodeURIComponent(place || '0') + (res.invoiceid ? '&invoiceid=' + encodeURIComponent(res.invoiceid) : ''), function() {
+				if (typeof setFocusOnSearchField === 'function' && !$('#MaxPosSearchModal').hasClass('open')) {
+					setFocusOnSearchField();
+				}
+			});
+			var extra = res.updated_lines > 0 ? (' · ' + res.updated_lines + ' línea(s) recalculada(s)') : '';
+			MaxPosShowToast((lvl === 2 ? '⭐ ' : '🏷️ ') + res.level_name + ' ACTIVA' + extra);
+		}, 'json');
+	};
+
+	/* ===== Pistola de Código de Barras Inteligente (Exacto + N*código + Báscula) ===== */
+	window.MaxPosScanBarcode = function(rawCode) {
+		var code = String(rawCode || '').trim();
+		if (!code) return;
+		$.getJSON('<?php echo DOL_URL_ROOT; ?>/custom/maxpos/api.php', {
+			action: 'pos_scan',
+			token: '<?php echo currentToken(); ?>',
+			code: code,
+			level: window.maxposActivePriceLevel || 1
+		}, function(res) {
+			if (res && res.ok && res.product) {
+				MaxPosBeep(true);
+				var p = res.product;
+				MaxPosAddProductToTicket({ rowid: p.rowid, qty: p.qty || 1 });
+				var qtyTxt = (p.qty && p.qty !== 1) ? (' × ' + p.qty) : '';
+				MaxPosShowToast('✅ ' + p.label + qtyTxt + ' — ' + MaxPosFormatCOP(p.active_price));
+			} else {
+				MaxPosBeep(false);
+				MaxPosShowToast('❌ Código no encontrado: ' + code + ' — Usa F12 para buscar por nombre.');
+				$('#search').val(code).select();
+			}
+		}).fail(function() {
+			MaxPosBeep(false);
+		});
+	};
+
+	/* ===== Ventas en Espera / Parquear Ticket (F9) ===== */
+	window.MaxPosRefreshHoldBadge = function() {
+		$.getJSON('<?php echo DOL_URL_ROOT; ?>/custom/maxpos/api.php', {
+			action: 'list_parked_tickets',
+			token: '<?php echo currentToken(); ?>'
+		}, function(res) {
+			if (!res || !res.ok) return;
+			var items = res.items || [];
+			var others = items.filter(function(x) { return String(x.place) !== String(place || '0'); });
+			var $b = $('#maxpos-hold-count');
+			if (others.length > 0) {
+				$b.text(others.length).show();
+			} else {
+				$b.hide();
+			}
+		});
+	};
+
+	window.MaxPosOpenHoldModal = function() {
+		MaxPosCloseModals();
+		$('#maxpos-current-place-lbl').text('Ticket #' + (place || '0'));
+		$('#MaxPosHoldModal').addClass('open');
+		$.getJSON('<?php echo DOL_URL_ROOT; ?>/custom/maxpos/api.php', {
+			action: 'list_parked_tickets',
+			token: '<?php echo currentToken(); ?>'
+		}, function(res) {
+			var $tb = $('#maxpos-hold-tbody').empty();
+			var items = (res && res.ok && res.items) ? res.items : [];
+			if (!items.length) {
+				$tb.append('<tr><td colspan="5" style="text-align:center;color:#64748b;padding:16px;">No hay ventas en espera.</td></tr>');
+				return;
+			}
+			for (var i = 0; i < items.length; i++) {
+				var it = items[i];
+				var isCur = (String(it.place) === String(place || '0'));
+				var lvlBadge = it.price_level === 2 ? '<span style="color:#15803d;font-weight:800;">L2 May.</span>' : '<span style="color:#1d4ed8;font-weight:800;">L1 Detal</span>';
+				$tb.append(
+					'<tr>' +
+					'<td><b>#' + MaxPosEscapeHtml(it.place) + '</b> <small style="color:#64748b;">' + MaxPosEscapeHtml(it.time) + '</small></td>' +
+					'<td>' + MaxPosEscapeHtml(it.customer) + ' · ' + lvlBadge + '</td>' +
+					'<td style="text-align:right;">' + it.lines + '</td>' +
+					'<td style="text-align:right;font-weight:800;">' + MaxPosFormatCOP(it.total_ttc) + '</td>' +
+					'<td style="text-align:right;">' +
+						(isCur ? '<span style="color:#7c3aed;font-weight:800;">En pantalla</span>' : '<button type="button" class="maxpos-mini-btn" style="background:#15803d;" onclick="MaxPosResumeTicket(\'' + MaxPosEscapeHtml(it.place) + '\', ' + it.price_level + ')">▶️ Retomar</button>') +
+					'</td></tr>'
+				);
+			}
+		});
+	};
+
+	window.MaxPosParkCurrentSale = function() {
+		if ($('.posinvoiceline').length === 0) {
+			MaxPosShowToast('El ticket actual está vacío; no hace falta parquearlo.');
+			return;
+		}
+		$.getJSON('<?php echo DOL_URL_ROOT; ?>/custom/maxpos/api.php', {
+			action: 'list_parked_tickets',
+			token: '<?php echo currentToken(); ?>'
+		}, function(res) {
+			var used = {};
+			if (res && res.ok && res.items) {
+				res.items.forEach(function(it) { used[String(it.place)] = true; });
+			}
+			used[String(place || '0')] = true;
+			var nextPlace = '1';
+			for (var n = 0; n <= 20; n++) {
+				if (!used[String(n)]) { nextPlace = String(n); break; }
+			}
+			var prevPlace = String(place || '0');
+			place = nextPlace;
+			MaxPosCloseModals();
+			MaxPosToggleEditMode(false);
+			$('#invoiceid').val('');
+			MaxPosRenderPriceListUI(1);
+			$('#poslines').load('invoice.php?place=' + encodeURIComponent(place), function() {
+				MaxPosRefreshHoldBadge();
+				MaxPosShowToast('⏸️ Ticket #' + prevPlace + ' guardado en espera. Nuevo ticket #' + place + ' listo.');
+				if (typeof ClearSearch === 'function') ClearSearch(false);
+			});
+		});
+	};
+
+	window.MaxPosResumeTicket = function(targetPlace, targetLevel) {
+		place = String(targetPlace);
+		MaxPosCloseModals();
+		MaxPosToggleEditMode(false);
+		$('#invoiceid').val('');
+		MaxPosRenderPriceListUI(targetLevel || 1);
+		$('#poslines').load('invoice.php?place=' + encodeURIComponent(place), function() {
+			MaxPosRefreshHoldBadge();
+			MaxPosShowToast('▶️ Ticket #' + place + ' retomado en caja.');
+			if (typeof setFocusOnSearchField === 'function') setFocusOnSearchField();
+		});
+	};
 
 	// Estado de Cobro y Ticket
 	var maxposCheckoutInvoice = null;
@@ -2629,24 +2982,25 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 		}
 	};
 
-	/* ===== F12: Buscar Producto ===== */
+	/* ===== F12: Buscar Producto (muestra Lista 1 Detal y Lista 2 Mayorista) ===== */
 	function MaxPosRenderSearchRows() {
 		var $tbody = $('#maxpos-search-tbody');
 		$tbody.empty();
 		if (!maxposResults.length) {
-			$tbody.append('<tr><td colspan="4" style="text-align:center;color:#666;padding:16px;">No se encontraron productos.</td></tr>');
+			$tbody.append('<tr><td colspan="5" style="text-align:center;color:#666;padding:16px;">No se encontraron productos.</td></tr>');
 			return;
 		}
+		var isMay = (window.maxposActivePriceLevel === 2);
 		for (var i = 0; i < maxposResults.length; i++) {
 			var item = maxposResults[i];
-			var priceTxt = <?php echo getDolGlobalInt('TAKEPOS_CHANGE_PRICE_HT') ? 'item.price_formated || item.price' : 'item.price_ttc_formated || item.price_ttc || item.price_formated'; ?>;
 			var $tr = $('<tr data-idx="' + i + '"></tr>');
 			if (i === maxposActiveIdx) $tr.addClass('active');
 			$tr.html(
 				'<td><b>' + MaxPosEscapeHtml(item.ref || '') + '</b></td>' +
-				'<td>' + MaxPosEscapeHtml(item.label || '') + '</td>' +
-				'<td>' + MaxPosEscapeHtml(item.barcode || '') + '</td>' +
-				'<td style="text-align:right;font-weight:700;">' + (priceTxt || '') + '</td>'
+				'<td>' + MaxPosEscapeHtml(item.label || '') + (item.is_kg ? ' <small style="color:#b45309;font-weight:700;">(kg)</small>' : '') + '</td>' +
+				'<td style="font-family:monospace;font-size:12px;">' + MaxPosEscapeHtml(item.barcode || '') + '</td>' +
+				'<td class="' + (!isMay ? 'maxpos-col-active-detal' : '') + '" style="text-align:right;font-weight:700;">' + MaxPosFormatCOP(item.detal_ttc) + '</td>' +
+				'<td class="' + (isMay ? 'maxpos-col-active' : '') + '" style="text-align:right;font-weight:700;">' + MaxPosFormatCOP(item.mayorista_ttc) + '</td>'
 			);
 			$tr.on('click', function() {
 				var idx = parseInt($(this).attr('data-idx'), 10);
@@ -2659,23 +3013,18 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 	}
 
 	function MaxPosRunSearch(term) {
-		var query = (term || '').trim();
-		if (query === '') {
-			query = '%';
+		var raw = (term || '').trim();
+		var query = raw;
+		var mMul = raw.match(/^(\d+(?:[.,]\d+)?)\s*[*xX]\s*(.*)$/);
+		if (mMul) {
+			query = mMul[2].trim();
 		}
-		var soc = jQuery('#thirdpartyid').val();
-		if ((soc === undefined || soc === '') && parseInt("<?php echo dol_escape_js($socid); ?>", 10) > 0) {
-			soc = parseInt("<?php echo dol_escape_js($socid); ?>", 10);
-		}
-		$.getJSON('<?php echo DOL_URL_ROOT; ?>/takepos/ajax/ajax.php?action=search&token=<?php echo currentToken(); ?>&search_term=' + encodeURIComponent(query) + '&thirdpartyid=' + encodeURIComponent(soc || '') + '&search_start=0&search_limit=25', function(data) {
-			maxposResults = [];
-			if (Array.isArray(data)) {
-				for (var i = 0; i < data.length; i++) {
-					if (data[i] && data[i].object === 'product') {
-						maxposResults.push(data[i]);
-					}
-				}
-			}
+		$.getJSON('<?php echo DOL_URL_ROOT; ?>/custom/maxpos/api.php', {
+			action: 'pos_search_both',
+			token: '<?php echo currentToken(); ?>',
+			q: query
+		}, function(res) {
+			maxposResults = (res && res.ok && Array.isArray(res.items)) ? res.items : [];
 			maxposActiveIdx = 0;
 			MaxPosRenderSearchRows();
 		});
@@ -2691,6 +3040,7 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 			if (typeof ClearSearch === 'function') {
 				ClearSearch(false);
 			}
+			MaxPosRefreshHoldBadge();
 		});
 	}
 
@@ -2930,11 +3280,51 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 		});
 	};
 
-	/* ===== Cobrar / Facturar en Caja (Intro / Av Pág) + Vista Previa del Ticket ===== */
+	/* ===== Cobrar / Facturar en Caja (Intro / Av Pág) + Pago Mixto + Vista Previa ===== */
+	window.MaxPosRecalcMixed = function(changedField) {
+		if (!maxposCheckoutInvoice) return;
+		var total = Math.round(parseFloat(maxposCheckoutInvoice.total_ttc) || 0);
+		var cash = MaxPosParseCOP($('#maxpos-mix-cash').val());
+		var other = MaxPosParseCOP($('#maxpos-mix-other').val());
+		if (changedField === 'cash' && !isNaN(cash) && cash >= 0) {
+			var rem = Math.max(0, total - cash);
+			$('#maxpos-mix-other').val(rem > 0 ? rem : 0);
+			other = rem;
+		} else if (changedField === 'other' && !isNaN(other) && other >= 0) {
+			var remC = Math.max(0, total - other);
+			$('#maxpos-mix-cash').val(remC > 0 ? remC : 0);
+			cash = remC;
+		}
+		var sum = (isNaN(cash) ? 0 : cash) + (isNaN(other) ? 0 : other);
+		var diff = sum - total;
+		var $box = $('#maxpos-checkout-change-box').removeClass('due');
+		if (diff >= -0.01) {
+			$('#maxpos-checkout-change-label').text('Vuelto (Efectivo)');
+			$('#maxpos-checkout-change').text(MaxPosFormatCOP(Math.max(0, diff)));
+		} else {
+			$box.addClass('due');
+			$('#maxpos-checkout-change-label').text('Falta en Pago Mixto');
+			$('#maxpos-checkout-change').text(MaxPosFormatCOP(Math.abs(diff)));
+		}
+	};
+
 	window.MaxPosSelectPayMethod = function(code) {
 		maxposPayMethod = code;
 		$('.maxpos-method-btn').removeClass('active');
 		$('.maxpos-method-btn[data-pay="' + code + '"]').addClass('active');
+		if (code === 'MIXED') {
+			$('#maxpos-mixed-box').addClass('open');
+			$('#maxpos-single-pay-wrap').hide();
+			if (maxposCheckoutInvoice) {
+				var half = Math.round((parseFloat(maxposCheckoutInvoice.total_ttc) || 0) / 2);
+				$('#maxpos-mix-cash').val(half);
+				MaxPosRecalcMixed('cash');
+			}
+			setTimeout(function() { $('#maxpos-mix-cash').focus().select(); }, 30);
+			return;
+		}
+		$('#maxpos-mixed-box').removeClass('open');
+		$('#maxpos-single-pay-wrap').show();
 		if (code === 'delayed') {
 			$('#maxpos-pay-received').val('0').prop('disabled', true);
 		} else {
@@ -3054,6 +3444,8 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 		$('#maxpos-checkout-total').text(MaxPosFormatCOP(invData.total_ttc));
 		$('.maxpos-method-btn').removeClass('active');
 		$('.maxpos-method-btn[data-pay="LIQ"]').addClass('active');
+		$('#maxpos-mixed-box').removeClass('open');
+		$('#maxpos-single-pay-wrap').show();
 		$('#maxpos-pay-received').prop('disabled', false).val('');
 		$('#maxpos-pay-date').val('<?php echo date('Y-m-d'); ?>');
 		$('#maxpos-checkout-error').hide().text('');
@@ -3070,6 +3462,56 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 		if (maxposPayBusy || !maxposCheckoutInvoice) return;
 		var total = parseFloat(maxposCheckoutInvoice.total_ttc) || 0;
 		var isCredit = (maxposPayMethod === 'delayed');
+		var isMixed = (maxposPayMethod === 'MIXED');
+
+		if (isMixed) {
+			var mixCash = MaxPosParseCOP($('#maxpos-mix-cash').val());
+			var mixOther = MaxPosParseCOP($('#maxpos-mix-other').val());
+			var mixCode = $('#maxpos-mix-code').val() || 'VIR';
+			if (isNaN(mixCash) || mixCash <= 0 || isNaN(mixOther) || mixOther <= 0) {
+				$('#maxpos-checkout-error').text('En Pago Mixto ingresa un valor mayor a 0 en Efectivo y en el segundo medio.').show();
+				return;
+			}
+			if (mixCash + mixOther + 0.5 < total) {
+				$('#maxpos-checkout-error').text('La suma (' + MaxPosFormatCOP(mixCash + mixOther) + ') es menor al total (' + MaxPosFormatCOP(total) + ').').show();
+				return;
+			}
+			maxposPayBusy = true;
+			$('#maxpos-checkout-error').hide();
+			$('#maxpos-checkout-confirm-btn').prop('disabled', true).text('Registrando pago mixto...');
+			$.post('<?php echo DOL_URL_ROOT; ?>/custom/maxpos/api.php', {
+				action: 'mixed_checkout',
+				token: '<?php echo currentToken(); ?>',
+				invoiceid: maxposCheckoutInvoice.id,
+				cash_amount: mixCash,
+				other_amount: mixOther,
+				other_code: mixCode,
+				date: ($('#maxpos-pay-date').val() || '<?php echo date('Y-m-d'); ?>')
+			}, function(res) {
+				maxposPayBusy = false;
+				if (!res || !res.ok) {
+					$('#maxpos-checkout-confirm-btn').prop('disabled', false).text('✅ Facturar y Ver Ticket (Intro)');
+					$('#maxpos-checkout-error').text((res && res.error) ? res.error : 'Error registrando pago mixto.').show();
+					return;
+				}
+				MaxPosToggleEditMode(false);
+				maxposLastReceiptId = res.id;
+				maxposLastReceiptPaid = true;
+				MaxPosBeep(true);
+				window.MaxPosOpenReceiptPreview(res.id, 0, {
+					ref: res.ref,
+					total: res.total,
+					received: mixCash + mixOther,
+					change: res.change || 0,
+					method: 'Mixto (Efectivo + ' + res.other_label + ')'
+				});
+			}, 'json').fail(function() {
+				maxposPayBusy = false;
+				$('#maxpos-checkout-confirm-btn').prop('disabled', false).text('✅ Facturar y Ver Ticket (Intro)');
+				$('#maxpos-checkout-error').text('Error de conexión al registrar pago mixto.').show();
+			});
+			return;
+		}
 		var raw = ($('#maxpos-pay-received').val() || '').trim();
 		var received = isCredit ? 0 : ((raw === '') ? total : MaxPosParseCOP(raw));
 
@@ -3171,6 +3613,7 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 			$('#maxpos-receipt-title').text('🧾 Vista previa del ticket');
 			$('#maxpos-receipt-banner').hide();
 		}
+		$('#maxpos-receipt-letter-link').attr('href', '<?php echo DOL_URL_ROOT; ?>/custom/maxpos/invoice_print.php?facid=' + id).show();
 		$('#maxpos-receipt-card-link').attr('href', '<?php echo DOL_URL_ROOT; ?>/compta/facture/card.php?facid=' + id).show();
 		$('#maxpos-receipt-iframe').attr('src', 'receipt.php?facid=' + id + '&gift=' + (gift ? 1 : 0) + '&forcenoautoopen=1&_ts=' + Date.now());
 		$('#MaxPosReceiptModal').addClass('open');
@@ -3196,9 +3639,12 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 		if (maxposLastReceiptPaid) {
 			maxposLastReceiptPaid = false;
 			MaxPosToggleEditMode(false);
+			place = '0';
 			$('#invoiceid').val('');
 			$('#idcustomer').val('');
+			MaxPosRenderPriceListUI(1);
 			$('#poslines').load('invoice.php?place=0', function() {
+				MaxPosRefreshHoldBadge();
 				if (typeof ClearSearch === 'function') ClearSearch(true);
 				if (typeof setFocusOnSearchField === 'function') setFocusOnSearchField();
 			});
@@ -3234,11 +3680,39 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 				}
 			} else if (e.key === 'Enter') {
 				e.preventDefault();
+				var rawIn = ($('#maxpos-search-input').val() || '').trim();
+				var mulMatch = rawIn.match(/^(\d+(?:[.,]\d+)?)\s*[*xX]\s*(.+)$/);
+				var mulQty = mulMatch ? parseFloat(mulMatch[1].replace(',', '.')) : 1;
 				if (maxposResults[maxposActiveIdx]) {
-					MaxPosAddProductToTicket(maxposResults[maxposActiveIdx]);
+					var chosen = Object.assign({}, maxposResults[maxposActiveIdx], { qty: (mulQty > 0 ? mulQty : 1) });
+					MaxPosBeep(true);
+					MaxPosAddProductToTicket(chosen);
 				}
 			}
 		});
+
+		// Enter en el buscador principal #search: primero intenta escaneo exacto (soporta 5*codigo y código de barras exacto)
+		$('#search').on('keydown', function(e) {
+			if (e.key === 'Enter' || e.keyCode === 13) {
+				var val = ($(this).val() || '').trim();
+				if (val !== '') {
+					e.preventDefault();
+					e.stopPropagation();
+					$(this).val('');
+					MaxPosScanBarcode(val);
+				}
+			}
+		});
+
+		$('#maxpos-mix-cash, #maxpos-mix-other').on('keydown', function(e) {
+			if (e.key === 'Enter') {
+				e.preventDefault();
+				e.stopPropagation();
+				MaxPosConfirmCheckout();
+			}
+		});
+
+		MaxPosRefreshHoldBadge();
 
 		$('#maxpos-weight-input').on('keydown', function(e) {
 			if (e.key === 'Enter') {
@@ -3348,6 +3822,14 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 				return;
 			}
 			if (!anyModalOpen) {
+				if (maxposScanBuf.length >= 2 && (Date.now() - maxposScanLastTs) <= 350) {
+					e.preventDefault();
+					e.stopPropagation();
+					var scannedQuick = maxposScanBuf;
+					maxposScanBuf = '';
+					MaxPosScanBarcode(scannedQuick);
+					return;
+				}
 				var activeEl = document.activeElement;
 				var tag = activeEl ? activeEl.tagName : '';
 				var isSearchEmpty = (!$('#search').length || ($('#search').val() || '').trim() === '');
@@ -3366,7 +3848,11 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 			}
 		}
 
-		if (e.key === 'F12' || e.keyCode === 123) {
+		if (e.key === 'F2' || e.keyCode === 113) {
+			e.preventDefault();
+			e.stopPropagation();
+			MaxPosSwitchPriceList(window.maxposActivePriceLevel === 2 ? 1 : 2);
+		} else if (e.key === 'F12' || e.keyCode === 123) {
 			e.preventDefault();
 			e.stopPropagation();
 			MaxPosOpenSearch();
@@ -3386,6 +3872,31 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 			e.preventDefault();
 			e.stopPropagation();
 			MaxPosToggleEditMode();
+		} else if (e.key === 'F9' || e.keyCode === 120) {
+			e.preventDefault();
+			e.stopPropagation();
+			MaxPosOpenHoldModal();
+		} else if (!anyModalOpen && !e.ctrlKey && !e.altKey && !e.metaKey) {
+			// Captura global de pistola de código de barras aunque el foco se haya salido de #search
+			var ae = document.activeElement;
+			var aeTag = ae ? ae.tagName : '';
+			var isTypingInInput = (aeTag === 'INPUT' || aeTag === 'TEXTAREA' || aeTag === 'SELECT');
+			if (!isTypingInInput) {
+				var nowTs = Date.now();
+				if (nowTs - maxposScanLastTs > 220) {
+					maxposScanBuf = '';
+				}
+				if (e.key && e.key.length === 1 && /[0-9a-zA-Z*xX.,-]/.test(e.key)) {
+					maxposScanBuf += e.key;
+					maxposScanLastTs = nowTs;
+				} else if ((e.key === 'Enter' || e.keyCode === 13) && maxposScanBuf.length >= 2) {
+					e.preventDefault();
+					e.stopPropagation();
+					var scanned = maxposScanBuf;
+					maxposScanBuf = '';
+					MaxPosScanBarcode(scanned);
+				}
+			}
 		}
 	}, true);
 })();

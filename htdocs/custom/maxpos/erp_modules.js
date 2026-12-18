@@ -495,9 +495,53 @@ async function loadKardex(prodId, query) {
 	`).join('') : '<tr><td colspan="6" style="text-align:center;color:#64748b;padding:16px;">Este producto aún no tiene movimientos de Kardex registrados.</td></tr>';
 }
 
-/* ==================== TAB: USUARIOS / CAJEROS Y BACKUPS ==================== */
+/* ==================== TAB: NEGOCIO, USUARIOS / CAJEROS Y BACKUPS ==================== */
 async function loadSecurityTab() {
-	await Promise.all([loadUsersList(), loadBackupsList()]);
+	await Promise.all([loadStoreInfo(), loadUsersList(), loadBackupsList()]);
+}
+
+async function loadStoreInfo() {
+	const res = await apiGet({ action: 'get_store_info' });
+	if (!res || !res.ok || !res.store) return;
+	const s = res.store;
+	const setV = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
+	setV('st-name', s.name);
+	setV('st-nit', s.nit);
+	setV('st-address', s.address);
+	setV('st-town', s.town);
+	setV('st-phone', s.phone);
+	setV('st-email', s.email);
+	setV('st-regime', s.regime);
+	setV('st-footer', s.footer);
+	setV('st-qrnote', s.qr_note);
+}
+
+async function saveStoreInfo() {
+	const res = await apiPost({
+		action: 'save_store_info',
+		name: document.getElementById('st-name').value.trim(),
+		nit: document.getElementById('st-nit').value.trim(),
+		address: document.getElementById('st-address').value.trim(),
+		town: document.getElementById('st-town').value.trim(),
+		phone: document.getElementById('st-phone').value.trim(),
+		email: document.getElementById('st-email').value.trim(),
+		regime: document.getElementById('st-regime').value.trim(),
+		footer: document.getElementById('st-footer').value.trim(),
+		qr_note: document.getElementById('st-qrnote').value.trim(),
+	});
+	if (!res || !res.ok) { showToast((res && res.error) || 'Error guardando datos', 'err'); return; }
+	showToast('✅ ' + res.message, 'ok');
+}
+
+async function annulInvoicePrompt(facid, ref) {
+	const reason = prompt(`¿Anular / Devolver la factura ${ref}?\n\nEsto creará una Nota Crédito, reingresará los productos al inventario y ajustará la caja del día.\n\nEscribe el motivo de la devolución:`, 'Devolución de cliente / Error en caja');
+	if (reason === null) return;
+	const res = await erpPost({ action: 'annul_invoice', facid, reason: reason.trim() });
+	if (!res || !res.ok) { showToast((res && res.error) || 'Error anulando factura', 'err'); return; }
+	showToast('✅ ' + res.message, 'ok');
+	if (typeof loadDailySummary === 'function') loadDailySummary();
+	if (typeof loadMonthlyReport === 'function') loadMonthlyReport();
+	if (typeof loadReceivablesList === 'function') loadReceivablesList();
 }
 
 async function loadUsersList() {

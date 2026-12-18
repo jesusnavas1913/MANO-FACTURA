@@ -760,4 +760,152 @@ if ($action === 'run_backup') {
 	]);
 }
 
+/* ==================== 8. DEVOLUCIÓN / ANULACIÓN DE FACTURA (NOTA CRÉDITO) ==================== */
+if ($action === 'annul_invoice') {
+	if (!$user->admin && !$user->hasRight('facture', 'creer')) {
+		erp_json(['ok' => false, 'error' => 'Solo administradores pueden anular o devolver facturas.']);
+	}
+	$facid = GETPOSTINT('facid');
+	$reason = erp_clean(GETPOST('reason', 'alphanohtml')) ?: 'Devolución / Anulación en Panel Admin';
+
+	$orig = new Facture($db);
+	if ($facid <= 0 || $orig->fetch($facid) <= 0) {
+		erp_json(['ok' => false, 'error' => 'Factura no encontrada.']);
+	}
+	if ((int) $orig->type === Facture::TYPE_CREDIT_NOTE) {
+		erp_json(['ok' => false, 'error' => 'No se puede anular una Nota Crédito.']);
+	}
+	if ((int) $orig->statut === 0) {
+		erp_json(['ok' => false, 'error' => 'La factura aún es borrador.']);
+	}
+	$rDup = $db->query("SELECT rowid, ref FROM ".MAIN_DB_PREFIX."facture WHERE entity=".$entity." AND fk_facture_source=".$facid." AND type=2 AND fk_statut>=1 LIMIT 1");
+	if ($rDup && ($od = $db->fetch_object($rDup))) {
+		erp_json(['ok' => false, 'error' => "Esta factura ya fue anulada con la Nota Crédito {$od->ref}."]);
+	}
+
+	$orig->fetch_lines();
+	if (empty($orig->lines)) {
+		erp_json(['ok' => false, 'error' => 'La factura no tiene líneas para devolver.']);
+	}
+
+	// Detect original payment mode (LIQ, CB, VIR) if paid
+	$origPayCode = '';
+	$origPaidAmt = 0.0;
+	$rP = $db->query("SELECT cp.code, COALESCE(SUM(pf.amount),0) AS amt
+		FROM ".MAIN_DB_PREFIX."paiement_facture pf
+		JOIN ".MAIN_DB_PREFIX."paiement p ON p.rowid=pf.fk_paiement
+		LEFT JOIN ".MAIN_DB_PREFIX."c_paiement cp ON cp.id=p.fk_paiement
+		WHERE pf.fk_facture=".$facid."
+		GROUP BY cp.code ORDER BY amt DESC LIMIT 1");
+	if ($rP && ($op = $db->fetch_object($rP))) {
+		$origPayCode = (string) $op->code;
+		$origPaidAmt = (float) $op->amt;
+	}
+
+	$db->begin();
+	$cn = new Facture($db);
+	$cn->socid = (int) $orig->socid;
+	$cn->type = Facture::TYPE_CREDIT_NOTE;
+	$cn->fk_facture_source = $facid;
+	$cn->date = dol_now();
+	$cn->module_source = 'takepos';
+	$cn->pos_source = $orig->pos_source ?: '1';
+	$cn->note_private = $reason;
+	$cn->note_public = 'Anulación / Devolución de factura '.$orig->ref.' — '.$reason;
+	$cn->entity = $entity;
+	$cnId = $cn->create($user);
+	if ($cnId < 0) {
+		$db->rollback();
+		erp_json(['ok' => false, 'error' => 'Error creando Nota Crédito: '.$cn->error.' '.implode('; ', $cn->errors)]);
+	}
+
+	$returnedItems = 0;
+	foreach ($orig->lines as $ln) {
+		$qtyAbs = abs((float) $ln->qty);
+		if ($qtyAbs <= 0) continue;
+		$unitTtc = round((float) $ln->total_ttc / $qtyAbs, 4);
+		$cn->addline(
+			$ln->desc ?: $ln->product_label,
+			-abs($unitTtc),
+			$qtyAbs,
+			(float) $ln->tva_tx,
+			(float) $ln->localtax1_tx,
+			(float) $ln->localtax2_tx,
+			(int) $ln->fk_product,
+			0,
+			'',
+			'',
+			0,
+			0,
+			'',
+			'TTC',
+			-abs($unitTtc),
+			(int) $ln->product_type,
+			-1,
+			0,
+			'',
+			0,
+			0,
+			null,
+			(float) $ln->pa_ht,
+			$ln->label,
+			[],
+			100,
+			'',
+			$ln->fk_unit
+		);
+		// Explicitly return stock to Bodega Principal
+		if ((int) $ln->fk_product > 0) {
+			$prod = new Product($db);
+			if ($prod->fetch((int) $ln->fk_product) > 0) {
+				$costHt = (float) $prod->cost_price > 0 ? (float) $prod->cost_price : (float) $prod->pmp;
+				$prod->correct_stock($user, $warehouseId, $qtyAbs, 0, 'Devolución / Anulación '.$orig->ref, $costHt);
+				$returnedItems++;
+			}
+		}
+	}
+
+	// Validate Credit Note WITHOUT double-moving stock ($idwarehouse = -1)
+	$vRes = $cn->validate($user, '', -1);
+	if ($vRes < 0) {
+		$db->rollback();
+		erp_json(['ok' => false, 'error' => 'Error validando Nota Crédito: '.$cn->error.' '.implode('; ', $cn->errors)]);
+	}
+	$cn->fetch($cnId);
+
+	// If original invoice had payments, record refund payment on Credit Note so Caja / Banco squares automatically
+	if ($origPaidAmt > 0.01) {
+		$payCode = $origPayCode ?: 'LIQ';
+		$rPm = $db->query("SELECT id FROM ".MAIN_DB_PREFIX."c_paiement WHERE code='".$db->escape($payCode)."' AND active=1 LIMIT 1");
+		$pmId = ($rPm && ($opm = $db->fetch_object($rPm))) ? (int) $opm->id : 4;
+		$bankId = ($payCode === 'LIQ') ? getDolGlobalInt('CASHDESK_ID_BANKACCOUNT_CASH1', 2) : getDolGlobalInt('CASHDESK_ID_BANKACCOUNT_CB1', 3);
+
+		$refPay = new Paiement($db);
+		$refPay->datepaye = dol_now();
+		$refPay->amounts = [$cnId => -abs(round($origPaidAmt, 2))];
+		$refPay->paiementid = $pmId;
+		$refPay->num_payment = 'Devolución '.$orig->ref;
+		$refPay->note_private = $reason;
+		$pidRef = $refPay->create($user, 1);
+		if ($pidRef > 0) {
+			$refPay->addPaymentToBank($user, 'payment', '(CustomerInvoicePayment)', $bankId, '', '');
+		}
+	}
+
+	$cn->setPaid($user);
+	// If original was an unpaid Credit/Fiado invoice, mark it paid/closed so it leaves pending Cartera!
+	if ((int) $orig->paye === 0) {
+		$orig->setPaid($user, 'creditnote', '');
+	}
+
+	$db->commit();
+	erp_json([
+		'ok' => true,
+		'credit_note_id' => (int) $cn->id,
+		'credit_note_ref' => $cn->ref,
+		'returned_items' => $returnedItems,
+		'message' => "Factura {$orig->ref} anulada con Nota Crédito {$cn->ref}. Se reingresaron {$returnedItems} producto(s) al inventario.",
+	]);
+}
+
 erp_json(['ok' => false, 'error' => 'Acción desconocida: '.$action]);

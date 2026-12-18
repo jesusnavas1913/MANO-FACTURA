@@ -22,6 +22,8 @@ require_once DOL_DOCUMENT_ROOT.'/categories/class/categorie.class.php';
 require_once DOL_DOCUMENT_ROOT.'/societe/class/societe.class.php';
 require_once DOL_DOCUMENT_ROOT.'/fourn/class/fournisseur.product.class.php';
 require_once DOL_DOCUMENT_ROOT.'/compta/facture/class/facture.class.php';
+require_once DOL_DOCUMENT_ROOT.'/compta/paiement/class/paiement.class.php';
+require_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';
 
 if (!$user->hasRight('takepos', 'run') && !$user->admin) {
 	http_response_code(403);
@@ -36,7 +38,8 @@ $action = GETPOST('action', 'aZ09');
 $entity = (int) $conf->entity;
 $warehouseId = getDolGlobalInt('CASHDESK_ID_WAREHOUSE1', 1);
 
-if ($action !== 'set_invoice_date' && !$user->admin && !$user->hasRight('produit', 'creer')) {
+$posAllowedActions = ['set_invoice_date', 'pos_scan', 'pos_search_both', 'switch_price_list', 'list_parked_tickets', 'mixed_checkout'];
+if (!in_array($action, $posAllowedActions, true) && !$user->admin && !$user->hasRight('produit', 'creer')) {
 	http_response_code(403);
 	echo json_encode(['ok' => false, 'error' => 'Acceso solo para Administradores'], JSON_UNESCAPED_UNICODE);
 	exit;
@@ -542,7 +545,8 @@ if ($action === 'daily_summary') {
 	$sqlInv = "SELECT f.rowid, f.ref, f.datef, f.tms, f.type, f.total_ht, f.total_tva, f.total_ttc, f.paye, f.fk_statut,
 		s.nom AS customer_name,
 		(SELECT cp.code FROM ".MAIN_DB_PREFIX."paiement_facture pf JOIN ".MAIN_DB_PREFIX."paiement p ON p.rowid=pf.fk_paiement LEFT JOIN ".MAIN_DB_PREFIX."c_paiement cp ON cp.id=p.fk_paiement WHERE pf.fk_facture=f.rowid ORDER BY p.rowid DESC LIMIT 1) AS pay_code,
-		(SELECT COALESCE(SUM(p.pos_change),0) FROM ".MAIN_DB_PREFIX."paiement_facture pf JOIN ".MAIN_DB_PREFIX."paiement p ON p.rowid=pf.fk_paiement WHERE pf.fk_facture=f.rowid) AS pos_change
+		(SELECT COALESCE(SUM(p.pos_change),0) FROM ".MAIN_DB_PREFIX."paiement_facture pf JOIN ".MAIN_DB_PREFIX."paiement p ON p.rowid=pf.fk_paiement WHERE pf.fk_facture=f.rowid) AS pos_change,
+		EXISTS(SELECT 1 FROM ".MAIN_DB_PREFIX."facture cn WHERE cn.fk_facture_source=f.rowid AND cn.type=2 AND cn.fk_statut>=1) AS is_annulled
 		FROM ".MAIN_DB_PREFIX."facture f
 		LEFT JOIN ".MAIN_DB_PREFIX."societe s ON s.rowid=f.fk_soc
 		WHERE f.entity=".$entity." AND f.fk_statut IN (1,2) AND f.datef='".$escDate."'
@@ -558,13 +562,15 @@ if ($action === 'daily_summary') {
 		$invoices[] = [
 			'id' => (int) $o->rowid,
 			'ref' => $o->ref,
+			'type' => (int) $o->type,
+			'is_annulled' => ((int) $o->is_annulled === 1),
 			'date' => $o->datef,
 			'time' => substr((string) $o->tms, 11, 8),
 			'customer' => $o->customer_name ?: 'Consumidor Final',
 			'total_ht' => round((float) $o->total_ht, 2),
 			'total_tva' => round((float) $o->total_tva, 2),
 			'total_ttc' => round((float) $o->total_ttc, 2),
-			'pay_code' => $o->pay_code ?: 'OTRO',
+			'pay_code' => $o->pay_code ?: (((int) $o->paye === 0 && (int) $o->type === 0) ? 'CREDITO' : 'OTRO'),
 			'pos_change' => round((float) $o->pos_change, 2),
 			'paye' => (int) $o->paye,
 		];
@@ -934,8 +940,9 @@ if ($action === 'monthly_report') {
 
 	// Invoices in period
 	$invList = [];
-	$rInvL = $db->query("SELECT f.rowid, f.ref, f.datef, f.total_ht, f.total_tva, f.total_ttc, f.paye, s.nom AS customer_name,
-		(SELECT cp.code FROM ".MAIN_DB_PREFIX."paiement_facture pf JOIN ".MAIN_DB_PREFIX."paiement p ON p.rowid=pf.fk_paiement LEFT JOIN ".MAIN_DB_PREFIX."c_paiement cp ON cp.id=p.fk_paiement WHERE pf.fk_facture=f.rowid ORDER BY p.rowid DESC LIMIT 1) AS pay_code
+	$rInvL = $db->query("SELECT f.rowid, f.ref, f.type, f.datef, f.total_ht, f.total_tva, f.total_ttc, f.paye, s.nom AS customer_name,
+		(SELECT cp.code FROM ".MAIN_DB_PREFIX."paiement_facture pf JOIN ".MAIN_DB_PREFIX."paiement p ON p.rowid=pf.fk_paiement LEFT JOIN ".MAIN_DB_PREFIX."c_paiement cp ON cp.id=p.fk_paiement WHERE pf.fk_facture=f.rowid ORDER BY p.rowid DESC LIMIT 1) AS pay_code,
+		EXISTS(SELECT 1 FROM ".MAIN_DB_PREFIX."facture cn WHERE cn.fk_facture_source=f.rowid AND cn.type=2 AND cn.fk_statut>=1) AS is_annulled
 		FROM ".MAIN_DB_PREFIX."facture f
 		LEFT JOIN ".MAIN_DB_PREFIX."societe s ON s.rowid=f.fk_soc
 		WHERE f.entity=".$entity." AND f.fk_statut IN (1,2) AND f.datef BETWEEN '".$escFrom."' AND '".$escTo."'
@@ -944,12 +951,14 @@ if ($action === 'monthly_report') {
 		$invList[] = [
 			'id' => (int) $oi->rowid,
 			'ref' => $oi->ref,
+			'type' => (int) $oi->type,
+			'is_annulled' => ((int) $oi->is_annulled === 1),
 			'date' => $oi->datef,
 			'customer' => $oi->customer_name ?: 'Consumidor Final',
 			'total_ht' => round((float) $oi->total_ht, 2),
 			'total_tva' => round((float) $oi->total_tva, 2),
 			'total_ttc' => round((float) $oi->total_ttc, 2),
-			'pay_code' => $oi->pay_code ?: 'OTRO',
+			'pay_code' => $oi->pay_code ?: (((int) $oi->paye === 0 && (int) $oi->type === 0) ? 'CREDITO' : 'OTRO'),
 		];
 	}
 
@@ -963,6 +972,395 @@ if ($action === 'monthly_report') {
 		'by_group' => $byGroup,
 		'invoices' => $invList,
 	]);
+}
+
+/* ==================== 9. POS EXACT BARCODE SCAN (WITH N* MULTIPLIER) ==================== */
+if ($action === 'pos_scan') {
+	$raw = trim((string) GETPOST('code', 'alphanohtml'));
+	$level = max(1, min(2, GETPOSTINT('level') ?: 1));
+	if ($raw === '') {
+		maxpos_json(['ok' => false, 'error' => 'Código vacío']);
+	}
+
+	$qty = 1.0;
+	$code = $raw;
+	if (preg_match('/^(\d+(?:[.,]\d+)?)\s*[*xX]\s*(.+)$/', $raw, $m)) {
+		$qty = (float) str_replace(',', '.', $m[1]);
+		if ($qty <= 0) $qty = 1.0;
+		$code = trim($m[2]);
+	}
+
+	$esc = $db->escape($code);
+	$sql = "SELECT p.rowid, p.ref, p.barcode, p.label, p.price_ttc AS detal_ttc, p.fk_unit,
+		(SELECT pp2.price_ttc FROM ".MAIN_DB_PREFIX."product_price pp2 WHERE pp2.fk_product=p.rowid AND pp2.price_level=2 AND pp2.entity=".$entity." ORDER BY pp2.rowid DESC LIMIT 1) AS mayorista_ttc
+		FROM ".MAIN_DB_PREFIX."product p
+		WHERE p.entity=".$entity." AND p.tosell=1 AND (p.barcode='".$esc."' OR p.ref='".$esc."')
+		ORDER BY CASE WHEN p.barcode='".$esc."' THEN 0 ELSE 1 END
+		LIMIT 1";
+	$res = $db->query($sql);
+	$o = $res ? $db->fetch_object($res) : null;
+
+	// Optional support for 13-digit scale weight barcode (prefix 20/21/22 + 5-digit PLU + 5-digit grams + check digit) if exact match wasn't found
+	if (!$o && preg_match('/^(2[0-9])(\d{5})(\d{5})\d$/', $code, $sm)) {
+		$pluInt = (string) ((int) $sm[2]);
+		$pluRaw = $sm[2];
+		$grams = (int) $sm[3];
+		$escPlu = $db->escape($pluInt);
+		$escPluRaw = $db->escape($pluRaw);
+		$res2 = $db->query("SELECT p.rowid, p.ref, p.barcode, p.label, p.price_ttc AS detal_ttc, p.fk_unit,
+			(SELECT pp2.price_ttc FROM ".MAIN_DB_PREFIX."product_price pp2 WHERE pp2.fk_product=p.rowid AND pp2.price_level=2 AND pp2.entity=".$entity." ORDER BY pp2.rowid DESC LIMIT 1) AS mayorista_ttc
+			FROM ".MAIN_DB_PREFIX."product p
+			WHERE p.entity=".$entity." AND p.tosell=1 AND (p.ref='".$escPlu."' OR p.ref='".$escPluRaw."' OR p.barcode='".$escPlu."' OR p.barcode='".$escPluRaw."')
+			LIMIT 1");
+		if ($res2 && ($o2 = $db->fetch_object($res2)) && $grams > 0) {
+			$o = $o2;
+			$qty = round($grams / 1000.0, 3);
+		}
+	}
+
+	if (!$o) {
+		maxpos_json(['ok' => false, 'not_found' => true, 'code' => $code, 'error' => "Producto no encontrado: {$code}"]);
+	}
+
+	$detal = round((float) $o->detal_ttc, 2);
+	$mayor = ($o->mayorista_ttc !== null && (float) $o->mayorista_ttc > 0) ? round((float) $o->mayorista_ttc, 2) : $detal;
+	maxpos_json([
+		'ok' => true,
+		'product' => [
+			'rowid' => (int) $o->rowid,
+			'ref' => $o->ref,
+			'barcode' => (string) ($o->barcode ?? ''),
+			'label' => $o->label,
+			'detal_ttc' => $detal,
+			'mayorista_ttc' => $mayor,
+			'active_price' => ($level === 2 ? $mayor : $detal),
+			'is_kg' => ((int) $o->fk_unit === 2),
+			'qty' => $qty,
+		],
+	]);
+}
+
+/* ==================== 10. POS F12 SEARCH SHOWING BOTH LISTA 1 & LISTA 2 ==================== */
+if ($action === 'pos_search_both') {
+	$q = maxpos_clean(GETPOST('q', 'alphanohtml'));
+	$where = ["p.entity=".$entity, "p.tosell=1"];
+	if ($q !== '' && $q !== '%') {
+		$esc = $db->escape($q);
+		$where[] = "(p.ref LIKE '%".$esc."%' OR p.barcode LIKE '%".$esc."%' OR p.label LIKE '%".$esc."%')";
+	}
+	$escExact = $db->escape($q);
+	$sql = "SELECT p.rowid, p.ref, p.barcode, p.label, p.price_ttc AS detal_ttc, p.fk_unit,
+		COALESCE(ps.reel, 0) AS stock,
+		(SELECT pp2.price_ttc FROM ".MAIN_DB_PREFIX."product_price pp2 WHERE pp2.fk_product=p.rowid AND pp2.price_level=2 AND pp2.entity=".$entity." ORDER BY pp2.rowid DESC LIMIT 1) AS mayorista_ttc
+		FROM ".MAIN_DB_PREFIX."product p
+		LEFT JOIN ".MAIN_DB_PREFIX."product_stock ps ON ps.fk_product=p.rowid AND ps.fk_entrepot=".$warehouseId."
+		WHERE ".implode(' AND ', $where)."
+		ORDER BY CASE WHEN p.barcode='".$escExact."' OR p.ref='".$escExact."' THEN 0 ELSE 1 END, p.label ASC
+		LIMIT 35";
+	$res = $db->query($sql);
+	$items = [];
+	while ($res && ($o = $db->fetch_object($res))) {
+		$detal = round((float) $o->detal_ttc, 2);
+		$mayor = ($o->mayorista_ttc !== null && (float) $o->mayorista_ttc > 0) ? round((float) $o->mayorista_ttc, 2) : $detal;
+		$items[] = [
+			'rowid' => (int) $o->rowid,
+			'ref' => $o->ref,
+			'barcode' => (string) ($o->barcode ?? ''),
+			'label' => $o->label,
+			'detal_ttc' => $detal,
+			'mayorista_ttc' => $mayor,
+			'is_kg' => ((int) $o->fk_unit === 2),
+			'stock' => round((float) $o->stock, 3),
+		];
+	}
+	maxpos_json(['ok' => true, 'items' => $items]);
+}
+
+/* ==================== 11. SWITCH PRICE LIST (LISTA 1 DETAL <-> LISTA 2 MAYORISTA) ==================== */
+if ($action === 'switch_price_list') {
+	$level = (GETPOSTINT('level') === 2) ? 2 : 1;
+	$place = GETPOST('place', 'aZ09');
+	if ($place === '') $place = '0';
+	$invoiceid = GETPOSTINT('invoiceid');
+	$terminal = !empty($_SESSION['takeposterminal']) ? (int) $_SESSION['takeposterminal'] : 1;
+
+	$detalSocId = getDolGlobalInt('CASHDESK_ID_THIRDPARTY'.$terminal, 2);
+	$mayorSocId = 0;
+	$rM = $db->query("SELECT rowid FROM ".MAIN_DB_PREFIX."societe WHERE entity=".$entity." AND client IN (1,3) AND price_level=2 ORDER BY CASE WHEN nom LIKE '%Mayorista%' THEN 0 ELSE 1 END, rowid ASC LIMIT 1");
+	if ($rM && ($om = $db->fetch_object($rM))) {
+		$mayorSocId = (int) $om->rowid;
+	}
+	if ($mayorSocId <= 0) {
+		// Create Cliente Mayorista automatically if missing on a fresh PC
+		$cm = new Societe($db);
+		$cm->name = 'Cliente Mayorista';
+		$cm->client = 1;
+		$cm->code_client = 'auto';
+		$cm->country_id = 70;
+		$cm->tva_assuj = 1;
+		$nid = $cm->create($user);
+		if ($nid > 0) {
+			$cm->fetch($nid);
+			$cm->setPriceLevel(2, $user);
+			$mayorSocId = (int) $nid;
+		}
+	}
+
+	$targetSocId = ($level === 2 && $mayorSocId > 0) ? $mayorSocId : $detalSocId;
+	$targetSocName = ($level === 2) ? 'Cliente Mayorista' : 'Consumidor Final';
+
+	$inv = new Facture($db);
+	$found = false;
+	if ($invoiceid > 0 && $inv->fetch($invoiceid) > 0 && (int) $inv->statut === 0) {
+		$found = true;
+	} elseif ($inv->fetch(0, '(PROV-POS'.$terminal.'-'.$place.')') > 0 && (int) $inv->statut === 0) {
+		$found = true;
+	}
+
+	$updatedLines = 0;
+	if ($found) {
+		$curSocId = (int) $inv->socid;
+		// Swap walk-in customer between Consumidor Final (L1) and Cliente Mayorista (L2); keep custom named customers intact
+		if ($curSocId === $detalSocId || $curSocId === $mayorSocId || $curSocId <= 1) {
+			$db->query("UPDATE ".MAIN_DB_PREFIX."facture SET fk_soc=".$targetSocId." WHERE rowid=".(int) $inv->id);
+			$inv->socid = $targetSocId;
+		} else {
+			$sCur = new Societe($db);
+			if ($sCur->fetch($curSocId) > 0) {
+				$targetSocId = $curSocId;
+				$targetSocName = $sCur->name;
+			}
+		}
+
+		// Recalculate all existing product lines on this open ticket to the chosen price level (Lista 1 or Lista 2)
+		$inv->fetch_lines();
+		foreach ($inv->lines as $line) {
+			if ((int) $line->fk_product <= 0) continue;
+			$pid = (int) $line->fk_product;
+			$rPr = $db->query("SELECT p.tva_tx, p.price_ttc AS detal_ttc,
+				(SELECT pp2.price_ttc FROM ".MAIN_DB_PREFIX."product_price pp2 WHERE pp2.fk_product=p.rowid AND pp2.price_level=2 AND pp2.entity=".$entity." ORDER BY pp2.rowid DESC LIMIT 1) AS mayor_ttc
+				FROM ".MAIN_DB_PREFIX."product p WHERE p.rowid=".$pid." LIMIT 1");
+			$op = $rPr ? $db->fetch_object($rPr) : null;
+			if (!$op) continue;
+			$newTtc = ($level === 2 && $op->mayor_ttc !== null && (float) $op->mayor_ttc > 0) ? (float) $op->mayor_ttc : (float) $op->detal_ttc;
+			if ($newTtc <= 0) continue;
+			$inv->updateline(
+				(int) $line->id,
+				$line->desc,
+				$newTtc,
+				(float) $line->qty,
+				(float) $line->remise_percent,
+				$line->date_start,
+				$line->date_end,
+				(float) $line->tva_tx,
+				(float) $line->localtax1_tx,
+				(float) $line->localtax2_tx,
+				'TTC',
+				$line->info_bits,
+				$line->product_type,
+				0,
+				0,
+				null,
+				(float) $line->pa_ht,
+				$line->label,
+				(int) $line->special_code,
+				[],
+				100,
+				$line->fk_unit
+			);
+			$updatedLines++;
+		}
+		$inv->update_price(1);
+	} else {
+		// Create empty draft ticket on this place with the selected price-list customer so next scanned product uses Lista 1/2
+		$inv->socid = $targetSocId;
+		$inv->date = dol_now();
+		$inv->module_source = 'takepos';
+		$inv->pos_source = (string) $terminal;
+		$inv->entity = $entity;
+		$nid = $inv->create($user);
+		if ($nid > 0) {
+			$db->query("UPDATE ".MAIN_DB_PREFIX."facture SET ref='(PROV-POS".$terminal."-".$db->escape($place).")' WHERE rowid=".(int) $nid);
+		}
+	}
+
+	maxpos_json([
+		'ok' => true,
+		'level' => $level,
+		'level_name' => ($level === 2 ? 'Lista 2: MAYORISTA' : 'Lista 1: DETAL'),
+		'socid' => $targetSocId,
+		'soc_name' => $targetSocName,
+		'invoiceid' => (int) $inv->id,
+		'updated_lines' => $updatedLines,
+	]);
+}
+
+/* ==================== 12. LIST PARKED / HOLD TICKETS ==================== */
+if ($action === 'list_parked_tickets') {
+	$terminal = !empty($_SESSION['takeposterminal']) ? (int) $_SESSION['takeposterminal'] : 1;
+	$prefix = '(PROV-POS'.$terminal.'-';
+	$sql = "SELECT f.rowid, f.ref, f.total_ttc, f.tms, s.nom AS customer_name, COALESCE(s.price_level, 1) AS price_level,
+		(SELECT COUNT(*) FROM ".MAIN_DB_PREFIX."facturedet fd WHERE fd.fk_facture=f.rowid) AS lines_count
+		FROM ".MAIN_DB_PREFIX."facture f
+		LEFT JOIN ".MAIN_DB_PREFIX."societe s ON s.rowid=f.fk_soc
+		WHERE f.entity=".$entity." AND f.fk_statut=0 AND f.ref LIKE '".$db->escape($prefix)."%'
+		ORDER BY f.rowid ASC";
+	$res = $db->query($sql);
+	$items = [];
+	while ($res && ($o = $db->fetch_object($res))) {
+		if ((int) $o->lines_count <= 0) continue;
+		$pl = '';
+		if (preg_match('/\(PROV-POS\d+-([^)]+)\)/', $o->ref, $m)) {
+			$pl = $m[1];
+		}
+		$items[] = [
+			'id' => (int) $o->rowid,
+			'place' => $pl,
+			'ref' => $o->ref,
+			'customer' => $o->customer_name ?: 'Consumidor Final',
+			'price_level' => (int) $o->price_level,
+			'lines' => (int) $o->lines_count,
+			'total_ttc' => round((float) $o->total_ttc, 2),
+			'time' => substr((string) $o->tms, 11, 5),
+		];
+	}
+	maxpos_json(['ok' => true, 'items' => $items]);
+}
+
+/* ==================== 13. MIXED PAYMENT CHECKOUT (EFECTIVO + TARJETA/NEQUI) ==================== */
+if ($action === 'mixed_checkout') {
+	$facid = GETPOSTINT('invoiceid');
+	$cashAmt = round(maxpos_parse_cop(GETPOST('cash_amount', 'alphanohtml')), 2);
+	$otherAmt = round(maxpos_parse_cop(GETPOST('other_amount', 'alphanohtml')), 2);
+	$otherCode = GETPOST('other_code', 'aZ09') === 'CB' ? 'CB' : 'VIR';
+	$chosenDate = maxpos_valid_date(GETPOST('date', 'alpha'));
+	$terminal = !empty($_SESSION['takeposterminal']) ? (int) $_SESSION['takeposterminal'] : 1;
+
+	$inv = new Facture($db);
+	if ($facid <= 0 || $inv->fetch($facid) <= 0) {
+		maxpos_json(['ok' => false, 'error' => 'Factura no encontrada.']);
+	}
+	$total = round((float) $inv->total_ttc, 2);
+	if ($cashAmt <= 0 || $otherAmt <= 0) {
+		maxpos_json(['ok' => false, 'error' => 'En pago mixto ambos montos (Efectivo y Tarjeta/Nequi) deben ser mayores a 0.']);
+	}
+	$sumPay = round($cashAmt + $otherAmt, 2);
+	if ($sumPay + 0.5 < $total) {
+		maxpos_json(['ok' => false, 'error' => 'La suma del pago mixto es menor al total de la factura.']);
+	}
+	$excess = max(0.0, round($sumPay - $total, 2));
+	$cashApplied = max(0.0, round($cashAmt - $excess, 2));
+	$otherApplied = round($total - $cashApplied, 2);
+
+	$db->begin();
+	if ((int) $inv->statut === 0) {
+		$vRes = $inv->validate($user, '', $warehouseId);
+		if ($vRes < 0) {
+			$db->rollback();
+			maxpos_json(['ok' => false, 'error' => 'Error validando factura: '.$inv->error.' '.implode('; ', $inv->errors)]);
+		}
+		$inv->fetch($facid);
+	}
+
+	$rPmCash = $db->query("SELECT id FROM ".MAIN_DB_PREFIX."c_paiement WHERE code='LIQ' AND active=1 LIMIT 1");
+	$pmCashId = ($rPmCash && ($oc = $db->fetch_object($rPmCash))) ? (int) $oc->id : 4;
+	$rPmOth = $db->query("SELECT id FROM ".MAIN_DB_PREFIX."c_paiement WHERE code='".$db->escape($otherCode)."' AND active=1 LIMIT 1");
+	$pmOthId = ($rPmOth && ($oo = $db->fetch_object($rPmOth))) ? (int) $oo->id : 6;
+
+	$bankCash = getDolGlobalInt('CASHDESK_ID_BANKACCOUNT_CASH'.$terminal, 2);
+	$bankOther = getDolGlobalInt('CASHDESK_ID_BANKACCOUNT_CB'.$terminal, 3);
+	$payTs = strtotime($chosenDate.' '.date('H:i:s'));
+
+	// Payment 1: Cash
+	if ($cashApplied > 0) {
+		$p1 = new Paiement($db);
+		$p1->datepaye = $payTs;
+		$p1->amounts = [$facid => $cashApplied];
+		$p1->paiementid = $pmCashId;
+		$p1->num_payment = 'Pago Mixto Efectivo';
+		$p1->pos_change = $excess;
+		$pid1 = $p1->create($user, 0);
+		if ($pid1 < 0 || $p1->addPaymentToBank($user, 'payment', '(CustomerInvoicePayment)', $bankCash, '', '') < 0) {
+			$db->rollback();
+			maxpos_json(['ok' => false, 'error' => 'Error registrando parte en efectivo: '.$p1->error]);
+		}
+		if ($excess > 0) {
+			$db->query("UPDATE ".MAIN_DB_PREFIX."paiement SET pos_change=".(float) $excess." WHERE rowid=".(int) $pid1);
+		}
+	}
+
+	// Payment 2: Card / Transfer-Nequi
+	if ($otherApplied > 0) {
+		$p2 = new Paiement($db);
+		$p2->datepaye = $payTs;
+		$p2->amounts = [$facid => $otherApplied];
+		$p2->paiementid = $pmOthId;
+		$p2->num_payment = ($otherCode === 'CB' ? 'Pago Mixto Tarjeta' : 'Pago Mixto Nequi/Transf');
+		$pid2 = $p2->create($user, 1);
+		if ($pid2 < 0 || $p2->addPaymentToBank($user, 'payment', '(CustomerInvoicePayment)', $bankOther, '', '') < 0) {
+			$db->rollback();
+			maxpos_json(['ok' => false, 'error' => 'Error registrando parte electrónica: '.$p2->error]);
+		}
+	}
+
+	$inv->setPaid($user);
+	if ($chosenDate !== date('Y-m-d')) {
+		$db->query("UPDATE ".MAIN_DB_PREFIX."facture SET datef='".$db->escape($chosenDate)."', date_valid='".$db->escape($chosenDate)."' WHERE rowid=".$facid);
+	}
+	$db->commit();
+
+	maxpos_json([
+		'ok' => true,
+		'id' => (int) $inv->id,
+		'ref' => $inv->ref,
+		'total' => $total,
+		'cash' => $cashAmt,
+		'other' => $otherAmt,
+		'change' => $excess,
+		'other_label' => ($otherCode === 'CB' ? 'Tarjeta' : 'Transf. / Nequi'),
+	]);
+}
+
+/* ==================== 14. STORE LEGAL DATA (FOR RECEIPT & LETTER INVOICE) ==================== */
+if ($action === 'get_store_info') {
+	maxpos_json([
+		'ok' => true,
+		'store' => [
+			'name' => getDolGlobalString('MAIN_INFO_SOCIETE_NOM', 'Max Ahorro Mayorista'),
+			'nit' => getDolGlobalString('MAIN_INFO_SIREN', ''),
+			'address' => getDolGlobalString('MAIN_INFO_SOCIETE_ADDRESS', ''),
+			'town' => getDolGlobalString('MAIN_INFO_SOCIETE_TOWN', ''),
+			'phone' => getDolGlobalString('MAIN_INFO_SOCIETE_TEL', ''),
+			'email' => getDolGlobalString('MAIN_INFO_SOCIETE_MAIL', ''),
+			'regime' => getDolGlobalString('MAXPOS_STORE_REGIME', 'Régimen Común / Responsable de IVA'),
+			'footer' => getDolGlobalString('TAKEPOS_FOOTER1', 'Gracias por su compra en Max Ahorro Mayorista'),
+			'qr_note' => getDolGlobalString('MAXPOS_PAYMENT_NOTE', ''),
+		],
+	]);
+}
+
+if ($action === 'save_store_info') {
+	if (!$user->admin) {
+		maxpos_json(['ok' => false, 'error' => 'Solo el administrador puede editar los datos del negocio.']);
+	}
+	$map = [
+		'MAIN_INFO_SOCIETE_NOM' => maxpos_clean(GETPOST('name', 'alphanohtml')),
+		'MAIN_INFO_SIREN' => maxpos_clean(GETPOST('nit', 'alphanohtml')),
+		'MAIN_INFO_SOCIETE_ADDRESS' => maxpos_clean(GETPOST('address', 'alphanohtml')),
+		'MAIN_INFO_SOCIETE_TOWN' => maxpos_clean(GETPOST('town', 'alphanohtml')),
+		'MAIN_INFO_SOCIETE_TEL' => maxpos_clean(GETPOST('phone', 'alphanohtml')),
+		'MAIN_INFO_SOCIETE_MAIL' => maxpos_clean(GETPOST('email', 'alphanohtml')),
+		'MAXPOS_STORE_REGIME' => maxpos_clean(GETPOST('regime', 'alphanohtml')),
+		'TAKEPOS_FOOTER1' => maxpos_clean(GETPOST('footer', 'alphanohtml')),
+		'MAXPOS_PAYMENT_NOTE' => maxpos_clean(GETPOST('qr_note', 'alphanohtml')),
+	];
+	foreach ($map as $k => $v) {
+		if ($k === 'MAIN_INFO_SOCIETE_NOM' && $v === '') continue;
+		dolibarr_set_const($db, $k, $v, 'chaine', 0, '', $entity);
+	}
+	// Clear redundant TAKEPOS_HEADER1 so receipt doesn't print company name twice
+	dolibarr_set_const($db, 'TAKEPOS_HEADER1', '', 'chaine', 0, '', $entity);
+	maxpos_json(['ok' => true, 'message' => 'Datos del negocio guardados. Se reflejan de inmediato en la tirilla y factura carta.']);
 }
 
 maxpos_json(['ok' => false, 'error' => 'Acción desconocida: '.$action]);
