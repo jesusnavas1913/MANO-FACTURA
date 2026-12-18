@@ -251,7 +251,7 @@ if ($action === 'print_test') {
 	$buf .= "\x1B\x61\x01";
 	$buf .= maxpos_pr_cp850("Corte automatico OK - Sin desperdicio de rollo")."\n";
 	$buf .= "\n\n\n\n";
-	if ($cfg['cut']) $buf .= "\x1D\x56\x42\x03";
+	if ($cfg['cut']) $buf .= "\x1D\x56\x42\x00";
 	if ($cfg['drawer']) $buf .= "\x1B\x70\x00\x19\xFA";
 
 	if (GETPOSTINT('dry_run') === 1) {
@@ -526,20 +526,16 @@ if ($action === 'print_receipt') {
 
 	$bcClean = preg_replace('/[^\x20-\x7E]/', '', (string) $object->ref);
 	if ($bcClean !== '') {
-		$buf .= $ALIGN_C;
-		$buf .= "\x1D\x68\x30"; // Barcode height = 48 dots
-		$buf .= "\x1D\x77\x02"; // Module width = 2
-		$buf .= "\x1D\x48\x02"; // Print HRI text below barcode
-		$bcData = "{B".$bcClean;
-		$buf .= "\x1D\x6B\x49".chr(strlen($bcData)).$bcData."\n";
+		// Plain centered reference (avoids clone ESC/POS firmware misreading binary GS k barcode length bytes)
+		$addLine('Ref: '.$bcClean, 'C', true);
 	}
 	$addLine('Impreso: '.date('d/m/Y h:i A'), 'C');
 
-	// Clean short feed (4 lines) + Hardware Auto-Cut (GS V 66 3) + optional Cash Drawer
+	// Clean short feed (4 lines) + Universal Hardware Auto-Cut (GS V 66 0) + optional Cash Drawer
 	$buf .= "\n\n\n\n";
 	$hasCut = false;
 	if ($cfg['cut']) {
-		$buf .= "\x1D\x56\x42\x03";
+		$buf .= "\x1D\x56\x42\x00";
 		$hasCut = true;
 	}
 	if ($cfg['drawer'] || GETPOSTINT('open_drawer') === 1) {
@@ -618,7 +614,7 @@ if ($action === 'print_closure') {
 	$buf .= maxpos_pr_cp850(maxpos_pr_lr("Efectivo contado:", maxpos_pr_cop($c->counted_cash), $cols))."\n";
 	$buf .= maxpos_pr_cp850(maxpos_pr_lr("Diferencia:", maxpos_pr_cop($c->diff_cash), $cols))."\n\x1B\x45\x00";
 	$buf .= $sepDash."\n\n\n\x1B\x61\x01____________________________\nFirma Cajero / Administrador\n\n\n\n";
-	if ($cfg['cut']) $buf .= "\x1D\x56\x42\x03";
+	if ($cfg['cut']) $buf .= "\x1D\x56\x42\x00";
 
 	if (GETPOSTINT('dry_run') === 1) {
 		maxpos_pr_json(['ok' => true, 'dry_run' => true, 'printer' => $printer, 'bytes' => strlen($buf)]);
@@ -628,3 +624,4 @@ if ($action === 'print_closure') {
 }
 
 maxpos_pr_json(['ok' => false, 'error' => 'Acción desconocida']);
+

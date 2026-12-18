@@ -1575,8 +1575,8 @@ if (defined('INCLUDE_PHONEPAGE_FROM_PUBLIC_PAGE')) {
 var selectedline=0;
 var selectedtext="";
 <?php if ($action == "valid") {
-	echo "var place=0;";
-}?> // Set to default place after close sale
+	echo "var place='".dol_escape_js((string) $place)."';";
+}?> // Preserve active Caja slot after closing sale
 var placeid=<?php echo($placeid > 0 ? $placeid : 0); ?>;
 $(document).ready(function() {
 	var idoflineadded = <?php echo(empty($idoflineadded) ? 0 : $idoflineadded); ?>;

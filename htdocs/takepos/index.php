@@ -4234,6 +4234,7 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 		var total = parseFloat(maxposCheckoutInvoice.total_ttc) || 0;
 		var isCredit = (maxposPayMethod === 'delayed');
 		var isMixed = (maxposPayMethod === 'MIXED');
+		var billedPlace = String(place || '0');
 
 		if (isMixed) {
 			var mixCash = MaxPosParseCOP($('#maxpos-mix-cash').val());
@@ -4269,13 +4270,14 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 				maxposLastReceiptId = res.id;
 				maxposLastReceiptPaid = false;
 				MaxPosBeep(true);
-				MaxPosResetActiveCajaNow();
+				MaxPosResetActiveCajaNow(billedPlace);
 				window.MaxPosOpenReceiptPreview(res.id, 0, {
 					ref: res.ref,
 					total: res.total,
 					received: mixCash + mixOther,
 					change: res.change || 0,
-					method: 'Mixto (Efectivo + ' + res.other_label + ')'
+					method: 'Mixto (Efectivo + ' + res.other_label + ')',
+					alreadyReset: true
 				});
 			}, 'json').fail(function() {
 				maxposPayBusy = false;
@@ -4323,19 +4325,26 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 			+ '&excess=' + encodeURIComponent(excess)
 			+ '&invoiceid=' + encodeURIComponent(targetInvId);
 
-		$('#poslines').load(url, function() {
+		$('#poslines').load(url, function(responseTxt, loadStatus) {
+			if (loadStatus === 'error') {
+				maxposPayBusy = false;
+				$('#maxpos-checkout-confirm-btn').prop('disabled', false).text('✅ Facturar y Ver Ticket (Intro)');
+				$('#maxpos-checkout-error').text('Error de conexión con la caja. Verifica que Apache/XAMPP esté activo y recarga con Ctrl+F5.').show();
+				return;
+			}
 			$.getJSON('<?php echo DOL_URL_ROOT; ?>/takepos/ajax/ajax.php?action=getInvoice&token=<?php echo currentToken(); ?>&id=' + targetInvId, function(updatedInv) {
 				maxposPayBusy = false;
 				var okValidated = updatedInv && (isCredit ? (parseInt(updatedInv.status, 10) >= 1 || parseInt(updatedInv.statut, 10) >= 1) : (parseInt(updatedInv.paye, 10) === 1));
 				if (!okValidated) {
 					$('#maxpos-checkout-confirm-btn').prop('disabled', false).text('✅ Facturar y Ver Ticket (Intro)');
-					$('#maxpos-checkout-error').text('No se pudo validar la factura. Revisa el mensaje en el panel izquierdo.').show();
+					$('#maxpos-checkout-error').text('No se pudo validar la factura. Recarga con Ctrl+F5 si expiró la sesión o revisa el panel izquierdo.').show();
 					return;
 				}
 				MaxPosToggleEditMode(false);
 				maxposLastReceiptId = updatedInv.id;
 				maxposLastReceiptPaid = false;
-				MaxPosResetActiveCajaNow();
+				place = billedPlace;
+				MaxPosResetActiveCajaNow(billedPlace);
 				var chosenDate = ($('#maxpos-pay-date').val() || '').trim();
 				var todayStr = '<?php echo date('Y-m-d'); ?>';
 				var paySummary = {
@@ -4343,7 +4352,8 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 					total: total,
 					received: received,
 					change: excess,
-					method: isCredit ? 'CRÉDITO / FIADO' : (usedPayMethod === 'LIQ' ? 'Efectivo' : (usedPayMethod === 'CB' ? 'Tarjeta' : 'Transferencia'))
+					method: isCredit ? 'CRÉDITO / FIADO' : (usedPayMethod === 'LIQ' ? 'Efectivo' : (usedPayMethod === 'CB' ? 'Tarjeta' : 'Transferencia')),
+					alreadyReset: true
 				};
 				if (chosenDate && chosenDate !== todayStr) {
 					$.post('<?php echo DOL_URL_ROOT; ?>/custom/maxpos/api.php', {
@@ -4360,7 +4370,7 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 			}).fail(function() {
 				maxposPayBusy = false;
 				$('#maxpos-checkout-confirm-btn').prop('disabled', false).text('✅ Facturar y Ver Ticket (Intro)');
-				$('#maxpos-checkout-error').text('Error consultando la factura validada.').show();
+				$('#maxpos-checkout-error').text('Error consultando la factura validada. Recarga con Ctrl+F5 si se reinició el servidor.').show();
 			});
 		});
 	};
@@ -4373,8 +4383,9 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 		}
 		MaxPosCloseModals();
 		maxposLastReceiptId = id;
+		maxposLastPrintTs = 0;
 		if (paySummary) {
-			maxposLastReceiptPaid = true;
+			maxposLastReceiptPaid = !paySummary.alreadyReset;
 			$('#maxpos-receipt-title').text('🧾 Factura ' + paySummary.ref + ' — Vista previa');
 			$('#maxpos-receipt-banner').html(
 				'<span>✅ ' + MaxPosEscapeHtml(paySummary.ref) + ' (' + MaxPosEscapeHtml(paySummary.method) + ')</span>' +
@@ -4402,6 +4413,7 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 		loaded: false,
 		printing: false
 	};
+	var maxposLastPrintTs = 0;
 
 	function MaxPosUpdateThermalPrintButton() {
 		var $btn = $('#maxpos-receipt-print-btn');
@@ -4441,6 +4453,11 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 	};
 
 	window.MaxPosPrintCurrentReceipt = function() {
+		var nowTs = Date.now();
+		if (nowTs - maxposLastPrintTs < 1800) {
+			return;
+		}
+		maxposLastPrintTs = nowTs;
 		if (maxposThermalCfg.enabled && maxposThermalCfg.printer && maxposLastReceiptId > 0) {
 			if (maxposThermalCfg.printing) return;
 			maxposThermalCfg.printing = true;
@@ -4457,24 +4474,32 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 				MaxPosUpdateThermalPrintButton();
 				if (res && res.ok) {
 					MaxPosBeep(true);
-					MaxPosShowToast('✅ Tirilla impresa directo en ' + (res.printer || maxposThermalCfg.printer) + ' (corte automático)');
+					MaxPosShowToast('✅ Tirilla impresa en ' + (res.printer || maxposThermalCfg.printer) + ' (corte automático)');
+					setTimeout(function() {
+						if ($('#MaxPosReceiptModal').hasClass('open')) {
+							MaxPosFinishAndNewSale();
+						}
+					}, 650);
 				} else {
+					maxposLastPrintTs = 0;
 					MaxPosBeep(false);
 					MaxPosShowToast('⚠️ Error impresión directa: ' + ((res && res.error) ? res.error : 'Desconocido') + ' — Usa el botón Navegador.');
 				}
 			}, 'json').fail(function() {
 				maxposThermalCfg.printing = false;
+				maxposLastPrintTs = 0;
 				$btn.prop('disabled', false);
 				MaxPosUpdateThermalPrintButton();
-				MaxPosShowToast('⚠️ No respondió la impresión directa. Usa 🖨️ Navegador.');
+				MaxPosShowToast('⚠️ No respondió la impresión directa. Recarga con Ctrl+F5 o usa 🖨️ Navegador.');
 			});
 			return;
 		}
 		window.MaxPosPrintReceiptBrowser();
 	};
 
-	function MaxPosResetActiveCajaNow() {
-		var curPl = String(place || '0');
+	function MaxPosResetActiveCajaNow(targetPlace) {
+		var curPl = (targetPlace !== undefined && targetPlace !== null && String(targetPlace) !== '') ? String(targetPlace) : String(place || '0');
+		place = curPl;
 		invoiceid = 0;
 		selectedline = 0;
 		maxposCheckoutInvoice = null;
@@ -4488,6 +4513,7 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 		MaxPosRenderFloatingCajas();
 		MaxPosUpdateRegisterPanel();
 		$('#poslines').load('invoice.php?place=' + encodeURIComponent(curPl), function() {
+			place = curPl;
 			MaxPosRefreshHoldBadge();
 			MaxPosUpdateRegisterPanel();
 		});
@@ -4661,6 +4687,7 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 		if (e.key === 'PageDown' || e.keyCode === 34) {
 			e.preventDefault();
 			e.stopPropagation();
+			if (e.repeat) return;
 			if (receiptOpen) {
 				MaxPosPrintCurrentReceipt();
 			} else if (checkoutOpen) {
@@ -4676,6 +4703,7 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 			if (receiptOpen) {
 				e.preventDefault();
 				e.stopPropagation();
+				if (e.repeat) return;
 				MaxPosPrintCurrentReceipt();
 				return;
 			}
