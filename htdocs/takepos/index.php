@@ -1311,7 +1311,7 @@ if (!getDolGlobalString('TAKEPOS_HIDE_HEAD_BAR')) {
 				if ($reshook == 0) {  //Search method
 					?>
 					<div class="login_block_other takepos">
-					<input type="text" id="search" name="search" class="input-nobottom" onkeyup="Search2('<?php echo dol_escape_js($keyCodeForEnter); ?>', null);" placeholder="<?php echo dol_escape_htmltag($langs->trans("Search")); ?>" autofocus>
+					<input type="text" id="search" name="search" class="input-nobottom" onkeyup="Search2('<?php echo dol_escape_js($keyCodeForEnter); ?>', null);" placeholder="🔍 Escanea código de barras, escribe 5*código o pulsa F12..." autofocus>
 					<a onclick="ClearSearch(false);" class="nohover"><span class="fa fa-backspace"></span></a>
 					<a href="<?php echo DOL_URL_ROOT.'/'; ?>" target="backoffice" rel="opener"><!-- we need rel="opener" here, we are on same domain and we need to be able to reuse this tab several times -->
 					<span class="fas fa-home"></span></a>
@@ -1419,6 +1419,54 @@ if (!getDolGlobalString('TAKEPOS_HIDE_HEAD_BAR')) {
 					} ?>">
 
 		<div id="poslines" class="div1">
+		</div>
+
+		<!-- Panel Derecho Limpio de Caja Común (Total LED gigante + atajos esenciales + Cobrar) -->
+		<div id="maxpos-register-panel">
+			<div id="maxpos-lcd-box" class="maxpos-lcd-box">
+				<div class="maxpos-lcd-top">
+					<span id="maxpos-lcd-caja">🛒 Caja 1</span>
+					<span id="maxpos-lcd-level" class="maxpos-lcd-lvl l1">🏷️ LISTA 1: DETAL</span>
+				</div>
+				<div class="maxpos-lcd-label">TOTAL A PAGAR</div>
+				<div id="maxpos-lcd-total" class="maxpos-lcd-total">$ 0</div>
+				<div class="maxpos-lcd-foot">
+					<span id="maxpos-lcd-count">0 productos</span>
+					<span id="maxpos-lcd-customer">Consumidor Final</span>
+				</div>
+			</div>
+
+			<div id="maxpos-active-item-box" class="maxpos-active-item-box">
+				<div class="maxpos-ai-head">
+					<span id="maxpos-ai-mode-lbl">PRODUCTO ACTIVO (sin Editar)</span>
+					<span id="maxpos-ai-qty" class="maxpos-ai-qty">—</span>
+				</div>
+				<div id="maxpos-ai-name" class="maxpos-ai-name">Escanea un código de barras o pulsa F12</div>
+				<div class="maxpos-ai-btns">
+					<button type="button" class="maxpos-ai-btn" onclick="MaxPosStepQty(-1)" title="Restar 1 (tecla -)">➖ 1 (-)</button>
+					<button type="button" class="maxpos-ai-btn primary" onclick="MaxPosOpenWeight()" title="Cambiar cantidad o peso directo (F5 o *)">🔢 Cant / Peso (F5)</button>
+					<button type="button" class="maxpos-ai-btn" onclick="MaxPosStepQty(1)" title="Sumar 1 (tecla +)">➕ 1 (+)</button>
+				</div>
+			</div>
+
+			<div class="maxpos-keys-grid">
+				<button type="button" class="maxpos-kbtn blue" onclick="MaxPosOpenSearch()"><kbd>F12</kbd><span>🔍 Buscar</span></button>
+				<button type="button" class="maxpos-kbtn teal" onclick="MaxPosOpenScale()"><kbd>F8</kbd><span>⚖️ Báscula</span></button>
+				<button type="button" class="maxpos-kbtn navy" onclick="MaxPosOpenPrice()"><kbd>F7</kbd><span>💲 Precio</span></button>
+				<button type="button" id="maxpos-edit-toggle-btn" class="maxpos-kbtn slate" onclick="MaxPosToggleEditMode()"><kbd>F4</kbd><span>✏️ Editar (↑↓)</span></button>
+				<button type="button" class="maxpos-kbtn red" onclick="MaxPosDeleteSelectedLine()"><kbd>Supr</kbd><span>🗑️ Quitar</span></button>
+				<button type="button" class="maxpos-kbtn light" onclick="Customer()"><kbd>👤</kbd><span>Cliente</span></button>
+			</div>
+
+			<div class="maxpos-sub-actions">
+				<button type="button" class="maxpos-sub-btn" onclick="MaxPosClearCurrentDraft()">🧹 Limpiar Caja</button>
+				<button type="button" class="maxpos-sub-btn" onclick="MaxPosAddFloatingCaja()">➕ Nueva Caja (F9)</button>
+			</div>
+
+			<button type="button" class="maxpos-big-pay-btn" onclick="MaxPosHandlePayOrPrint()">
+				<span class="maxpos-big-pay-main">💰 COBRAR Y FACTURAR</span>
+				<span class="maxpos-big-pay-sub">Presiona Intro (Enter) o Av Pág</span>
+			</button>
 		</div>
 
 		<div class="div2">
@@ -2324,34 +2372,311 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 	font-weight: 600;
 	display: none;
 }
-/* Barra flotante de Ventas / Cajas simultáneas */
+/* ==================== INTERFAZ LIMPIA DE CAJA COMÚN (SIN CLUTTER DE DOLIBARR) ==================== */
+body.bodytakepos {
+	background: #e2e8f0 !important;
+	font-family: 'Segoe UI', Arial, sans-serif !important;
+}
+.row2withhead, .row2, .div2, .div3, #shoppingcart, #moreinfo, #infowarehouse, #maxpos-shortcut-bar {
+	display: none !important;
+}
+.header {
+	height: 48px !important;
+	background: #0f2137 !important;
+	border-bottom: 1px solid #1e3a5f !important;
+}
+.topnav {
+	background: #0f2137 !important;
+	height: 48px !important;
+}
+#search {
+	background: #ffffff !important;
+	color: #0f172a !important;
+	border: 2px solid #38bdf8 !important;
+	border-radius: 7px !important;
+	padding: 6px 12px !important;
+	font-size: 14px !important;
+	font-weight: 600 !important;
+	min-width: 340px !important;
+	box-shadow: 0 2px 6px rgba(0,0,0,0.2) !important;
+}
+#search:focus {
+	border-color: #22c55e !important;
+	box-shadow: 0 0 0 3px rgba(34,197,94,0.35) !important;
+}
+.row1withhead, .row1 {
+	position: fixed !important;
+	top: 94px !important;
+	left: 0 !important;
+	right: 0 !important;
+	bottom: 0 !important;
+	height: auto !important;
+	display: flex !important;
+	gap: 12px !important;
+	padding: 12px !important;
+	background: #e2e8f0 !important;
+	box-sizing: border-box !important;
+}
+#poslines.div1 {
+	flex: 1 1 auto !important;
+	width: auto !important;
+	height: 100% !important;
+	float: none !important;
+	background: #ffffff !important;
+	border: 1px solid #cbd5e1 !important;
+	border-radius: 12px !important;
+	padding: 12px 14px !important;
+	overflow-y: auto !important;
+	box-shadow: 0 3px 12px rgba(15,23,42,0.08) !important;
+	box-sizing: border-box !important;
+}
+#poslines table {
+	width: 100% !important;
+	border-collapse: collapse !important;
+}
+#poslines .posinvoiceline td {
+	padding: 10px 8px !important;
+	font-size: 15px !important;
+	border-bottom: 1px solid #e2e8f0 !important;
+}
+#poslines .posinvoiceline.selected td {
+	background: #dbeafe !important;
+	color: #0f172a !important;
+	font-weight: 700 !important;
+}
+body.maxpos-edit-mode #poslines .posinvoiceline.selected td {
+	background: #fef3c7 !important;
+	color: #78350f !important;
+	border-top: 2px solid #f59e0b !important;
+	border-bottom: 2px solid #f59e0b !important;
+}
+body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before {
+	content: '▶ ';
+	color: #d97706;
+	font-weight: 900;
+}
+#maxpos-register-panel {
+	width: 365px;
+	flex-shrink: 0;
+	height: 100%;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	box-sizing: border-box;
+	overflow-y: auto;
+}
+.maxpos-lcd-box {
+	background: linear-gradient(145deg, #0f172a 0%, #142843 100%);
+	color: #fff;
+	border-radius: 12px;
+	padding: 14px 16px;
+	box-shadow: 0 6px 18px rgba(15,23,42,0.22);
+	border: 2px solid #1e3a5f;
+}
+.maxpos-lcd-box.is-mayor {
+	border-color: #22c55e;
+	background: linear-gradient(145deg, #052e16 0%, #14532d 100%);
+}
+.maxpos-lcd-top {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	font-size: 12px;
+	font-weight: 800;
+	margin-bottom: 6px;
+}
+.maxpos-lcd-lvl {
+	padding: 2px 8px;
+	border-radius: 10px;
+	font-size: 11px;
+	font-weight: 900;
+}
+.maxpos-lcd-lvl.l1 { background: #2563eb; color: #fff; }
+.maxpos-lcd-lvl.l2 { background: #22c55e; color: #052e16; }
+.maxpos-lcd-label {
+	font-size: 11px;
+	text-transform: uppercase;
+	letter-spacing: 1px;
+	opacity: 0.78;
+	font-weight: 700;
+}
+.maxpos-lcd-total {
+	font-size: 42px;
+	font-weight: 900;
+	line-height: 1.08;
+	margin: 2px 0 6px;
+	color: #4ade80;
+	font-variant-numeric: tabular-nums;
+	text-align: right;
+}
+.maxpos-lcd-foot {
+	display: flex;
+	justify-content: space-between;
+	font-size: 12px;
+	opacity: 0.9;
+	border-top: 1px solid rgba(255,255,255,0.16);
+	padding-top: 6px;
+}
+.maxpos-active-item-box {
+	background: #ffffff;
+	border: 1.5px solid #cbd5e1;
+	border-radius: 10px;
+	padding: 10px 12px;
+	box-shadow: 0 2px 6px rgba(15,23,42,0.05);
+}
+.maxpos-active-item-box.editing {
+	border-color: #f59e0b;
+	background: #fffbeb;
+}
+.maxpos-ai-head {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	font-size: 11px;
+	font-weight: 800;
+	color: #475569;
+	margin-bottom: 4px;
+}
+.maxpos-ai-qty {
+	background: #dbeafe;
+	color: #1e3a8a;
+	padding: 2px 8px;
+	border-radius: 10px;
+	font-size: 12px;
+	font-weight: 900;
+}
+.maxpos-ai-name {
+	font-size: 13.5px;
+	font-weight: 800;
+	color: #0f172a;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	margin-bottom: 8px;
+}
+.maxpos-ai-btns {
+	display: grid;
+	grid-template-columns: 0.8fr 1.5fr 0.8fr;
+	gap: 6px;
+}
+.maxpos-ai-btn {
+	border: 1px solid #cbd5e1;
+	background: #f1f5f9;
+	color: #0f172a;
+	border-radius: 7px;
+	padding: 7px 6px;
+	font-size: 12.5px;
+	font-weight: 800;
+	cursor: pointer;
+}
+.maxpos-ai-btn:hover { background: #e2e8f0; }
+.maxpos-ai-btn.primary {
+	background: #2563eb;
+	color: #fff;
+	border-color: #1d4ed8;
+}
+.maxpos-ai-btn.primary:hover { background: #1d4ed8; }
+.maxpos-keys-grid {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 8px;
+}
+.maxpos-kbtn {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	border: none;
+	border-radius: 9px;
+	padding: 11px 12px;
+	font-size: 13.5px;
+	font-weight: 800;
+	cursor: pointer;
+	color: #fff;
+	box-shadow: 0 2px 6px rgba(15,23,42,0.12);
+	transition: transform 0.08s, opacity 0.15s;
+}
+.maxpos-kbtn:hover { opacity: 0.93; }
+.maxpos-kbtn:active { transform: translateY(1px); }
+.maxpos-kbtn kbd {
+	background: rgba(255,255,255,0.22);
+	color: #fff;
+	border-radius: 5px;
+	padding: 2px 6px;
+	font-size: 11.5px;
+	font-weight: 900;
+}
+.maxpos-kbtn.blue { background: #2563eb; }
+.maxpos-kbtn.teal { background: #0f766e; }
+.maxpos-kbtn.navy { background: #1f3b5c; }
+.maxpos-kbtn.slate { background: #475569; }
+.maxpos-kbtn.slate.active { background: #d97706; box-shadow: 0 0 0 3px rgba(245,158,11,0.45); }
+.maxpos-kbtn.red { background: #dc2626; }
+.maxpos-kbtn.light { background: #ffffff; color: #1e293b; border: 1.5px solid #cbd5e1; }
+.maxpos-kbtn.light kbd { background: #e2e8f0; color: #0f172a; }
+.maxpos-sub-actions {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 8px;
+}
+.maxpos-sub-btn {
+	background: #ffffff;
+	color: #334155;
+	border: 1px solid #cbd5e1;
+	border-radius: 8px;
+	padding: 8px 10px;
+	font-size: 12.5px;
+	font-weight: 700;
+	cursor: pointer;
+}
+.maxpos-sub-btn:hover { background: #f8fafc; border-color: #94a3b8; }
+.maxpos-big-pay-btn {
+	margin-top: auto;
+	background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
+	color: #fff;
+	border: none;
+	border-radius: 12px;
+	padding: 16px 14px;
+	cursor: pointer;
+	box-shadow: 0 6px 18px rgba(22,163,74,0.35);
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 3px;
+}
+.maxpos-big-pay-btn:hover { background: linear-gradient(135deg, #15803d 0%, #166534 100%); }
+.maxpos-big-pay-main { font-size: 19px; font-weight: 900; letter-spacing: 0.3px; }
+.maxpos-big-pay-sub { font-size: 12px; opacity: 0.92; font-weight: 600; }
+
+/* Barra superior fija de Cajas simultáneas + Lista 1/2 + Admin */
 #maxpos-floating-cajas {
 	position: fixed;
-	bottom: 48px;
-	left: 10px;
+	top: 48px;
+	left: 0;
+	right: 0;
+	height: 46px;
 	z-index: 955;
 	display: flex;
 	align-items: center;
-	gap: 6px;
-	flex-wrap: wrap;
-	max-width: calc(100vw - 20px);
-	background: rgba(15, 23, 42, 0.92);
-	border: 1.5px solid #334155;
-	border-radius: 10px;
-	padding: 5px 8px;
-	box-shadow: 0 6px 20px rgba(0,0,0,0.38);
-	font-family: Arial, sans-serif;
-	backdrop-filter: blur(4px);
+	justify-content: space-between;
+	gap: 8px;
+	background: #162c46;
+	border-bottom: 2px solid #26466d;
+	padding: 0 12px;
+	box-shadow: 0 2px 8px rgba(0,0,0,0.22);
+	font-family: 'Segoe UI', Arial, sans-serif;
+	overflow-x: auto;
+}
+#maxpos-edit-banner {
+	top: 100px !important;
+	left: 20px !important;
+	max-width: 680px !important;
 }
 .maxpos-float-handle {
 	color: #94a3b8;
-	font-size: 11px;
+	font-size: 11.5px;
 	font-weight: 800;
 	text-transform: uppercase;
 	letter-spacing: 0.4px;
-	padding: 0 4px;
-	cursor: move;
-	user-select: none;
 	white-space: nowrap;
 }
 .maxpos-caja-tab {
@@ -2481,43 +2806,39 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 }
 </style>
 
-<!-- Barra Flotante de Ventas / Cajas Simultáneas (1 clic para cambiar y facturar cada una) -->
+<!-- Barra Superior de Cajas Simultáneas + Lista 1 Detal / Lista 2 Mayorista + Admin -->
 <div id="maxpos-floating-cajas">
-	<span id="maxpos-float-drag" class="maxpos-float-handle" title="Arrastra para mover donde quieras">⠿ Cajas activas:</span>
-	<div id="maxpos-floating-list" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;"></div>
-	<button type="button" class="maxpos-caja-add" onclick="MaxPosAddFloatingCaja()" title="Abrir otra caja flotante aquí mismo (F9)">➕ Nueva Caja</button>
-	<button type="button" class="maxpos-caja-add" style="background:#334155;border-color:#94a3b8;" onclick="MaxPosOpenNewBrowserTab()" title="Abrir una caja independiente en otra pestaña del navegador">↗️ Pestaña aparte</button>
+	<div style="display:flex;align-items:center;gap:6px;flex-wrap:nowrap;">
+		<span id="maxpos-float-drag" class="maxpos-float-handle">Cajas:</span>
+		<div id="maxpos-floating-list" style="display:flex;gap:6px;flex-wrap:nowrap;align-items:center;"></div>
+		<button type="button" class="maxpos-caja-add" onclick="MaxPosAddFloatingCaja()" title="Abrir otra caja simultánea (F9)">➕ Nueva</button>
+		<button type="button" class="maxpos-caja-add" style="background:#334155;border-color:#94a3b8;" onclick="MaxPosOpenNewBrowserTab()" title="Abrir en pestaña aparte del navegador">↗️ Pestaña</button>
+	</div>
+	<div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+		<div id="maxpos-list-switch" class="maxpos-list-switch" title="Cambiar tarifa activa del ticket (Atajo F2)">
+			<button type="button" id="maxpos-btn-l1" class="maxpos-list-opt active-detal" onclick="MaxPosSwitchPriceList(1)">🏷️ Lista 1: DETAL</button>
+			<button type="button" id="maxpos-btn-l2" class="maxpos-list-opt" onclick="MaxPosSwitchPriceList(2)">⭐ Lista 2: MAYORISTA</button>
+		</div>
+		<?php if ($user->admin || $user->hasRight('produit', 'creer')) { ?>
+		<a class="maxpos-pill" style="background:#334155;border-color:#64748b;text-decoration:none;padding:5px 10px;font-size:12.5px;" href="<?php echo DOL_URL_ROOT; ?>/custom/maxpos/index.php" target="_blank">⚙️ Admin</a>
+		<?php } ?>
+	</div>
 </div>
 
 <div id="maxpos-toast"></div>
 
 <div id="maxpos-edit-banner">
-	<div id="maxpos-edit-banner-text">✏️ MODO EDICIÓN ACTIVO — Haz clic en el producto del ticket que deseas modificar.</div>
+	<div id="maxpos-edit-banner-text">✏️ MODO EDICIÓN (sin mouse): usa ↑ / ↓ para elegir producto · Enter/F5 cantidad · +/- sumar/restar · F7 precio · Supr quitar · Esc terminar.</div>
 	<div class="maxpos-edit-banner-actions">
-		<button type="button" class="maxpos-mini-btn" onclick="MaxPosOpenWeight()">F5 Peso manual</button>
+		<button type="button" class="maxpos-mini-btn" onclick="MaxPosOpenWeight()">Enter / F5 Cant/Peso</button>
 		<button type="button" class="maxpos-mini-btn" onclick="MaxPosOpenScale()">F8 Báscula</button>
 		<button type="button" class="maxpos-mini-btn" onclick="MaxPosOpenPrice()">F7 Precio</button>
-		<button type="button" class="maxpos-mini-btn danger" onclick="MaxPosDeleteSelectedLine()">Eliminar línea</button>
-		<button type="button" class="maxpos-mini-btn close-edit" onclick="MaxPosToggleEditMode(false)">Terminar edición</button>
+		<button type="button" class="maxpos-mini-btn danger" onclick="MaxPosDeleteSelectedLine()">Supr Quitar</button>
+		<button type="button" class="maxpos-mini-btn close-edit" onclick="MaxPosToggleEditMode(false)">Esc / F4 Listo</button>
 	</div>
 </div>
 
-<div id="maxpos-shortcut-bar">
-	<div id="maxpos-list-switch" class="maxpos-list-switch" title="Cambiar tarifa activa del ticket (Atajo F2)">
-		<button type="button" id="maxpos-btn-l1" class="maxpos-list-opt active-detal" onclick="MaxPosSwitchPriceList(1)">🏷️ Lista 1: DETAL</button>
-		<button type="button" id="maxpos-btn-l2" class="maxpos-list-opt" onclick="MaxPosSwitchPriceList(2)">⭐ Lista 2: MAYORISTA</button>
-	</div>
-	<button type="button" class="maxpos-pill" onclick="MaxPosOpenSearch()"><kbd>F12</kbd>Buscar</button>
-	<button type="button" class="maxpos-pill" onclick="MaxPosOpenWeight()"><kbd>F5</kbd>Cant. / Peso</button>
-	<button type="button" class="maxpos-pill scale-btn" onclick="MaxPosOpenScale()"><kbd>F8</kbd>Báscula</button>
-	<button type="button" class="maxpos-pill" onclick="MaxPosOpenPrice()"><kbd>F7</kbd>Precio</button>
-	<button type="button" id="maxpos-edit-toggle-btn" class="maxpos-pill edit-btn" onclick="MaxPosToggleEditMode()"><kbd>F4</kbd>Editar</button>
-	<button type="button" id="maxpos-hold-btn" class="maxpos-pill hold-btn" onclick="MaxPosAddFloatingCaja()"><kbd>F9</kbd>➕ Nueva Caja</button>
-	<button type="button" class="maxpos-pill pay-btn" onclick="MaxPosHandlePayOrPrint()"><kbd>Intro / Av Pág</kbd>Cobrar</button>
-	<?php if ($user->admin || $user->hasRight('produit', 'creer')) { ?>
-	<a class="maxpos-pill" style="background:#334155;border-color:#64748b;text-decoration:none;" href="<?php echo DOL_URL_ROOT; ?>/custom/maxpos/index.php" target="_blank">⚙️ Admin</a>
-	<?php } ?>
-</div>
+<div id="maxpos-shortcut-bar" style="display:none;"></div>
 
 <!-- Modal F12: Buscar Producto (con Lista 1 Detal y Lista 2 Mayorista) -->
 <div id="MaxPosSearchModal" class="maxpos-overlay" role="dialog" aria-modal="true">
@@ -2839,10 +3160,99 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 		$('#maxpos-list-switch').toggleClass('is-mayor', isMay);
 		$('#maxpos-btn-l1, #maxpos-f12-l1').toggleClass('active-detal', !isMay);
 		$('#maxpos-btn-l2, #maxpos-f12-l2').toggleClass('active-mayor', isMay);
+		$('#maxpos-lcd-box').toggleClass('is-mayor', isMay);
+		$('#maxpos-lcd-level')
+			.toggleClass('l1', !isMay)
+			.toggleClass('l2', isMay)
+			.text(isMay ? '⭐ LISTA 2: MAYORISTA' : '🏷️ LISTA 1: DETAL');
 		if ($('#MaxPosSearchModal').hasClass('open')) {
 			MaxPosRenderSearchRows();
 		}
 	}
+
+	window.MaxPosUpdateRegisterPanel = function() {
+		var pl = String(place || '0');
+		var st = maxposSlotState[pl] || { lines: 0, total_ttc: 0, price_level: window.maxposActivePriceLevel || 1, customer: 'Consumidor Final' };
+		$('#maxpos-lcd-caja').text('🛒 ' + MaxPosPlaceLabel(pl));
+		$('#maxpos-lcd-total').text(MaxPosFormatCOP(st.total_ttc || 0));
+		$('#maxpos-lcd-count').text((st.lines || 0) + ((st.lines === 1) ? ' producto' : ' productos'));
+		$('#maxpos-lcd-customer').text(st.customer || 'Consumidor Final');
+
+		var $lines = $('.posinvoiceline');
+		var $aiBox = $('#maxpos-active-item-box').toggleClass('editing', !!window.maxposEditMode);
+		if (!$lines.length) {
+			$('#maxpos-ai-mode-lbl').text(window.maxposEditMode ? '✏️ MODO EDICIÓN' : 'PRODUCTO ACTIVO (sin Editar)');
+			$('#maxpos-ai-name').text('Escanea código de barras o pulsa F12');
+			$('#maxpos-ai-qty').text('—');
+			return;
+		}
+		var $cur = (window.maxposEditMode && window.maxposEditedLineId && $('#' + window.maxposEditedLineId).length)
+			? $('#' + window.maxposEditedLineId)
+			: $lines.last();
+		var lbl = $cur.find('td:first').text().replace(/\s+/g, ' ').trim();
+		var q = parseFloat($cur.attr('data-qty')) || 1;
+		var isKg = parseInt($cur.attr('data-is-kg'), 10) === 1;
+		$('#maxpos-ai-mode-lbl').text(window.maxposEditMode ? '✏️ EDITANDO (usa ↑/↓ + Enter)' : 'ÚLTIMO PRODUCTO (cambia directo)');
+		$('#maxpos-ai-name').text(lbl || 'Producto');
+		$('#maxpos-ai-qty').text(q + (isKg ? ' kg' : ' und'));
+	};
+
+	window.MaxPosStepQty = function(delta) {
+		var line = MaxPosGetTargetLine();
+		if (!line) {
+			MaxPosShowToast('Agrega primero un producto para cambiar su cantidad.');
+			return;
+		}
+		var step = line.isKg ? (delta * 0.5) : delta;
+		var nextQty = Math.round((line.qty + step) * 1000) / 1000;
+		if (nextQty <= 0) {
+			MaxPosShowToast('La cantidad mínima es mayor a 0. Usa Supr para quitar el producto.');
+			return;
+		}
+		$('#poslines').load('invoice.php?action=updateqty&token=<?php echo currentToken(); ?>&place=' + encodeURIComponent(place) + '&idline=' + encodeURIComponent(line.id) + '&number=' + encodeURIComponent(nextQty), function() {
+			MaxPosBeep(true);
+			MaxPosUpdateRegisterPanel();
+			if (!window.maxposEditMode && typeof setFocusOnSearchField === 'function') setFocusOnSearchField();
+		});
+	};
+
+	window.MaxPosMoveEditSelection = function(delta) {
+		var $lines = $('.posinvoiceline');
+		if (!$lines.length) return;
+		var curId = window.maxposEditedLineId || (typeof selectedline !== 'undefined' ? selectedline : '');
+		var curIdx = -1;
+		$lines.each(function(idx) {
+			if (this.id == curId) curIdx = idx;
+		});
+		if (curIdx < 0) curIdx = $lines.length - 1;
+		var nextIdx = (curIdx + delta + $lines.length) % $lines.length;
+		var $next = $lines.eq(nextIdx);
+		var nextId = $next.attr('id');
+		if (!nextId) return;
+		$('.posinvoiceline').removeClass('selected');
+		$next.addClass('selected');
+		selectedline = nextId;
+		window.maxposEditedLineId = nextId;
+		selectedtext = $next.find('td:first').html();
+		if ($next[0] && $next[0].scrollIntoView) {
+			$next[0].scrollIntoView({ block: 'nearest' });
+		}
+		window.MaxPosOnLineSelected(nextId);
+		MaxPosUpdateRegisterPanel();
+	};
+
+	window.MaxPosClearCurrentDraft = function() {
+		if (!$('.posinvoiceline').length) {
+			MaxPosShowToast('Esta caja ya está vacía.');
+			return;
+		}
+		if (!confirm('¿Vaciar todos los productos de ' + MaxPosPlaceLabel(place || '0') + '?')) return;
+		if (typeof New === 'function') {
+			New();
+		} else {
+			MaxPosResetActiveCajaNow();
+		}
+	};
 
 	window.MaxPosSwitchPriceList = function(targetLevel) {
 		var lvl = (targetLevel === 2) ? 2 : 1;
@@ -2975,6 +3385,7 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 			}
 		}
 		MaxPosRenderFloatingCajas();
+		MaxPosUpdateRegisterPanel();
 	};
 
 	window.MaxPosRefreshHoldBadge = function() {
@@ -3062,6 +3473,7 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 		if (idx !== -1) maxposOpenPlaces.splice(idx, 1);
 		delete maxposSlotState[String(pl)];
 		MaxPosRenderFloatingCajas();
+		MaxPosUpdateRegisterPanel();
 	};
 
 	window.MaxPosOpenHoldModal = function() {
@@ -3145,17 +3557,24 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 	};
 
 	window.MaxPosOnLineSelected = function(lineId) {
-		if (!window.maxposEditMode) return;
+		if (!window.maxposEditMode) {
+			MaxPosUpdateRegisterPanel();
+			return;
+		}
 		var label = $('#' + lineId).find('td:first').text().replace(/\s+/g, ' ').trim();
-		$('#maxpos-edit-banner-text').text('✏️ EDITANDO: ' + (label || ('Línea #' + lineId)) + ' — Usa F5 (manual), F8 (báscula), F7 (precio) o Eliminar.');
+		$('#maxpos-edit-banner-text').text('✏️ EDITANDO: ' + (label || ('Línea #' + lineId)) + ' — ↑/↓ cambiar producto · Enter/F5 cantidad · +/- sumar · F7 precio · Supr quitar · Esc terminar.');
+		MaxPosUpdateRegisterPanel();
 	};
 
 	window.MaxPosToggleEditMode = function(forceState) {
 		var next = (typeof forceState === 'boolean') ? forceState : !window.maxposEditMode;
 		window.maxposEditMode = next;
 		if (next) {
+			if (document.activeElement && document.activeElement.id === 'search') {
+				document.activeElement.blur();
+			}
 			$('body').addClass('maxpos-edit-mode');
-			$('#maxpos-edit-toggle-btn').addClass('active').html('<kbd>F4</kbd>Editar: ACTIVO');
+			$('#maxpos-edit-toggle-btn').addClass('active').html('<kbd>F4</kbd><span>✏️ Editando...</span>');
 			$('#maxpos-edit-banner').addClass('open');
 			var cur = (typeof selectedline !== 'undefined' && selectedline && $('#' + selectedline).length) ? selectedline : $('.posinvoiceline').last().attr('id');
 			if (cur) {
@@ -3166,7 +3585,7 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 			}
 		} else {
 			$('body').removeClass('maxpos-edit-mode');
-			$('#maxpos-edit-toggle-btn').removeClass('active').html('<kbd>F4</kbd>Editar');
+			$('#maxpos-edit-toggle-btn').removeClass('active').html('<kbd>F4</kbd><span>✏️ Editar (↑↓)</span>');
 			$('#maxpos-edit-banner').removeClass('open');
 			window.maxposEditedLineId = 0;
 			var $last = $('.posinvoiceline').last();
@@ -3176,7 +3595,9 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 				selectedline = $last.attr('id');
 				selectedtext = $last.find('td:first').html();
 			}
+			if (typeof setFocusOnSearchField === 'function') setFocusOnSearchField();
 		}
+		MaxPosUpdateRegisterPanel();
 	};
 
 	window.MaxPosDeleteSelectedLine = function() {
@@ -3233,7 +3654,7 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 	window.MaxPosCloseModals = function() {
 		$('.maxpos-overlay').removeClass('open');
 		$('#maxpos-weight-error, #maxpos-scale-error, #maxpos-price-error, #maxpos-checkout-error').hide().text('');
-		if (typeof setFocusOnSearchField === 'function') {
+		if (!window.maxposEditMode && typeof setFocusOnSearchField === 'function') {
 			setFocusOnSearchField();
 		}
 	};
@@ -3410,7 +3831,8 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 		$('#poslines').load('invoice.php?action=updateqty&token=<?php echo currentToken(); ?>&place=' + encodeURIComponent(place) + '&idline=' + encodeURIComponent(line.id) + '&number=' + encodeURIComponent(num), function() {
 			editnumber = '';
 			MaxPosBeep(true);
-			if (typeof setFocusOnSearchField === 'function') setFocusOnSearchField();
+			MaxPosUpdateRegisterPanel();
+			if (!window.maxposEditMode && typeof setFocusOnSearchField === 'function') setFocusOnSearchField();
 		});
 	};
 
@@ -3421,7 +3843,14 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 	window.MaxPosSubmitWeight = function() {
 		var line = maxposWeightTargetLine || MaxPosGetTargetLine();
 		if (!line) return;
-		var parsed = MaxPosParseF5Quantity($('#maxpos-weight-input').val(), maxposWeightMode);
+		var rawInput = ($('#maxpos-weight-input').val() || '').trim();
+		// Doble Enter sin escribir nada en Modo Edición cierra y sale de Modo Edición sin usar el mouse
+		if (rawInput === '' && window.maxposEditMode) {
+			MaxPosCloseModals();
+			MaxPosToggleEditMode(false);
+			return;
+		}
+		var parsed = MaxPosParseF5Quantity(rawInput, maxposWeightMode);
 		if (!parsed.valid || parsed.qty <= 0) {
 			$('#maxpos-weight-error').text(maxposWeightMode === 'grams' ? 'Ingresa un peso válido en gramos (ej: 2000 para 2 kg, 500 para 0.5 kg).' : 'Ingresa una cantidad válida mayor que 0 (ej: 5).').show();
 			$('#maxpos-weight-input').focus().select();
@@ -3574,7 +4003,9 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 		MaxPosCloseModals();
 		$('#poslines').load('invoice.php?action=updateqty&token=<?php echo currentToken(); ?>&place=' + encodeURIComponent(place) + '&idline=' + encodeURIComponent(line.id) + '&number=' + encodeURIComponent(val), function() {
 			editnumber = '';
-			if (typeof setFocusOnSearchField === 'function') setFocusOnSearchField();
+			MaxPosBeep(true);
+			MaxPosUpdateRegisterPanel();
+			if (!window.maxposEditMode && typeof setFocusOnSearchField === 'function') setFocusOnSearchField();
 		});
 	};
 
@@ -3611,7 +4042,9 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 		MaxPosCloseModals();
 		$('#poslines').load('invoice.php?action=updateprice&token=<?php echo currentToken(); ?>&place=' + encodeURIComponent(place) + '&idline=' + encodeURIComponent(line.id) + '&number=' + encodeURIComponent(num), function() {
 			editnumber = '';
-			if (typeof ClearSearch === 'function') ClearSearch(false);
+			MaxPosBeep(true);
+			MaxPosUpdateRegisterPanel();
+			if (!window.maxposEditMode && typeof ClearSearch === 'function') ClearSearch(false);
 		});
 	};
 
@@ -3983,8 +4416,10 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 		if ($('#customer').length) $('#customer').text('Consumidor Final');
 		MaxPosRenderPriceListUI(1);
 		MaxPosRenderFloatingCajas();
+		MaxPosUpdateRegisterPanel();
 		$('#poslines').load('invoice.php?place=' + encodeURIComponent(curPl), function() {
 			MaxPosRefreshHoldBadge();
+			MaxPosUpdateRegisterPanel();
 		});
 	}
 
@@ -4061,36 +4496,12 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 		});
 
 		MaxPosRenderFloatingCajas();
+		MaxPosUpdateRegisterPanel();
 		MaxPosRefreshHoldBadge();
 
 		window.addEventListener('focus', function() {
 			MaxPosRefreshHoldBadge();
 		});
-
-		// Permitir arrastrar la barra flotante de cajas si el usuario desea ubicarla en otro sitio
-		(function initFloatDrag() {
-			var box = document.getElementById('maxpos-floating-cajas');
-			var handle = document.getElementById('maxpos-float-drag');
-			if (!box || !handle) return;
-			var dragging = false, sx = 0, sy = 0, bx = 0, by = 0;
-			handle.addEventListener('mousedown', function(ev) {
-				dragging = true;
-				var r = box.getBoundingClientRect();
-				sx = ev.clientX; sy = ev.clientY; bx = r.left; by = r.top;
-				box.style.bottom = 'auto';
-				box.style.left = bx + 'px';
-				box.style.top = by + 'px';
-				ev.preventDefault();
-			});
-			window.addEventListener('mousemove', function(ev) {
-				if (!dragging) return;
-				var nx = Math.max(4, Math.min(window.innerWidth - 120, bx + (ev.clientX - sx)));
-				var ny = Math.max(4, Math.min(window.innerHeight - 50, by + (ev.clientY - sy)));
-				box.style.left = nx + 'px';
-				box.style.top = ny + 'px';
-			});
-			window.addEventListener('mouseup', function() { dragging = false; });
-		})();
 
 		$('#maxpos-weight-input').on('input', function() {
 			MaxPosUpdateWeightPreview();
@@ -4212,6 +4623,13 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 					MaxPosScanBarcode(scannedQuick);
 					return;
 				}
+				// En Modo Edición (F4): Enter abre directo Cantidad/Peso (F5) del producto seleccionado sin mouse
+				if (window.maxposEditMode && $('.posinvoiceline').length > 0) {
+					e.preventDefault();
+					e.stopPropagation();
+					MaxPosOpenWeight();
+					return;
+				}
 				var activeEl = document.activeElement;
 				var tag = activeEl ? activeEl.tagName : '';
 				var isSearchEmpty = (!$('#search').length || ($('#search').val() || '').trim() === '');
@@ -4225,6 +4643,61 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 					e.preventDefault();
 					e.stopPropagation();
 					MaxPosHandlePayOrPrint();
+					return;
+				}
+			}
+		}
+
+		// Navegación 100% con teclado en Modo Edición (F4): Flechas ↑ / ↓ y Supr
+		if (!anyModalOpen && window.maxposEditMode) {
+			if (e.key === 'ArrowUp') {
+				e.preventDefault();
+				e.stopPropagation();
+				MaxPosMoveEditSelection(-1);
+				return;
+			}
+			if (e.key === 'ArrowDown') {
+				e.preventDefault();
+				e.stopPropagation();
+				MaxPosMoveEditSelection(1);
+				return;
+			}
+			if (e.key === 'Delete') {
+				e.preventDefault();
+				e.stopPropagation();
+				MaxPosDeleteSelectedLine();
+				return;
+			}
+		}
+
+		// Atajos rápidos de cantidad SIN necesidad de activar Editar (cuando #search está vacío): + / - / * / Supr
+		if (!anyModalOpen && !e.ctrlKey && !e.altKey && !e.metaKey && $('.posinvoiceline').length > 0) {
+			var curFocus = document.activeElement;
+			var searchEmptyNow = (!$('#search').length || ($('#search').val() || '').trim() === '');
+			var canQuickQty = window.maxposEditMode || !curFocus || curFocus.tagName === 'BODY' || (curFocus.id === 'search' && searchEmptyNow);
+			if (canQuickQty) {
+				if (e.key === '+' || e.code === 'NumpadAdd') {
+					e.preventDefault();
+					e.stopPropagation();
+					MaxPosStepQty(1);
+					return;
+				}
+				if (e.key === '-' || e.code === 'NumpadSubtract') {
+					e.preventDefault();
+					e.stopPropagation();
+					MaxPosStepQty(-1);
+					return;
+				}
+				if ((e.key === '*' || e.code === 'NumpadMultiply') && searchEmptyNow) {
+					e.preventDefault();
+					e.stopPropagation();
+					MaxPosOpenWeight();
+					return;
+				}
+				if (e.key === 'Delete' && searchEmptyNow && curFocus && curFocus.id !== 'search') {
+					e.preventDefault();
+					e.stopPropagation();
+					MaxPosDeleteSelectedLine();
 					return;
 				}
 			}
