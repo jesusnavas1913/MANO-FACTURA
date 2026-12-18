@@ -19,6 +19,18 @@ $today = date('Y-m-d');
 $monthStart = date('Y-m-01');
 $monthEnd = date('Y-m-t');
 $companyName = getDolGlobalString('MAIN_INFO_SOCIETE_NOM', 'Max Ahorro Mayorista');
+$lanIps = [];
+$hostIps = @gethostbynamel(gethostname());
+if (is_array($hostIps)) {
+	foreach ($hostIps as $ip) {
+		if (preg_match('/^\d+\.\d+\.\d+\.\d+$/', $ip) && strpos($ip, '127.') !== 0 && strpos($ip, '169.254.') !== 0) {
+			$lanIps[] = $ip;
+		}
+	}
+}
+$primaryLanIp = !empty($lanIps) ? $lanIps[0] : '';
+$lanPosUrl = $primaryLanIp ? ('http://'.$primaryLanIp.DOL_URL_ROOT.'/takepos/index.php') : '';
+$lanAdminUrl = $primaryLanIp ? ('http://'.$primaryLanIp.DOL_URL_ROOT.'/custom/maxpos/index.php') : '';
 ?><!DOCTYPE html>
 <html lang="es">
 <head>
@@ -724,9 +736,11 @@ tr:hover td { background: #fafafa; }
 					<span class="badge badge-green" style="font-size:12px;padding:4px 9px;">⭐ Lista 2: MAYORISTA</span>
 				</div>
 				<div style="display:flex;gap:8px;flex-wrap:wrap;">
-					<button type="button" class="btn btn-navy" onclick="openLabelsForCurrentFilter()">🏷️ Imprimir Habladores</button>
-					<button type="button" class="btn btn-amber" onclick="openBulkModal()">⚡ Ajuste Masivo %</button>
-					<button type="button" class="btn btn-green" onclick="this.blur(); openProductModal(null);">➕ Nuevo Producto</button>
+					<button type="button" class="btn btn-light" onclick="openExcelModal('export')">Exportar Excel</button>
+					<button type="button" class="btn btn-light" onclick="openExcelModal('import')">Importar Excel</button>
+					<button type="button" class="btn btn-light" onclick="openLabelsForCurrentFilter()">Habladores</button>
+					<button type="button" class="btn btn-light" onclick="openBulkModal()">Ajuste Masivo %</button>
+					<button type="button" class="btn btn-primary" onclick="this.blur(); openProductModal(null);">+ Nuevo Producto</button>
 				</div>
 			</div>
 			<div class="toolbar">
@@ -1137,6 +1151,39 @@ tr:hover td { background: #fafafa; }
 					<input type="checkbox" id="pr-drawer"> 💵 Abrir cajón monedero al imprimir (RJ11)
 				</label>
 				<span id="pr-status" style="color:#475569;font-size:12px;"></span>
+			</div>
+		</div>
+
+		<div class="card">
+			<div class="card-title">
+				<span>Servidor Local y Red del Negocio (100% Gratis · Funciona Sin Internet)</span>
+				<span class="badge badge-green">Activo en este PC</span>
+			</div>
+			<div class="form-grid-3" style="margin-bottom:8px;">
+				<div class="field">
+					<label>Modo de Operación y Base de Datos</label>
+					<input type="text" readonly value="Local Offline · Apache + MariaDB (Puerto 3307) · $ 0/mes">
+				</div>
+				<div class="field">
+					<label>Dirección en este PC Principal</label>
+					<input type="text" readonly value="http://localhost<?php echo dol_escape_htmltag(DOL_URL_ROOT); ?>/takepos/index.php">
+				</div>
+				<div class="field">
+					<label>Dirección Wi-Fi / Red Local (otras cajas o celular)</label>
+					<div class="field-row">
+						<input type="text" id="lan-pos-url" readonly value="<?php echo dol_escape_htmltag($lanPosUrl ?: 'Conecta el PC a un Wi-Fi o cable de red'); ?>">
+						<?php if ($lanPosUrl): ?>
+						<button type="button" class="btn btn-light btn-sm" onclick="copyLanUrl()">Copiar</button>
+						<?php endif; ?>
+					</div>
+				</div>
+			</div>
+			<div style="font-size:12.5px;color:#52525b;line-height:1.55;">
+				<b>Ventajas:</b> Nunca se detiene si se cae el internet, la impresora <b>POS-80C</b> y la báscula funcionan al instante y no pagas servidores mensuales.
+				Para que arranque solo al encender el PC ejecuta <code>ACTIVAR_ARRANQUE_AUTOMATICO.bat</code> en tu carpeta <code>mano factura</code>.
+				<?php if ($lanAdminUrl): ?>
+				· Panel Admin en red local: <code><?php echo dol_escape_htmltag($lanAdminUrl); ?></code>
+				<?php endif; ?>
 			</div>
 		</div>
 
@@ -1942,6 +1989,143 @@ tr:hover td { background: #fafafa; }
 		<div class="modal-foot">
 			<button class="btn btn-light" onclick="closeModals()">Cancelar</button>
 			<button class="btn btn-green" onclick="saveCustomer()">💾 Guardar Cliente</button>
+		</div>
+	</div>
+</div>
+
+<!-- ==================== MODAL EXCEL: EXPORTAR E IMPORTAR INVENTARIO ==================== -->
+<div id="excel-modal" class="modal-bg">
+	<div class="modal-box" style="max-width:860px;">
+		<div class="modal-head">
+			<span>Inventario en Excel (.xlsx / .csv)</span>
+			<button type="button" class="modal-close" onclick="closeModals()">&times;</button>
+		</div>
+		<div class="modal-body">
+			<div style="display:flex;gap:8px;margin-bottom:14px;border-bottom:1px solid #e4e4e7;padding-bottom:10px;">
+				<button type="button" id="xl-tab-export" class="btn btn-primary btn-sm" onclick="switchExcelTab('export')">Exportar a Excel (.xlsx)</button>
+				<button type="button" id="xl-tab-import" class="btn btn-light btn-sm" onclick="switchExcelTab('import')">Importar desde Excel / CSV</button>
+			</div>
+
+			<!-- SUB-PESTAÑA EXPORTAR -->
+			<div id="xl-pane-export">
+				<p style="margin-top:0;font-size:13px;color:#52525b;line-height:1.5;">
+					Descarga tu catálogo real en formato <b>Excel (.xlsx)</b> con códigos de barras protegidos como texto (sin perder ceros), costos sin/con IVA, <b>Lista 1 Detal</b>, <b>Lista 2 Mayorista</b>, stock y una hoja adicional de <b>Resumen Inventario</b>. El mismo archivo se puede editar y volver a importar.
+				</p>
+				<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:12px;">
+					<div style="border:1px solid #e4e4e7;border-radius:10px;padding:14px;display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
+						<div>
+							<div style="font-weight:800;font-size:14px;margin-bottom:4px;">Catálogo Completo</div>
+							<div style="font-size:12px;color:#52525b;">Exporta todos los productos de la base de datos con precios, costos, IVA y stock actual.</div>
+						</div>
+						<button type="button" class="btn btn-primary" onclick="downloadInventoryExcel('all')">Descargar Todo (.xlsx)</button>
+					</div>
+					<div style="border:1px solid #e4e4e7;border-radius:10px;padding:14px;display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
+						<div>
+							<div style="font-weight:800;font-size:14px;margin-bottom:4px;">Solo Filtro Actual</div>
+							<div style="font-size:12px;color:#52525b;">Exporta solo lo que tienes filtrado (ej: un grupo, pesables kg, sin costo o con pérdida).</div>
+						</div>
+						<button type="button" class="btn btn-light" onclick="downloadInventoryExcel('filtered')">Descargar Filtrado (.xlsx)</button>
+					</div>
+					<div style="border:1px solid #e4e4e7;border-radius:10px;padding:14px;display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
+						<div>
+							<div style="font-weight:800;font-size:14px;margin-bottom:4px;">Plantilla de Ejemplo</div>
+							<div style="font-size:12px;color:#52525b;">Archivo limpio con 2 ejemplos (unidad y kilo) + hoja de instrucciones para llenar nuevos productos.</div>
+						</div>
+						<button type="button" class="btn btn-light" onclick="downloadInventoryExcel('template')">Descargar Plantilla (.xlsx)</button>
+					</div>
+				</div>
+			</div>
+
+			<!-- SUB-PESTAÑA IMPORTAR -->
+			<div id="xl-pane-import" style="display:none;">
+				<p style="margin-top:0;font-size:13px;color:#52525b;line-height:1.5;">
+					Sube un archivo <b>.xlsx, .xls o .csv</b> (nuestra plantilla exportada o archivos de <b>Mayasis</b> de Inventario/Precios). Primero verás una <b>vista previa sin modificar nada</b> y antes de guardar se crea un <b>respaldo SQL automático</b>.
+				</p>
+
+				<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px;background:#f4f4f5;border:1px dashed #a1a1aa;border-radius:10px;">
+					<input type="file" id="xl-file-input" accept=".xlsx,.xls,.csv" style="flex:1;min-width:220px;background:#fff;padding:6px;border-radius:6px;border:1px solid #d4d4d8;">
+					<button type="button" class="btn btn-primary" id="xl-analyze-btn" onclick="previewExcelImport()">1. Analizar Archivo</button>
+				</div>
+
+				<div id="xl-error" class="pm-err" style="margin-top:10px;"></div>
+
+				<div id="xl-preview-wrap" style="display:none;margin-top:14px;">
+					<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px;">
+						<div style="border:1px solid #e4e4e7;border-radius:8px;padding:9px 11px;">
+							<div style="font-size:11px;color:#71717a;font-weight:700;text-transform:uppercase;">Filas leídas</div>
+							<div id="xl-st-total" style="font-size:20px;font-weight:800;">0</div>
+						</div>
+						<div style="border:1px solid #e4e4e7;border-radius:8px;padding:9px 11px;">
+							<div style="font-size:11px;color:#71717a;font-weight:700;text-transform:uppercase;">Nuevos a crear</div>
+							<div id="xl-st-create" style="font-size:20px;font-weight:800;">0</div>
+						</div>
+						<div style="border:1px solid #e4e4e7;border-radius:8px;padding:9px 11px;">
+							<div style="font-size:11px;color:#71717a;font-weight:700;text-transform:uppercase;">Existentes a actualizar</div>
+							<div id="xl-st-update" style="font-size:20px;font-weight:800;">0</div>
+						</div>
+						<div style="border:1px solid #e4e4e7;border-radius:8px;padding:9px 11px;">
+							<div style="font-size:11px;color:#71717a;font-weight:700;text-transform:uppercase;">Precio &lt; Costo</div>
+							<div id="xl-st-loss" style="font-size:20px;font-weight:800;color:#b91c1c;">0</div>
+						</div>
+					</div>
+
+					<div style="font-size:12px;color:#52525b;margin-bottom:10px;">
+						<b>Columnas detectadas:</b> <span id="xl-detected-cols"></span>
+					</div>
+
+					<div id="xl-warnings-box" style="display:none;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;padding:8px 10px;border-radius:8px;font-size:12px;margin-bottom:10px;"></div>
+
+					<div style="background:#fafafa;border:1px solid #e4e4e7;border-radius:9px;padding:11px;margin-bottom:10px;">
+						<div style="font-size:12.5px;font-weight:800;margin-bottom:8px;">¿Qué deseas actualizar al confirmar?</div>
+						<div style="display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;margin-bottom:8px;">
+							<label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="xl-opt-create" checked> Crear productos nuevos</label>
+							<label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="xl-opt-update" checked> Actualizar existentes</label>
+							<label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="xl-opt-prices" checked> Precios (Detal / Mayorista)</label>
+							<label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="xl-opt-costs" checked> Costos e IVA</label>
+							<label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="xl-opt-cats" checked> Categorías / Grupos</label>
+						</div>
+						<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12.5px;">
+							<label for="xl-opt-stock" style="font-weight:700;">Cantidades de Stock:</label>
+							<select id="xl-opt-stock" style="padding:5px 8px;border:1px solid #d4d4d8;border-radius:6px;font-size:12.5px;">
+								<option value="ignore">No modificar el stock actual (más seguro)</option>
+								<option value="set">Reemplazar stock al valor del Excel</option>
+								<option value="add">Sumar cantidades del Excel al stock actual</option>
+							</select>
+						</div>
+					</div>
+
+					<div class="table-wrap" style="max-height:230px;overflow-y:auto;">
+						<table>
+							<thead>
+								<tr>
+									<th>Fila</th>
+									<th>Acción</th>
+									<th>Ref</th>
+									<th>Barras</th>
+									<th>Producto</th>
+									<th>Und</th>
+									<th class="num">IVA</th>
+									<th class="num">Costo c/IVA</th>
+									<th class="num">Detal</th>
+									<th class="num">Mayorista</th>
+									<th class="num">Stock</th>
+								</tr>
+							</thead>
+							<tbody id="xl-sample-tbody"></tbody>
+						</table>
+					</div>
+
+					<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap;">
+						<span style="font-size:12px;color:#52525b;">Se guardará un respaldo SQL automático antes de importar.</span>
+						<button type="button" class="btn btn-primary" id="xl-commit-btn" onclick="commitExcelImport()">2. Confirmar e Importar Inventario</button>
+					</div>
+				</div>
+
+				<div id="xl-result-box" style="display:none;margin-top:12px;padding:12px 14px;border-radius:9px;background:#f4f4f5;border:1px solid #111111;font-size:13px;line-height:1.55;"></div>
+			</div>
+		</div>
+		<div class="modal-foot">
+			<button type="button" class="btn btn-light" onclick="closeModals()">Cerrar</button>
 		</div>
 	</div>
 </div>
@@ -2887,6 +3071,206 @@ function exportMonthlyCsv() {
 	a.href = URL.createObjectURL(blob);
 	a.download = `Reporte_MaxAhorro_${monthlyData.from}_a_${monthlyData.to}.csv`;
 	a.click();
+}
+
+/* ==================== EXCEL EXPORTAR / IMPORTAR INVENTARIO ==================== */
+let excelImportToken = '';
+
+function openExcelModal(mode) {
+	document.getElementById('excel-modal').classList.add('open');
+	switchExcelTab(mode === 'import' ? 'import' : 'export');
+}
+
+function switchExcelTab(tab) {
+	const isImp = (tab === 'import');
+	document.getElementById('xl-pane-export').style.display = isImp ? 'none' : 'block';
+	document.getElementById('xl-pane-import').style.display = isImp ? 'block' : 'none';
+	document.getElementById('xl-tab-export').className = isImp ? 'btn btn-light btn-sm' : 'btn btn-primary btn-sm';
+	document.getElementById('xl-tab-import').className = isImp ? 'btn btn-primary btn-sm' : 'btn btn-light btn-sm';
+}
+
+function downloadInventoryExcel(mode) {
+	const p = new URLSearchParams({ action: 'export_xlsx', token: TOKEN });
+	if (mode === 'template') {
+		p.set('template', '1');
+	} else if (mode === 'filtered') {
+		p.set('scope', 'filtered');
+		p.set('q', document.getElementById('prod-q').value.trim());
+		p.set('group_id', document.getElementById('prod-group-filter').value || '0');
+		p.set('audit', document.getElementById('prod-audit-filter').value || '');
+		p.set('only_weighed', document.getElementById('prod-only-kg').checked ? '1' : '0');
+	} else {
+		p.set('scope', 'all');
+	}
+	window.location.href = 'api_excel.php?' + p.toString();
+	showToast(mode === 'template' ? 'Descargando plantilla Excel...' : 'Generando inventario en Excel (.xlsx)...');
+}
+
+async function previewExcelImport() {
+	const fileInput = document.getElementById('xl-file-input');
+	const errBox = document.getElementById('xl-error');
+	const prevWrap = document.getElementById('xl-preview-wrap');
+	const resBox = document.getElementById('xl-result-box');
+	const btn = document.getElementById('xl-analyze-btn');
+
+	errBox.style.display = 'none';
+	resBox.style.display = 'none';
+	prevWrap.style.display = 'none';
+	excelImportToken = '';
+
+	if (!fileInput.files || !fileInput.files.length) {
+		errBox.textContent = 'Primero selecciona un archivo Excel (.xlsx, .xls) o .csv.';
+		errBox.style.display = 'block';
+		return;
+	}
+
+	const fd = new FormData();
+	fd.append('action', 'preview_import');
+	fd.append('token', TOKEN);
+	fd.append('file', fileInput.files[0]);
+
+	btn.disabled = true;
+	btn.textContent = 'Analizando...';
+	try {
+		const res = await fetch('api_excel.php', { method: 'POST', body: fd });
+		const data = await res.json();
+		if (!data.ok) {
+			errBox.textContent = data.error || 'No se pudo analizar el archivo.';
+			errBox.style.display = 'block';
+			return;
+		}
+		excelImportToken = data.import_token;
+		document.getElementById('xl-st-total').textContent = data.stats.total_rows;
+		document.getElementById('xl-st-create').textContent = data.stats.to_create;
+		document.getElementById('xl-st-update').textContent = data.stats.to_update;
+		document.getElementById('xl-st-loss').textContent = data.stats.below_cost;
+		document.getElementById('xl-detected-cols').textContent = (data.detected_columns || []).join(' · ') || 'Ninguna';
+
+		document.getElementById('xl-opt-create').checked = data.stats.to_create > 0;
+		document.getElementById('xl-opt-update').checked = data.stats.to_update > 0;
+		document.getElementById('xl-opt-prices').checked = !!(data.capabilities && data.capabilities.has_prices);
+		document.getElementById('xl-opt-costs').checked = !!(data.capabilities && data.capabilities.has_costs);
+		document.getElementById('xl-opt-cats').checked = !!(data.capabilities && data.capabilities.has_categories);
+		document.getElementById('xl-opt-stock').value = 'ignore';
+
+		const warnBox = document.getElementById('xl-warnings-box');
+		const warns = (data.warnings || []).slice();
+		if (data.stats.missing_name > 0) {
+			warns.unshift(`${data.stats.missing_name} fila(s) nueva(s) sin nombre serán omitidas.`);
+		}
+		if (data.stats.below_cost > 0) {
+			warns.unshift(`Atención: ${data.stats.below_cost} fila(s) tienen Precio Detal menor al Costo.`);
+		}
+		if (warns.length) {
+			warnBox.innerHTML = warns.map(w => `<div>• ${esc(w)}</div>`).join('');
+			warnBox.style.display = 'block';
+		} else {
+			warnBox.style.display = 'none';
+		}
+
+		const tb = document.getElementById('xl-sample-tbody');
+		tb.innerHTML = (data.sample || []).map(r => `
+			<tr>
+				<td>${r.row}</td>
+				<td><span class="badge ${r.action === 'CREAR' ? 'badge-green' : (r.action === 'ACTUALIZAR' ? 'badge-blue' : 'badge-red')}">${esc(r.action)}</span></td>
+				<td><b>${esc(r.ref)}</b></td>
+				<td style="font-family:monospace;font-size:12px;">${esc(r.barcode)}</td>
+				<td>${esc(r.label)}</td>
+				<td>${esc(r.unit)}</td>
+				<td class="num">${r.iva}%</td>
+				<td class="num">${r.cost_ttc !== null ? cop(r.cost_ttc) : '—'}</td>
+				<td class="num">${r.detal > 0 ? cop(r.detal) : '—'}</td>
+				<td class="num">${r.mayorista > 0 ? cop(r.mayorista) : '—'}</td>
+				<td class="num">${r.stock !== null && r.stock !== undefined ? r.stock : '—'}</td>
+			</tr>
+		`).join('') || '<tr><td colspan="11" style="text-align:center;color:#71717a;padding:14px;">No se encontraron filas con datos.</td></tr>';
+
+		prevWrap.style.display = 'block';
+	} catch (e) {
+		errBox.textContent = 'Error de conexión al analizar el archivo.';
+		errBox.style.display = 'block';
+	} finally {
+		btn.disabled = false;
+		btn.textContent = '1. Analizar Archivo';
+	}
+}
+
+async function commitExcelImport() {
+	if (!excelImportToken) return;
+	const errBox = document.getElementById('xl-error');
+	const resBox = document.getElementById('xl-result-box');
+	const btn = document.getElementById('xl-commit-btn');
+
+	errBox.style.display = 'none';
+	const stockMode = document.getElementById('xl-opt-stock').value;
+	if (stockMode === 'set' && !confirm('Elegiste REEMPLAZAR el stock actual por el del Excel. ¿Deseas continuar? (Se creará respaldo SQL previo)')) {
+		return;
+	}
+
+	const fd = new FormData();
+	fd.append('action', 'commit_import');
+	fd.append('token', TOKEN);
+	fd.append('import_token', excelImportToken);
+	fd.append('create_new', document.getElementById('xl-opt-create').checked ? '1' : '0');
+	fd.append('update_existing', document.getElementById('xl-opt-update').checked ? '1' : '0');
+	fd.append('update_prices', document.getElementById('xl-opt-prices').checked ? '1' : '0');
+	fd.append('update_costs', document.getElementById('xl-opt-costs').checked ? '1' : '0');
+	fd.append('update_categories', document.getElementById('xl-opt-cats').checked ? '1' : '0');
+	fd.append('stock_mode', stockMode);
+
+	btn.disabled = true;
+	btn.textContent = 'Importando... (creando respaldo)';
+	try {
+		const res = await fetch('api_excel.php', { method: 'POST', body: fd });
+		const data = await res.json();
+		if (!data.ok) {
+			errBox.textContent = data.error || 'Error aplicando importación.';
+			errBox.style.display = 'block';
+			return;
+		}
+		excelImportToken = '';
+		document.getElementById('xl-preview-wrap').style.display = 'none';
+		document.getElementById('xl-file-input').value = '';
+
+		let html = `<b>Importación completada correctamente:</b><br>`
+			+ `• Productos nuevos creados: <b>${data.created}</b><br>`
+			+ `• Productos existentes actualizados: <b>${data.updated}</b><br>`
+			+ `• Ajustes de stock aplicados: <b>${data.stock_adjusted}</b><br>`
+			+ `• Filas sin cambios / omitidas: <b>${data.skipped}</b>`;
+		if (data.backup_file) {
+			html += `<br>• Respaldo de seguridad guardado: <code>${esc(data.backup_file)}</code>`;
+		}
+		if (data.warnings && data.warnings.length) {
+			html += `<br><div style="margin-top:6px;color:#92400e;font-size:12px;"><b>Avisos:</b><br>${data.warnings.slice(0, 8).map(w => '• ' + esc(w)).join('<br>')}</div>`;
+		}
+		if (data.errors && data.errors.length) {
+			html += `<br><div style="margin-top:6px;color:#b91c1c;font-size:12px;"><b>Errores (${data.errors.length}):</b><br>${data.errors.slice(0, 8).map(w => '• ' + esc(w)).join('<br>')}</div>`;
+		}
+		resBox.innerHTML = html;
+		resBox.style.display = 'block';
+
+		showToast(`Excel importado: ${data.created} creados, ${data.updated} actualizados.`);
+		await loadMeta();
+		await loadProducts(1);
+	} catch (e) {
+		errBox.textContent = 'Error de conexión durante la importación.';
+		errBox.style.display = 'block';
+	} finally {
+		btn.disabled = false;
+		btn.textContent = '2. Confirmar e Importar Inventario';
+	}
+}
+
+function copyLanUrl() {
+	const inp = document.getElementById('lan-pos-url');
+	if (!inp || !inp.value) return;
+	if (navigator.clipboard && navigator.clipboard.writeText) {
+		navigator.clipboard.writeText(inp.value).then(() => showToast('Dirección de red local copiada.')).catch(() => {});
+	} else {
+		inp.select();
+		document.execCommand('copy');
+		showToast('Dirección de red local copiada.');
+	}
 }
 
 document.getElementById('prod-q').addEventListener('input', () => {

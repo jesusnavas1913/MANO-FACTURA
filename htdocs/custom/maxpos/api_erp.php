@@ -30,7 +30,7 @@ $backupDir = DOL_DATA_ROOT.'/maxpos_backups';
 // Direct file download for backup
 if ($action === 'download_backup') {
 	$fname = basename((string) GETPOST('file', 'alphanohtml'));
-	if (!preg_match('/^backup_dolibarr_[0-9_]+\.sql$/', $fname)) {
+	if (!preg_match('/^backup_(dolibarr|auto|pre_import)_[0-9_]+\.sql$/', $fname)) {
 		http_response_code(400);
 		echo "Nombre de archivo inválido.";
 		exit;
@@ -714,15 +714,18 @@ if ($action === 'toggle_user') {
 if ($action === 'list_backups') {
 	if (!is_dir($backupDir)) @mkdir($backupDir, 0775, true);
 	$files = [];
-	foreach (glob($backupDir.'/backup_dolibarr_*.sql') ?: [] as $fp) {
+	foreach (glob($backupDir.'/backup_*.sql') ?: [] as $fp) {
+		$bn = basename($fp);
+		if (!preg_match('/^backup_(dolibarr|auto|pre_import)_[0-9_]+\.sql$/', $bn)) continue;
 		$files[] = [
-			'name' => basename($fp),
+			'name' => $bn,
 			'size_kb' => round(filesize($fp) / 1024, 1),
 			'date' => date('Y-m-d H:i:s', filemtime($fp)),
+			'mtime' => (int) filemtime($fp),
 		];
 	}
-	usort($files, function($a, $b) { return strcmp($b['name'], $a['name']); });
-	erp_json(['ok' => true, 'dir' => $backupDir, 'items' => array_slice($files, 0, 20)]);
+	usort($files, function($a, $b) { return ($b['mtime'] <=> $a['mtime']); });
+	erp_json(['ok' => true, 'dir' => $backupDir, 'items' => array_slice($files, 0, 25)]);
 }
 
 if ($action === 'run_backup') {

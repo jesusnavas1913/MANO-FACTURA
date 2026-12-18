@@ -1,9 +1,10 @@
 ﻿<#
 .SYNOPSIS
-    Inicia Apache y MariaDB de XAMPP para usar MANO-FACTURA localmente.
+    Inicia Apache y MariaDB de XAMPP para usar MANO-FACTURA localmente (100% offline y gratis).
 #>
 param(
-    [string]$XamppDir = "C:\xampp"
+    [string]$XamppDir = "C:\xampp",
+    [switch]$Silent
 )
 
 $myIni = Join-Path $XamppDir "mysql\bin\my.ini"
@@ -28,22 +29,37 @@ function Test-TcpPort([int]$Port) {
 }
 
 if (-not (Test-TcpPort $dbPort)) {
-    Write-Host "Iniciando MariaDB (puerto $dbPort)..." -ForegroundColor Cyan
+    if (-not $Silent) { Write-Host "Iniciando MariaDB (puerto $dbPort)..." -ForegroundColor Cyan }
     Start-Process -FilePath $mysqldExe -ArgumentList "--defaults-file=`"$myIni`" --standalone" -WorkingDirectory $XamppDir -WindowStyle Hidden
     Start-Sleep -Seconds 2
 } else {
-    Write-Host "MariaDB ya está corriendo en el puerto $dbPort." -ForegroundColor Green
+    if (-not $Silent) { Write-Host "MariaDB ya está corriendo en el puerto $dbPort." -ForegroundColor Green }
 }
 
 if (-not (Test-TcpPort 80)) {
-    Write-Host "Iniciando Apache (puerto 80)..." -ForegroundColor Cyan
+    if (-not $Silent) { Write-Host "Iniciando Apache (puerto 80)..." -ForegroundColor Cyan }
     Start-Process -FilePath $httpdExe -WorkingDirectory $XamppDir -WindowStyle Hidden
     Start-Sleep -Seconds 2
 } else {
-    Write-Host "Apache ya está corriendo en el puerto 80." -ForegroundColor Green
+    if (-not $Silent) { Write-Host "Apache ya está corriendo en el puerto 80." -ForegroundColor Green }
 }
 
-Write-Host ""
-Write-Host "Servicios activos:" -ForegroundColor Green
-Write-Host "  - Caja (TPV):      http://localhost/dolibarr/htdocs/takepos/index.php"
-Write-Host "  - Panel Admin ERP: http://localhost/dolibarr/htdocs/custom/maxpos/index.php"
+if (-not $Silent) {
+    $lanIp = $null
+    try {
+        $lanIp = (Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+            Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' -and $_.PrefixOrigin -ne 'WellKnown' } |
+            Select-Object -First 1 -ExpandProperty IPAddress)
+    } catch {}
+
+    Write-Host ""
+    Write-Host "Servicios activos (100% local, sin internet):" -ForegroundColor Green
+    Write-Host "  - Caja (TPV):      http://localhost/dolibarr/htdocs/takepos/index.php"
+    Write-Host "  - Panel Admin ERP: http://localhost/dolibarr/htdocs/custom/maxpos/index.php"
+    if ($lanIp) {
+        Write-Host ""
+        Write-Host "Acceso desde otros PCs / celulares en el mismo Wi-Fi:" -ForegroundColor Yellow
+        Write-Host "  - Caja (Red):      http://$lanIp/dolibarr/htdocs/takepos/index.php"
+        Write-Host "  - Admin (Red):     http://$lanIp/dolibarr/htdocs/custom/maxpos/index.php"
+    }
+}
