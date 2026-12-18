@@ -2088,7 +2088,7 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 	max-width: 560px;
 }
 .maxpos-dialog.receipt {
-	max-width: 520px;
+	max-width: 580px;
 }
 .maxpos-dialog-header {
 	background: #1f3b5c;
@@ -2305,20 +2305,22 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 	font-weight: 700;
 }
 .maxpos-receipt-frame-wrap {
-	background: #f1f5f9;
-	border: 1px solid #cbd5e1;
+	background: #cbd5e1;
+	border: 1px solid #94a3b8;
 	border-radius: 8px;
-	padding: 10px;
+	padding: 12px;
 	display: flex;
 	justify-content: center;
 }
 #maxpos-receipt-iframe {
-	width: 340px;
-	height: 410px;
+	width: 350px;
+	max-width: 100%;
+	height: 490px;
+	max-height: 62vh;
 	border: 1px solid #94a3b8;
-	background: #fff;
-	border-radius: 4px;
-	box-shadow: 0 2px 10px rgba(0,0,0,0.12);
+	background: #e2e8f0;
+	border-radius: 6px;
+	box-shadow: 0 4px 16px rgba(15,23,42,0.18);
 }
 .maxpos-dialog-actions {
 	margin-top: 14px;
