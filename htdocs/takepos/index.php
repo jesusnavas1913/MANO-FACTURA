@@ -2485,7 +2485,8 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 <div id="maxpos-floating-cajas">
 	<span id="maxpos-float-drag" class="maxpos-float-handle" title="Arrastra para mover donde quieras">⠿ Cajas activas:</span>
 	<div id="maxpos-floating-list" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;"></div>
-	<button type="button" class="maxpos-caja-add" onclick="MaxPosAddFloatingCaja()" title="Abrir otra caja flotante (F9)">➕ Nueva Caja</button>
+	<button type="button" class="maxpos-caja-add" onclick="MaxPosAddFloatingCaja()" title="Abrir otra caja flotante aquí mismo (F9)">➕ Nueva Caja</button>
+	<button type="button" class="maxpos-caja-add" style="background:#334155;border-color:#94a3b8;" onclick="MaxPosOpenNewBrowserTab()" title="Abrir una caja independiente en otra pestaña del navegador">↗️ Pestaña aparte</button>
 </div>
 
 <div id="maxpos-toast"></div>
@@ -3011,18 +3012,38 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 		var pl = String(targetPlace);
 		if (maxposOpenPlaces.indexOf(pl) === -1) maxposOpenPlaces.push(pl);
 		place = pl;
+		invoiceid = 0;
+		selectedline = 0;
 		MaxPosCloseModals();
 		MaxPosToggleEditMode(false);
 		$('#invoiceid').val('');
+		try {
+			if (window.history && window.history.replaceState) {
+				window.history.replaceState(null, '', 'index.php?place=' + encodeURIComponent(pl));
+			}
+		} catch (e) {}
 		var st = maxposSlotState[pl] || { price_level: 1 };
 		MaxPosRenderPriceListUI(st.price_level || 1);
 		MaxPosRenderFloatingCajas();
 		$('#poslines').load('invoice.php?place=' + encodeURIComponent(pl), function() {
 			MaxPosRefreshHoldBadge();
 			MaxPosBeep(true);
-			MaxPosShowToast('🛒 Activa: ' + MaxPosPlaceLabel(pl) + ' (' + (window.maxposActivePriceLevel === 2 ? 'Lista 2 MAYORISTA' : 'Lista 1 DETAL') + ')');
+			MaxPosShowToast('🛒 Activa: ' + MaxPosPlaceLabel(pl) + ' (' + (window.maxposActivePriceLevel === 2 ? 'Lista 2 MAYORISTA' : 'Lista 1 DETAL') + ') — Lector listo');
 			if (typeof ClearSearch === 'function') ClearSearch(false);
 		});
+	};
+
+	window.MaxPosOpenNewBrowserTab = function() {
+		var curPl = String(place || '0');
+		var nextIdx = 0;
+		// Pick first free slot that has no items and is not the current tab
+		while (nextIdx < 15) {
+			var cand = String(nextIdx);
+			var st = maxposSlotState[cand];
+			if (cand !== curPl && (!st || st.lines === 0)) break;
+			nextIdx++;
+		}
+		window.open('index.php?place=' + encodeURIComponent(String(nextIdx)), '_blank');
 	};
 
 	window.MaxPosAddFloatingCaja = function() {
@@ -3266,12 +3287,12 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 	}
 
 	function MaxPosAddProductToTicket(item) {
-		var curInvoiceId = $('#invoiceid').val() || 0;
-		var curSelectedLine = (typeof selectedline !== 'undefined' && selectedline) ? selectedline : 0;
+		// Always pass invoiceid=0 so invoice.php strictly binds to (PROV-POS1-{place}) of the active floating caja / browser tab
+		var activePlace = String(place || '0');
 		var qty = item.qty || 1;
 		MaxPosToggleEditMode(false);
 		MaxPosCloseModals();
-		$('#poslines').load('invoice.php?action=addline&token=<?php echo currentToken(); ?>&place=' + encodeURIComponent(place) + '&idproduct=' + encodeURIComponent(item.rowid) + '&selectedline=' + encodeURIComponent(curSelectedLine) + '&qty=' + encodeURIComponent(qty) + '&invoiceid=' + encodeURIComponent(curInvoiceId), function() {
+		$('#poslines').load('invoice.php?action=addline&token=<?php echo currentToken(); ?>&place=' + encodeURIComponent(activePlace) + '&idproduct=' + encodeURIComponent(item.rowid) + '&selectedline=0&qty=' + encodeURIComponent(qty) + '&invoiceid=0', function() {
 			if (typeof ClearSearch === 'function') {
 				ClearSearch(false);
 			}
@@ -4030,6 +4051,10 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 
 		MaxPosRenderFloatingCajas();
 		MaxPosRefreshHoldBadge();
+
+		window.addEventListener('focus', function() {
+			MaxPosRefreshHoldBadge();
+		});
 
 		// Permitir arrastrar la barra flotante de cajas si el usuario desea ubicarla en otro sitio
 		(function initFloatDrag() {
