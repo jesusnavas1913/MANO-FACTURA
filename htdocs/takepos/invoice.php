@@ -1633,6 +1633,18 @@ $(document).ready(function() {
 			selectedtext = $autoLast.find("td:first").html();
 		}
 	}
+	if (typeof window.MaxPosOnInvoiceLoaded === 'function') {
+		window.MaxPosOnInvoiceLoaded({
+			place: <?php echo json_encode((string) $place); ?>,
+			invoiceid: <?php echo (int) $invoice->id; ?>,
+			status: <?php echo (int) $invoice->statut; ?>,
+			lines: <?php echo is_array($invoice->lines) ? count($invoice->lines) : 0; ?>,
+			total_ttc: <?php echo round((float) $invoice->total_ttc, 2); ?>,
+			socid: <?php echo (int) ($soc->id > 0 ? $soc->id : 0); ?>,
+			soc_name: <?php echo json_encode((string) ($soc->name ?: 'Consumidor Final')); ?>,
+			price_level: <?php echo (int) ($soc->price_level > 0 ? $soc->price_level : 1); ?>
+		});
+	}
 <?php
 
 if ($action == "order" && !empty($order_receipt_printer1)) {
@@ -2266,11 +2278,21 @@ if ($placeid > 0) {
 			}
 			$htmlforlines = '';
 
+			$maxposLineIsKg = ((int) $line->fk_unit === 2) ? 1 : 0;
+			if (!$maxposLineIsKg && (int) $line->fk_product > 0) {
+				$rUnitMp = $db->query("SELECT fk_unit FROM ".MAIN_DB_PREFIX."product WHERE rowid=".((int) $line->fk_product)." LIMIT 1");
+				if ($rUnitMp && ($oUnitMp = $db->fetch_object($rUnitMp)) && (int) $oUnitMp->fk_unit === 2) {
+					$maxposLineIsKg = 1;
+				}
+			}
+			$maxposLineQty = (float) $line->qty;
+			$maxposLineUnitTtc = (abs($maxposLineQty) > 0.0001) ? round((float) $line->total_ttc / $maxposLineQty, 2) : round((float) $line->subprice * (1 + (float) $line->tva_tx / 100), 2);
+
 			$htmlforlines .= '<tr class="drag drop oddeven posinvoiceline';
 			if ($line->special_code == "4") {
 				$htmlforlines .= ' order';
 			}
-			$htmlforlines .= '" id="'.$line->id.'"';
+			$htmlforlines .= '" id="'.$line->id.'" data-is-kg="'.$maxposLineIsKg.'" data-unit-ttc="'.$maxposLineUnitTtc.'" data-qty="'.$maxposLineQty.'"';
 			if ($line->special_code == "4") {
 				$htmlforlines .= ' title="'.dol_escape_htmltag($langs->trans("AlreadyPrinted")).'"';
 			}

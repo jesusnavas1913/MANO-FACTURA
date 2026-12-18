@@ -2324,7 +2324,169 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 	font-weight: 600;
 	display: none;
 }
+/* Barra flotante de Ventas / Cajas simultáneas */
+#maxpos-floating-cajas {
+	position: fixed;
+	bottom: 48px;
+	left: 10px;
+	z-index: 955;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+	max-width: calc(100vw - 20px);
+	background: rgba(15, 23, 42, 0.92);
+	border: 1.5px solid #334155;
+	border-radius: 10px;
+	padding: 5px 8px;
+	box-shadow: 0 6px 20px rgba(0,0,0,0.38);
+	font-family: Arial, sans-serif;
+	backdrop-filter: blur(4px);
+}
+.maxpos-float-handle {
+	color: #94a3b8;
+	font-size: 11px;
+	font-weight: 800;
+	text-transform: uppercase;
+	letter-spacing: 0.4px;
+	padding: 0 4px;
+	cursor: move;
+	user-select: none;
+	white-space: nowrap;
+}
+.maxpos-caja-tab {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	background: #1e293b;
+	color: #e2e8f0;
+	border: 1.5px solid #475569;
+	border-radius: 7px;
+	padding: 5px 9px;
+	font-size: 12px;
+	font-weight: 700;
+	cursor: pointer;
+	transition: all 0.14s;
+	white-space: nowrap;
+}
+.maxpos-caja-tab:hover {
+	background: #334155;
+	border-color: #94a3b8;
+}
+.maxpos-caja-tab.has-items {
+	border-color: #f59e0b;
+	background: #292524;
+}
+.maxpos-caja-tab.active {
+	background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%);
+	border-color: #60a5fa;
+	color: #fff;
+	box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.45);
+}
+.maxpos-caja-tab.active.is-mayor {
+	background: linear-gradient(135deg, #15803d 0%, #166534 100%);
+	border-color: #4ade80;
+	box-shadow: 0 0 0 2px rgba(74, 222, 128, 0.45);
+}
+.maxpos-caja-lvl {
+	font-size: 10px;
+	font-weight: 900;
+	padding: 1px 5px;
+	border-radius: 4px;
+	background: #2563eb;
+	color: #fff;
+}
+.maxpos-caja-lvl.l2 {
+	background: #16a34a;
+}
+.maxpos-caja-tot {
+	font-size: 12px;
+	font-weight: 900;
+	color: #fde047;
+}
+.maxpos-caja-empty {
+	font-size: 11px;
+	color: #94a3b8;
+	font-weight: 600;
+}
+.maxpos-caja-close {
+	margin-left: 2px;
+	color: #fca5a5;
+	font-weight: 900;
+	font-size: 12px;
+	padding: 0 3px;
+	border-radius: 3px;
+}
+.maxpos-caja-close:hover {
+	background: #dc2626;
+	color: #fff;
+}
+.maxpos-caja-add {
+	background: #0f766e;
+	color: #fff;
+	border: 1.5px solid #2dd4bf;
+	border-radius: 7px;
+	padding: 5px 9px;
+	font-size: 12px;
+	font-weight: 800;
+	cursor: pointer;
+	white-space: nowrap;
+}
+.maxpos-caja-add:hover {
+	background: #115e59;
+}
+/* F5 selector Gramos vs Unidades + vista previa */
+.maxpos-wmode-bar {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 6px;
+	margin-bottom: 10px;
+}
+.maxpos-wmode-btn {
+	border: 2px solid #cbd5e1;
+	background: #f8fafc;
+	color: #334155;
+	border-radius: 7px;
+	padding: 7px 8px;
+	font-size: 12.5px;
+	font-weight: 800;
+	cursor: pointer;
+	text-align: center;
+}
+.maxpos-wmode-btn.active-g {
+	border-color: #16a34a;
+	background: #dcfce7;
+	color: #14532d;
+}
+.maxpos-wmode-btn.active-u {
+	border-color: #2563eb;
+	background: #dbeafe;
+	color: #1e3a8a;
+}
+.maxpos-wpreview {
+	background: #ecfdf5;
+	border: 1.5px solid #34d399;
+	color: #065f46;
+	border-radius: 7px;
+	padding: 8px 12px;
+	font-size: 15px;
+	font-weight: 900;
+	text-align: center;
+	margin-bottom: 10px;
+}
+.maxpos-wpreview.unit-mode {
+	background: #eff6ff;
+	border-color: #60a5fa;
+	color: #1e3a8a;
+}
 </style>
+
+<!-- Barra Flotante de Ventas / Cajas Simultáneas (1 clic para cambiar y facturar cada una) -->
+<div id="maxpos-floating-cajas">
+	<span id="maxpos-float-drag" class="maxpos-float-handle" title="Arrastra para mover donde quieras">⠿ Cajas activas:</span>
+	<div id="maxpos-floating-list" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;"></div>
+	<button type="button" class="maxpos-caja-add" onclick="MaxPosAddFloatingCaja()" title="Abrir otra caja flotante (F9)">➕ Nueva Caja</button>
+</div>
 
 <div id="maxpos-toast"></div>
 
@@ -2349,7 +2511,7 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 	<button type="button" class="maxpos-pill scale-btn" onclick="MaxPosOpenScale()"><kbd>F8</kbd>Báscula</button>
 	<button type="button" class="maxpos-pill" onclick="MaxPosOpenPrice()"><kbd>F7</kbd>Precio</button>
 	<button type="button" id="maxpos-edit-toggle-btn" class="maxpos-pill edit-btn" onclick="MaxPosToggleEditMode()"><kbd>F4</kbd>Editar</button>
-	<button type="button" id="maxpos-hold-btn" class="maxpos-pill hold-btn" onclick="MaxPosOpenHoldModal()"><kbd>F9</kbd>Espera<span id="maxpos-hold-count" class="maxpos-hold-badge" style="display:none;">0</span></button>
+	<button type="button" id="maxpos-hold-btn" class="maxpos-pill hold-btn" onclick="MaxPosAddFloatingCaja()"><kbd>F9</kbd>➕ Nueva Caja</button>
 	<button type="button" class="maxpos-pill pay-btn" onclick="MaxPosHandlePayOrPrint()"><kbd>Intro / Av Pág</kbd>Cobrar</button>
 	<?php if ($user->admin || $user->hasRight('produit', 'creer')) { ?>
 	<a class="maxpos-pill" style="background:#334155;border-color:#64748b;text-decoration:none;" href="<?php echo DOL_URL_ROOT; ?>/custom/maxpos/index.php" target="_blank">⚙️ Admin</a>
@@ -2390,41 +2552,53 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 	</div>
 </div>
 
-<!-- Modal F5: Cantidad / Peso Manual -->
+<!-- Modal F5: Peso en Gramos (2000 = 2 kg) o Cantidad Manual -->
 <div id="MaxPosWeightModal" class="maxpos-overlay" role="dialog" aria-modal="true">
-	<div class="maxpos-dialog compact">
+	<div class="maxpos-dialog compact" style="max-width:500px;">
 		<div class="maxpos-dialog-header">
-			<span>🔢 Cantidad / Peso manual (F5)</span>
+			<span>⚖️ Peso (Gramos ➜ kg) / Cantidad (F5)</span>
 			<button type="button" class="maxpos-dialog-close" onclick="MaxPosCloseModals()">&times;</button>
 		</div>
 		<div class="maxpos-dialog-body">
 			<div id="maxpos-weight-prod" class="maxpos-prod-badge"></div>
-			<input type="text" id="maxpos-weight-input" class="maxpos-input" inputmode="decimal" placeholder="Ej: 5 (unidades) o 1.250 (kg)" autocomplete="off">
-			<div style="font-size:11.5px;font-weight:700;color:#475569;margin-bottom:4px;">Unidades rápidas:</div>
-			<div class="maxpos-quick-weights">
-				<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyWeightValue('1')">1</button>
-				<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyWeightValue('2')">2</button>
-				<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyWeightValue('3')">3</button>
-				<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyWeightValue('4')">4</button>
-				<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyWeightValue('5')">5</button>
-				<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyWeightValue('6')">6</button>
-				<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyWeightValue('10')">10</button>
-				<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyWeightValue('12')">12</button>
-				<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyWeightValue('24')">24</button>
+			<div class="maxpos-wmode-bar">
+				<button type="button" id="maxpos-wm-grams" class="maxpos-wmode-btn active-g" onclick="MaxPosSetWeightMode('grams')">⚖️ Gramos (ej: 2000 = 2 kg)</button>
+				<button type="button" id="maxpos-wm-units" class="maxpos-wmode-btn" onclick="MaxPosSetWeightMode('units')">📦 Unidades / kg directos</button>
 			</div>
-			<div style="font-size:11.5px;font-weight:700;color:#475569;margin-bottom:4px;">Pesos rápidos (kg):</div>
-			<div class="maxpos-quick-weights">
-				<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyWeightValue('0.25')">0.25 kg</button>
-				<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyWeightValue('0.5')">0.5 kg</button>
-				<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyWeightValue('0.75')">0.75 kg</button>
-				<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyWeightValue('1.5')">1.5 kg</button>
-				<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyWeightValue('2.5')">2.5 kg</button>
+			<input type="text" id="maxpos-weight-input" class="maxpos-input" inputmode="decimal" placeholder="Ej: 2000 (son 2 kg), 500 (0.5 kg) o 1.5" autocomplete="off">
+			<div id="maxpos-weight-preview" class="maxpos-wpreview">Escribe el peso en gramos (ej: 2000 ➜ 2.000 kg)</div>
+			<div id="maxpos-quick-grams-wrap">
+				<div style="font-size:11.5px;font-weight:700;color:#166534;margin-bottom:4px;">Pesos rápidos en gramos (se convierten a kg):</div>
+				<div class="maxpos-quick-weights">
+					<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyExactQty(0.25)">250 g (0.25 kg)</button>
+					<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyExactQty(0.5)">500 g (0.5 kg)</button>
+					<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyExactQty(0.75)">750 g</button>
+					<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyExactQty(1)">1000 g (1 kg)</button>
+					<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyExactQty(1.5)">1500 g (1.5 kg)</button>
+					<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyExactQty(2)">2000 g (2 kg)</button>
+					<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyExactQty(2.5)">2500 g (2.5 kg)</button>
+					<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyExactQty(3)">3000 g (3 kg)</button>
+				</div>
+			</div>
+			<div id="maxpos-quick-units-wrap">
+				<div style="font-size:11.5px;font-weight:700;color:#1e3a8a;margin-bottom:4px;">Unidades rápidas:</div>
+				<div class="maxpos-quick-weights">
+					<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyExactQty(1)">1</button>
+					<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyExactQty(2)">2</button>
+					<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyExactQty(3)">3</button>
+					<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyExactQty(4)">4</button>
+					<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyExactQty(5)">5</button>
+					<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyExactQty(6)">6</button>
+					<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyExactQty(10)">10</button>
+					<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyExactQty(12)">12</button>
+					<button type="button" class="maxpos-quick-btn" onclick="MaxPosApplyExactQty(24)">24</button>
+				</div>
 			</div>
 			<div id="maxpos-weight-error" class="maxpos-error"></div>
-			<div class="maxpos-hint">Escribe la cantidad o el peso y presiona <b>Enter</b>. Para báscula electrónica usa <b>F8</b>.</div>
+			<div class="maxpos-hint">En <b>Gramos</b>: <code>2000</code> = <b>2.000 kg</b>, <code>500</code> = <b>0.500 kg</b>, <code>1.5</code> = <b>1.500 kg</b>. También puedes escribir <code>2000g</code> en cualquier modo.</div>
 			<div class="maxpos-dialog-actions">
 				<button type="button" class="maxpos-btn-cancel" onclick="MaxPosCloseModals()">Cancelar (Esc)</button>
-				<button type="button" class="maxpos-btn-primary" onclick="MaxPosSubmitWeight()">Aplicar cantidad / peso (Enter)</button>
+				<button type="button" class="maxpos-btn-primary" onclick="MaxPosSubmitWeight()">Aplicar al ticket (Enter)</button>
 			</div>
 		</div>
 	</div>
@@ -2728,7 +2902,80 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 		});
 	};
 
-	/* ===== Ventas en Espera / Parquear Ticket (F9) ===== */
+	/* ===== Cajas / Ventas Flotantes Simultáneas (1 clic para cambiar y facturar cada una) ===== */
+	var maxposOpenPlaces = ['0', '1', '2']; // 3 cajas iniciales siempre visibles (Caja 1, Caja 2, Caja 3)
+	var maxposSlotState = {}; // place -> { lines, total_ttc, price_level, customer }
+	var maxposWeightMode = 'grams'; // 'grams' | 'units'
+	var maxposWeightTargetLine = null;
+
+	function MaxPosPlaceLabel(pl) {
+		var idx = parseInt(pl, 10);
+		if (!isNaN(idx)) return 'Caja ' + (idx + 1);
+		return 'Caja ' + pl;
+	}
+
+	window.MaxPosRenderFloatingCajas = function() {
+		var $list = $('#maxpos-floating-list');
+		if (!$list.length) return;
+		var curP = String(place || '0');
+		if (maxposOpenPlaces.indexOf(curP) === -1) {
+			maxposOpenPlaces.push(curP);
+		}
+		// Sort numerically
+		maxposOpenPlaces.sort(function(a, b) { return (parseInt(a, 10) || 0) - (parseInt(b, 10) || 0); });
+
+		var html = '';
+		for (var i = 0; i < maxposOpenPlaces.length; i++) {
+			var pl = String(maxposOpenPlaces[i]);
+			var st = maxposSlotState[pl] || { lines: 0, total_ttc: 0, price_level: 1, customer: 'Consumidor Final' };
+			var isActive = (pl === curP);
+			var hasItems = (st.lines > 0);
+			var isL2 = (st.price_level === 2);
+			var cls = 'maxpos-caja-tab' + (isActive ? ' active' : '') + (hasItems ? ' has-items' : '') + (isL2 ? ' is-mayor' : '');
+			var numShortcut = (i < 9) ? 'Alt+' + (i + 1) : '';
+			var infoHtml = hasItems
+				? '<span class="maxpos-caja-tot">' + MaxPosFormatCOP(st.total_ttc) + '</span> <span style="font-size:11px;opacity:0.9;">(' + st.lines + ')</span>'
+				: '<span class="maxpos-caja-empty">Libre</span>';
+			var closeBtn = (!hasItems && !isActive && parseInt(pl, 10) >= 3)
+				? '<span class="maxpos-caja-close" title="Cerrar pestaña vacía" onclick="event.stopPropagation();MaxPosCloseFloatingCaja(\'' + MaxPosEscapeHtml(pl) + '\')">&times;</span>'
+				: '';
+
+			html += '<button type="button" class="' + cls + '" onclick="MaxPosSwitchFloatingCaja(\'' + MaxPosEscapeHtml(pl) + '\')" title="' + MaxPosEscapeHtml(MaxPosPlaceLabel(pl) + ' (' + numShortcut + ') — ' + (st.customer || '')) + '">'
+				+ '<span>🛒 ' + MaxPosEscapeHtml(MaxPosPlaceLabel(pl)) + '</span>'
+				+ '<span class="maxpos-caja-lvl ' + (isL2 ? 'l2' : '') + '">' + (isL2 ? 'L2' : 'L1') + '</span>'
+				+ infoHtml
+				+ closeBtn
+				+ '</button>';
+		}
+		$list.html(html);
+	};
+
+	window.MaxPosOnInvoiceLoaded = function(info) {
+		if (!info) return;
+		var pl = String(info.place != null ? info.place : (place || '0'));
+		if (maxposOpenPlaces.indexOf(pl) === -1) {
+			maxposOpenPlaces.push(pl);
+		}
+		var isDraft = (parseInt(info.status, 10) === 0);
+		maxposSlotState[pl] = {
+			lines: isDraft ? (parseInt(info.lines, 10) || 0) : 0,
+			total_ttc: isDraft ? (parseFloat(info.total_ttc) || 0) : 0,
+			price_level: parseInt(info.price_level, 10) === 2 ? 2 : 1,
+			customer: info.soc_name || 'Consumidor Final'
+		};
+		if (pl === String(place || '0')) {
+			MaxPosRenderPriceListUI(maxposSlotState[pl].price_level);
+			if (info.socid) {
+				$('#thirdpartyid').val(info.socid);
+				$('#idcustomer').val(info.socid);
+			}
+			if (info.soc_name && $('#customer').length) {
+				$('#customer').text(info.soc_name);
+			}
+		}
+		MaxPosRenderFloatingCajas();
+	};
+
 	window.MaxPosRefreshHoldBadge = function() {
 		$.getJSON('<?php echo DOL_URL_ROOT; ?>/custom/maxpos/api.php', {
 			action: 'list_parked_tickets',
@@ -2736,91 +2983,76 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 		}, function(res) {
 			if (!res || !res.ok) return;
 			var items = res.items || [];
-			var others = items.filter(function(x) { return String(x.place) !== String(place || '0'); });
-			var $b = $('#maxpos-hold-count');
-			if (others.length > 0) {
-				$b.text(others.length).show();
-			} else {
-				$b.hide();
-			}
-		});
-	};
-
-	window.MaxPosOpenHoldModal = function() {
-		MaxPosCloseModals();
-		$('#maxpos-current-place-lbl').text('Ticket #' + (place || '0'));
-		$('#MaxPosHoldModal').addClass('open');
-		$.getJSON('<?php echo DOL_URL_ROOT; ?>/custom/maxpos/api.php', {
-			action: 'list_parked_tickets',
-			token: '<?php echo currentToken(); ?>'
-		}, function(res) {
-			var $tb = $('#maxpos-hold-tbody').empty();
-			var items = (res && res.ok && res.items) ? res.items : [];
-			if (!items.length) {
-				$tb.append('<tr><td colspan="5" style="text-align:center;color:#64748b;padding:16px;">No hay ventas en espera.</td></tr>');
-				return;
-			}
+			var seen = {};
 			for (var i = 0; i < items.length; i++) {
 				var it = items[i];
-				var isCur = (String(it.place) === String(place || '0'));
-				var lvlBadge = it.price_level === 2 ? '<span style="color:#15803d;font-weight:800;">L2 May.</span>' : '<span style="color:#1d4ed8;font-weight:800;">L1 Detal</span>';
-				$tb.append(
-					'<tr>' +
-					'<td><b>#' + MaxPosEscapeHtml(it.place) + '</b> <small style="color:#64748b;">' + MaxPosEscapeHtml(it.time) + '</small></td>' +
-					'<td>' + MaxPosEscapeHtml(it.customer) + ' · ' + lvlBadge + '</td>' +
-					'<td style="text-align:right;">' + it.lines + '</td>' +
-					'<td style="text-align:right;font-weight:800;">' + MaxPosFormatCOP(it.total_ttc) + '</td>' +
-					'<td style="text-align:right;">' +
-						(isCur ? '<span style="color:#7c3aed;font-weight:800;">En pantalla</span>' : '<button type="button" class="maxpos-mini-btn" style="background:#15803d;" onclick="MaxPosResumeTicket(\'' + MaxPosEscapeHtml(it.place) + '\', ' + it.price_level + ')">▶️ Retomar</button>') +
-					'</td></tr>'
-				);
+				var pl = String(it.place);
+				seen[pl] = true;
+				if (maxposOpenPlaces.indexOf(pl) === -1) maxposOpenPlaces.push(pl);
+				maxposSlotState[pl] = {
+					lines: parseInt(it.lines, 10) || 0,
+					total_ttc: parseFloat(it.total_ttc) || 0,
+					price_level: parseInt(it.price_level, 10) === 2 ? 2 : 1,
+					customer: it.customer || 'Consumidor Final'
+				};
 			}
+			// Clear stale slots that are no longer open drafts in DB
+			for (var k in maxposSlotState) {
+				if (Object.prototype.hasOwnProperty.call(maxposSlotState, k) && !seen[k]) {
+					maxposSlotState[k].lines = 0;
+					maxposSlotState[k].total_ttc = 0;
+				}
+			}
+			MaxPosRenderFloatingCajas();
 		});
 	};
 
-	window.MaxPosParkCurrentSale = function() {
-		if ($('.posinvoiceline').length === 0) {
-			MaxPosShowToast('El ticket actual está vacío; no hace falta parquearlo.');
-			return;
-		}
-		$.getJSON('<?php echo DOL_URL_ROOT; ?>/custom/maxpos/api.php', {
-			action: 'list_parked_tickets',
-			token: '<?php echo currentToken(); ?>'
-		}, function(res) {
-			var used = {};
-			if (res && res.ok && res.items) {
-				res.items.forEach(function(it) { used[String(it.place)] = true; });
-			}
-			used[String(place || '0')] = true;
-			var nextPlace = '1';
-			for (var n = 0; n <= 20; n++) {
-				if (!used[String(n)]) { nextPlace = String(n); break; }
-			}
-			var prevPlace = String(place || '0');
-			place = nextPlace;
-			MaxPosCloseModals();
-			MaxPosToggleEditMode(false);
-			$('#invoiceid').val('');
-			MaxPosRenderPriceListUI(1);
-			$('#poslines').load('invoice.php?place=' + encodeURIComponent(place), function() {
-				MaxPosRefreshHoldBadge();
-				MaxPosShowToast('⏸️ Ticket #' + prevPlace + ' guardado en espera. Nuevo ticket #' + place + ' listo.');
-				if (typeof ClearSearch === 'function') ClearSearch(false);
-			});
-		});
-	};
-
-	window.MaxPosResumeTicket = function(targetPlace, targetLevel) {
-		place = String(targetPlace);
+	window.MaxPosSwitchFloatingCaja = function(targetPlace) {
+		var pl = String(targetPlace);
+		if (maxposOpenPlaces.indexOf(pl) === -1) maxposOpenPlaces.push(pl);
+		place = pl;
 		MaxPosCloseModals();
 		MaxPosToggleEditMode(false);
 		$('#invoiceid').val('');
-		MaxPosRenderPriceListUI(targetLevel || 1);
-		$('#poslines').load('invoice.php?place=' + encodeURIComponent(place), function() {
+		var st = maxposSlotState[pl] || { price_level: 1 };
+		MaxPosRenderPriceListUI(st.price_level || 1);
+		MaxPosRenderFloatingCajas();
+		$('#poslines').load('invoice.php?place=' + encodeURIComponent(pl), function() {
 			MaxPosRefreshHoldBadge();
-			MaxPosShowToast('▶️ Ticket #' + place + ' retomado en caja.');
-			if (typeof setFocusOnSearchField === 'function') setFocusOnSearchField();
+			MaxPosBeep(true);
+			MaxPosShowToast('🛒 Activa: ' + MaxPosPlaceLabel(pl) + ' (' + (window.maxposActivePriceLevel === 2 ? 'Lista 2 MAYORISTA' : 'Lista 1 DETAL') + ')');
+			if (typeof ClearSearch === 'function') ClearSearch(false);
 		});
+	};
+
+	window.MaxPosAddFloatingCaja = function() {
+		var nextIdx = 0;
+		while (maxposOpenPlaces.indexOf(String(nextIdx)) !== -1 && nextIdx < 15) {
+			nextIdx++;
+		}
+		var newPl = String(nextIdx);
+		maxposOpenPlaces.push(newPl);
+		maxposSlotState[newPl] = { lines: 0, total_ttc: 0, price_level: 1, customer: 'Consumidor Final' };
+		MaxPosSwitchFloatingCaja(newPl);
+	};
+
+	window.MaxPosCloseFloatingCaja = function(pl) {
+		var idx = maxposOpenPlaces.indexOf(String(pl));
+		if (idx !== -1) maxposOpenPlaces.splice(idx, 1);
+		delete maxposSlotState[String(pl)];
+		MaxPosRenderFloatingCajas();
+	};
+
+	window.MaxPosOpenHoldModal = function() {
+		MaxPosAddFloatingCaja();
+	};
+
+	window.MaxPosParkCurrentSale = function() {
+		MaxPosAddFloatingCaja();
+	};
+
+	window.MaxPosResumeTicket = function(targetPlace) {
+		MaxPosSwitchFloatingCaja(targetPlace);
 	};
 
 	// Estado de Cobro y Ticket
@@ -2970,7 +3202,10 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 		return {
 			id: lineId,
 			label: label || ('Línea #' + lineId),
-			isEditMode: !!window.maxposEditMode
+			isEditMode: !!window.maxposEditMode,
+			isKg: parseInt($target.attr('data-is-kg'), 10) === 1,
+			unitTtc: parseFloat($target.attr('data-unit-ttc')) || 0,
+			qty: parseFloat($target.attr('data-qty')) || 1
 		};
 	}
 
@@ -3052,10 +3287,78 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 		MaxPosRunSearch($inp.val());
 	};
 
-	/* ===== F5: Peso / Cantidad Manual ===== */
+	/* ===== F5: Peso en Gramos (2000 = 2 kg) y Cantidad Manual ===== */
+	function MaxPosParseF5Quantity(rawStr, mode) {
+		var s = String(rawStr || '').trim().toLowerCase();
+		if (!s) return { valid: false, qty: 0, text: '' };
+		var hasKgSuffix = /(kg|k)$/.test(s);
+		var hasGramSuffix = !hasKgSuffix && /(gr|g)$/.test(s);
+		var numStr = s.replace(/[^0-9.,]/g, '');
+		if (!numStr) return { valid: false, qty: 0, text: '' };
+
+		var hasDecimal = /[.,]/.test(numStr);
+		var val = parseFloat(numStr.replace(',', '.'));
+		if (isNaN(val) || val <= 0) return { valid: false, qty: 0, text: '' };
+
+		// Explicit suffix always wins
+		if (hasKgSuffix) {
+			return { valid: true, qty: Math.round(val * 1000) / 1000, isGrams: false, text: val.toFixed(3) + ' kg' };
+		}
+		if (hasGramSuffix) {
+			var kgExp = Math.round((val / 1000.0) * 1000) / 1000;
+			return { valid: true, qty: kgExp, isGrams: true, grams: val, text: Math.round(val).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' g  ➜  ' + kgExp.toFixed(3) + ' kg' };
+		}
+
+		if (mode === 'grams') {
+			// In Gramos mode: integers (e.g. 2000, 500, 250, 1250) convert g -> kg!
+			// If user explicitly types a small decimal like 1.5 or 0.75 (< 50), keep it as kg directly.
+			if (hasDecimal && val < 50) {
+				var kgDir = Math.round(val * 1000) / 1000;
+				return { valid: true, qty: kgDir, isGrams: false, text: kgDir.toFixed(3) + ' kg' };
+			}
+			var kg = Math.round((val / 1000.0) * 1000) / 1000;
+			return { valid: true, qty: kg, isGrams: true, grams: val, text: Math.round(val).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' g  ➜  ' + kg.toFixed(3) + ' kg' };
+		}
+
+		// Units / direct mode
+		return { valid: true, qty: Math.round(val * 1000) / 1000, isGrams: false, text: val + ' und' };
+	}
+
+	window.MaxPosSetWeightMode = function(mode) {
+		maxposWeightMode = (mode === 'units') ? 'units' : 'grams';
+		var isG = (maxposWeightMode === 'grams');
+		$('#maxpos-wm-grams').toggleClass('active-g', isG);
+		$('#maxpos-wm-units').toggleClass('active-u', !isG);
+		$('#maxpos-quick-grams-wrap').toggle(isG);
+		$('#maxpos-quick-units-wrap').toggle(!isG);
+		$('#maxpos-weight-input').attr('placeholder', isG ? 'Peso en gramos: ej. 2000 (= 2 kg), 500 (= 0.5 kg)...' : 'Cantidad en unidades: ej. 2, 5, 12...');
+		MaxPosUpdateWeightPreview();
+		$('#maxpos-weight-input').focus();
+	};
+
+	window.MaxPosUpdateWeightPreview = function() {
+		var $prev = $('#maxpos-weight-preview');
+		var isG = (maxposWeightMode === 'grams');
+		$prev.toggleClass('unit-mode', !isG);
+		var raw = ($('#maxpos-weight-input').val() || '').trim();
+		if (!raw) {
+			$prev.text(isG ? '⚖️ Escribe gramos: 2000 ➜ 2.000 kg · 500 ➜ 0.500 kg' : '📦 Escribe la cantidad de unidades (ej: 5)');
+			return;
+		}
+		var parsed = MaxPosParseF5Quantity(raw, maxposWeightMode);
+		if (!parsed.valid) {
+			$prev.text('⚠️ Valor no válido');
+			return;
+		}
+		var unitP = (maxposWeightTargetLine && maxposWeightTargetLine.unitTtc > 0) ? maxposWeightTargetLine.unitTtc : 0;
+		var subTxt = unitP > 0 ? ('  ·  Total: ' + MaxPosFormatCOP(parsed.qty * unitP)) : '';
+		$prev.text((isG || parsed.isGrams ? '⚖️ ' : '📦 ') + parsed.text + subTxt);
+	};
+
 	window.MaxPosOpenWeight = function() {
 		MaxPosCloseModals();
 		var line = MaxPosGetTargetLine();
+		maxposWeightTargetLine = line;
 		$('#MaxPosWeightModal').addClass('open');
 		var $badge = $('#maxpos-weight-prod').removeClass('editing');
 		if (!line) {
@@ -3064,35 +3367,46 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 			$('#maxpos-weight-input').val('').prop('disabled', true);
 			return;
 		}
+		var unitHint = line.unitTtc > 0 ? (' — ' + MaxPosFormatCOP(line.unitTtc) + (line.isKg ? ' / kg' : ' / und')) : '';
 		if (line.isEditMode) {
-			$badge.addClass('editing').text('✏️ EDITANDO: ' + line.label);
+			$badge.addClass('editing').text('✏️ EDITANDO: ' + line.label + unitHint);
 		} else {
-			$badge.text('Último producto: ' + line.label);
+			$badge.text('Último producto: ' + line.label + unitHint);
 		}
 		$('#maxpos-weight-error').hide();
-		$('#maxpos-weight-input').prop('disabled', false).val('').focus();
+		$('#maxpos-weight-input').prop('disabled', false).val('');
+		// Auto-select Gramos mode for weighed (kg) items, Units mode for regular items
+		MaxPosSetWeightMode(line.isKg ? 'grams' : 'units');
+		setTimeout(function() { $('#maxpos-weight-input').focus(); }, 30);
 	};
 
-	window.MaxPosApplyWeightValue = function(val) {
-		$('#maxpos-weight-input').val(val);
-		window.MaxPosSubmitWeight();
-	};
-
-	window.MaxPosSubmitWeight = function() {
-		var line = MaxPosGetTargetLine();
+	window.MaxPosApplyExactQty = function(qtyNum) {
+		var line = maxposWeightTargetLine || MaxPosGetTargetLine();
 		if (!line) return;
-		var raw = ($('#maxpos-weight-input').val() || '').trim().replace(',', '.');
-		var num = parseFloat(raw);
-		if (isNaN(num) || num <= 0) {
-			$('#maxpos-weight-error').text('Ingresa un peso o cantidad válido mayor que 0 (ej: 1.25).').show();
-			$('#maxpos-weight-input').focus().select();
-			return;
-		}
+		var num = parseFloat(qtyNum);
+		if (isNaN(num) || num <= 0) return;
 		MaxPosCloseModals();
 		$('#poslines').load('invoice.php?action=updateqty&token=<?php echo currentToken(); ?>&place=' + encodeURIComponent(place) + '&idline=' + encodeURIComponent(line.id) + '&number=' + encodeURIComponent(num), function() {
 			editnumber = '';
+			MaxPosBeep(true);
 			if (typeof setFocusOnSearchField === 'function') setFocusOnSearchField();
 		});
+	};
+
+	window.MaxPosApplyWeightValue = function(val) {
+		window.MaxPosApplyExactQty(parseFloat(val));
+	};
+
+	window.MaxPosSubmitWeight = function() {
+		var line = maxposWeightTargetLine || MaxPosGetTargetLine();
+		if (!line) return;
+		var parsed = MaxPosParseF5Quantity($('#maxpos-weight-input').val(), maxposWeightMode);
+		if (!parsed.valid || parsed.qty <= 0) {
+			$('#maxpos-weight-error').text(maxposWeightMode === 'grams' ? 'Ingresa un peso válido en gramos (ej: 2000 para 2 kg, 500 para 0.5 kg).' : 'Ingresa una cantidad válida mayor que 0 (ej: 5).').show();
+			$('#maxpos-weight-input').focus().select();
+			return;
+		}
+		window.MaxPosApplyExactQty(parsed.qty);
 	};
 
 	/* ===== F8: Peso Electrónico (Báscula Serial COM/USB + HID) ===== */
@@ -3639,11 +3953,13 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 		if (maxposLastReceiptPaid) {
 			maxposLastReceiptPaid = false;
 			MaxPosToggleEditMode(false);
-			place = '0';
+			var curPl = String(place || '0');
+			maxposSlotState[curPl] = { lines: 0, total_ttc: 0, price_level: 1, customer: 'Consumidor Final' };
 			$('#invoiceid').val('');
 			$('#idcustomer').val('');
 			MaxPosRenderPriceListUI(1);
-			$('#poslines').load('invoice.php?place=0', function() {
+			MaxPosRenderFloatingCajas();
+			$('#poslines').load('invoice.php?place=' + encodeURIComponent(curPl), function() {
 				MaxPosRefreshHoldBadge();
 				if (typeof ClearSearch === 'function') ClearSearch(true);
 				if (typeof setFocusOnSearchField === 'function') setFocusOnSearchField();
@@ -3712,7 +4028,37 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 			}
 		});
 
+		MaxPosRenderFloatingCajas();
 		MaxPosRefreshHoldBadge();
+
+		// Permitir arrastrar la barra flotante de cajas si el usuario desea ubicarla en otro sitio
+		(function initFloatDrag() {
+			var box = document.getElementById('maxpos-floating-cajas');
+			var handle = document.getElementById('maxpos-float-drag');
+			if (!box || !handle) return;
+			var dragging = false, sx = 0, sy = 0, bx = 0, by = 0;
+			handle.addEventListener('mousedown', function(ev) {
+				dragging = true;
+				var r = box.getBoundingClientRect();
+				sx = ev.clientX; sy = ev.clientY; bx = r.left; by = r.top;
+				box.style.bottom = 'auto';
+				box.style.left = bx + 'px';
+				box.style.top = by + 'px';
+				ev.preventDefault();
+			});
+			window.addEventListener('mousemove', function(ev) {
+				if (!dragging) return;
+				var nx = Math.max(4, Math.min(window.innerWidth - 120, bx + (ev.clientX - sx)));
+				var ny = Math.max(4, Math.min(window.innerHeight - 50, by + (ev.clientY - sy)));
+				box.style.left = nx + 'px';
+				box.style.top = ny + 'px';
+			});
+			window.addEventListener('mouseup', function() { dragging = false; });
+		})();
+
+		$('#maxpos-weight-input').on('input', function() {
+			MaxPosUpdateWeightPreview();
+		});
 
 		$('#maxpos-weight-input').on('keydown', function(e) {
 			if (e.key === 'Enter') {
@@ -3846,6 +4192,14 @@ body.maxpos-edit-mode .posinvoiceline.selected {
 					return;
 				}
 			}
+		}
+
+		if (e.altKey && !e.ctrlKey && !e.metaKey && e.key >= '1' && e.key <= '9') {
+			var slotIdx = parseInt(e.key, 10) - 1;
+			e.preventDefault();
+			e.stopPropagation();
+			MaxPosSwitchFloatingCaja(String(slotIdx));
+			return;
 		}
 
 		if (e.key === 'F2' || e.keyCode === 113) {
