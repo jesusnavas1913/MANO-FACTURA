@@ -3068,8 +3068,9 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 				</div>
 			</div>
 			<div id="maxpos-weight-error" class="maxpos-error"></div>
-			<div class="maxpos-hint">En <b>Gramos</b>: <code>2000</code> = <b>2.000 kg</b>, <code>500</code> = <b>0.500 kg</b>, <code>1.5</code> = <b>1.500 kg</b>. También puedes escribir <code>2000g</code> en cualquier modo.</div>
+			<div class="maxpos-hint">En <b>Gramos</b>: <code>2000</code> = <b>2.000 kg</b>, <code>500</code> = <b>0.500 kg</b>, <code>1.5</code> = <b>1.500 kg</b>. Si presionas <b>Enter vacío</b> deja 1.000 kg.</div>
 			<div class="maxpos-dialog-actions">
+				<button type="button" class="maxpos-btn-secondary" onclick="MaxPosOpenScale()" title="Leer peso directo desde báscula electrónica COM/USB">Báscula (F8)</button>
 				<button type="button" class="maxpos-btn-cancel" onclick="MaxPosCloseModals()">Cancelar (Esc)</button>
 				<button type="button" class="maxpos-btn-primary" onclick="MaxPosSubmitWeight()">Aplicar al ticket (Enter)</button>
 			</div>
@@ -3470,7 +3471,8 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 			if (res && res.ok && res.product) {
 				MaxPosBeep(true);
 				var p = res.product;
-				MaxPosAddProductToTicket({ rowid: p.rowid, qty: p.qty || 1 });
+				var isScaleBc = !!(p.from_scale_barcode || /^2[0-9]\d{10,11}$/.test(code));
+				MaxPosAddProductToTicket({ rowid: p.rowid, qty: p.qty || 1, is_kg: !!p.is_kg, from_scale_barcode: isScaleBc });
 				var qtyTxt = (p.qty && p.qty !== 1) ? (' × ' + p.qty) : '';
 				MaxPosShowToast('✅ ' + p.label + qtyTxt + ' — ' + MaxPosFormatCOP(p.active_price));
 			} else {
@@ -3672,6 +3674,8 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 	var maxposScaleReading = false;
 	var maxposScaleBuffer = '';
 	var maxposScaleLastWeight = 0;
+	var maxposScaleLastTs = 0;
+	var maxposWeightAutoOpened = false;
 
 	function MaxPosEscapeHtml(str) {
 		return String(str == null ? '' : str)
@@ -3880,7 +3884,10 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 	function MaxPosAddProductToTicket(item) {
 		// Always pass invoiceid=0 so invoice.php strictly binds to (PROV-POS1-{place}) of the active floating caja / browser tab
 		var activePlace = String(place || '0');
-		var qty = item.qty || 1;
+		var qty = (item && item.qty) ? parseFloat(item.qty) : 1;
+		if (isNaN(qty) || qty <= 0) qty = 1;
+		var hasExplicitQty = (item && item.qty !== undefined && item.qty !== null && Math.abs(qty - 1) > 0.0001) || !!(item && item.from_scale_barcode);
+		var hintIsKg = !!(item && (item.is_kg === 1 || item.is_kg === true || item.is_kg === '1'));
 		MaxPosToggleEditMode(false);
 		MaxPosCloseModals();
 		$('#poslines').load('invoice.php?action=addline&token=<?php echo currentToken(); ?>&place=' + encodeURIComponent(activePlace) + '&idproduct=' + encodeURIComponent(item.rowid) + '&selectedline=0&qty=' + encodeURIComponent(qty) + '&invoiceid=0', function() {
@@ -3888,6 +3895,23 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 				ClearSearch(false);
 			}
 			MaxPosRefreshHoldBadge();
+			MaxPosUpdateRegisterPanel();
+
+			// PESO AUTOMÁTICO para productos pesables (kg: papa, cebolla, carnes, queso, granos sueltos...)
+			var addedLine = MaxPosGetTargetLine();
+			var isWeighable = hintIsKg || !!(addedLine && addedLine.isKg);
+			if (isWeighable && !hasExplicitQty && addedLine) {
+				var freshScaleWeight = (maxposScalePort && maxposScaleLastWeight > 0 && (Date.now() - maxposScaleLastTs) <= 3000) ? maxposScaleLastWeight : 0;
+				if (freshScaleWeight > 0) {
+					maxposWeightTargetLine = addedLine;
+					window.MaxPosApplyExactQty(freshScaleWeight);
+					MaxPosShowToast('Peso automático báscula: ' + addedLine.label + ' — ' + freshScaleWeight.toFixed(3) + ' kg');
+				} else if (maxposScalePort) {
+					window.MaxPosOpenScale();
+				} else {
+					window.MaxPosOpenWeight(true);
+				}
+			}
 		});
 	}
 
@@ -3967,8 +3991,9 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 		$prev.text((isG || parsed.isGrams ? '⚖️ ' : '📦 ') + parsed.text + subTxt);
 	};
 
-	window.MaxPosOpenWeight = function() {
+	window.MaxPosOpenWeight = function(autoOpened) {
 		MaxPosCloseModals();
+		maxposWeightAutoOpened = !!autoOpened;
 		var line = MaxPosGetTargetLine();
 		maxposWeightTargetLine = line;
 		$('#MaxPosWeightModal').addClass('open');
@@ -3981,7 +4006,9 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 		}
 		var unitHint = line.unitTtc > 0 ? (' — ' + MaxPosFormatCOP(line.unitTtc) + (line.isKg ? ' / kg' : ' / und')) : '';
 		if (line.isEditMode) {
-			$badge.addClass('editing').text('✏️ EDITANDO: ' + line.label + unitHint);
+			$badge.addClass('editing').text('EDITANDO: ' + line.label + unitHint);
+		} else if (maxposWeightAutoOpened && line.isKg) {
+			$badge.text('PESO AUTOMÁTICO (kg): ' + line.label + unitHint);
 		} else {
 			$badge.text('Último producto: ' + line.label + unitHint);
 		}
@@ -4014,10 +4041,15 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 		var line = maxposWeightTargetLine || MaxPosGetTargetLine();
 		if (!line) return;
 		var rawInput = ($('#maxpos-weight-input').val() || '').trim();
-		// Doble Enter sin escribir nada en Modo Edición cierra y sale de Modo Edición sin usar el mouse
+		// Doble Enter sin escribir nada en Modo Edición cierra y sale de Modo Edición; en peso automático deja 1.000 kg exacto
 		if (rawInput === '' && window.maxposEditMode) {
 			MaxPosCloseModals();
 			MaxPosToggleEditMode(false);
+			return;
+		}
+		if (rawInput === '' && maxposWeightAutoOpened) {
+			maxposWeightAutoOpened = false;
+			MaxPosCloseModals();
 			return;
 		}
 		var parsed = MaxPosParseF5Quantity(rawInput, maxposWeightMode);
@@ -4036,11 +4068,16 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 		if (cls) $s.addClass(cls);
 	}
 
-	function MaxPosUpdateScaleLcd(val) {
+	function MaxPosUpdateScaleLcd(val, fromLiveScale) {
 		if (!isNaN(val) && val > 0) {
 			maxposScaleLastWeight = val;
+			if (fromLiveScale) maxposScaleLastTs = Date.now();
 			$('#maxpos-scale-lcd').text(val.toFixed(3) + ' kg');
 		} else {
+			if (fromLiveScale) {
+				maxposScaleLastWeight = 0;
+				maxposScaleLastTs = 0;
+			}
 			$('#maxpos-scale-lcd').text('0.000 kg');
 		}
 	}
@@ -4061,17 +4098,27 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 					maxposScaleBuffer = lines.pop() || '';
 					for (var i = 0; i < lines.length; i++) {
 						var w = MaxPosParseScaleWeight(lines[i]);
-						if (!isNaN(w) && w > 0) {
-							MaxPosUpdateScaleLcd(w);
-							if ($('#MaxPosScaleModal').hasClass('open')) {
-								$('#maxpos-scale-input').val(w.toFixed(3));
-								MaxPosSetScaleStatus('Peso estable recibido de báscula', 'ok');
+						if (!isNaN(w) && w >= 0) {
+							MaxPosUpdateScaleLcd(w, true);
+							if (w > 0) {
+								if ($('#MaxPosScaleModal').hasClass('open')) {
+									$('#maxpos-scale-input').val(w.toFixed(3));
+									MaxPosSetScaleStatus('Peso estable recibido de báscula', 'ok');
+								} else if ($('#MaxPosWeightModal').hasClass('open') && maxposWeightMode === 'grams') {
+									$('#maxpos-weight-input').val(w.toFixed(3));
+									MaxPosUpdateWeightPreview();
+								}
 							}
 						}
 					}
 				}
 			}
 		} catch (err) {
+			if (maxposScalePort === port) {
+				maxposScalePort = null;
+				maxposScaleLastWeight = 0;
+				maxposScaleLastTs = 0;
+			}
 			MaxPosSetScaleStatus('Lectura detenida: ' + (err && err.message ? err.message : err), 'err');
 		} finally {
 			maxposScaleReading = false;
@@ -4115,10 +4162,11 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 				var ports = await navigator.serial.getPorts();
 				if (ports && ports.length > 0) {
 					var baud = parseInt(localStorage.getItem('maxpos_scale_baud') || $('#maxpos-scale-baud').val(), 10) || 9600;
-					maxposScalePort = ports[0];
-					if (!maxposScalePort.readable) {
-						await maxposScalePort.open({ baudRate: baud, dataBits: 8, stopBits: 1, parity: 'none' });
+					var candidatePort = ports[0];
+					if (!candidatePort.readable) {
+						await candidatePort.open({ baudRate: baud, dataBits: 8, stopBits: 1, parity: 'none' });
 					}
+					maxposScalePort = candidatePort;
 					MaxPosSetScaleStatus('Báscula reconectada (' + baud + ' bps)', 'ok');
 					MaxPosStartSerialLoop(maxposScalePort);
 				}
@@ -4901,6 +4949,14 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 		MaxPosUpdateRegisterPanel();
 		MaxPosRefreshHoldBadge();
 		MaxPosLoadThermalConfig();
+		// Auto-reconectar báscula serial previamente autorizada (sin pedir permiso de nuevo)
+		if ('serial' in navigator) {
+			navigator.serial.getPorts().then(function(ports) {
+				if (ports && ports.length > 0 && !maxposScalePort) {
+					window.MaxPosRequestScaleReading();
+				}
+			}).catch(function() {});
+		}
 
 		// Keep-alive heartbeat cada 4 min: mantiene sesión activa todo el turno y alerta si se cae Apache/sesión
 		function MaxPosHeartbeat() {
