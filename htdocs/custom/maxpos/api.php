@@ -38,10 +38,15 @@ $action = GETPOST('action', 'aZ09');
 $entity = (int) $conf->entity;
 $warehouseId = getDolGlobalInt('CASHDESK_ID_WAREHOUSE1', 1);
 
-$posAllowedActions = ['set_invoice_date', 'pos_scan', 'pos_search_both', 'switch_price_list', 'list_parked_tickets', 'mixed_checkout'];
+$posAllowedActions = ['ping', 'set_invoice_date', 'pos_scan', 'pos_search_both', 'switch_price_list', 'list_parked_tickets', 'mixed_checkout'];
 if (!in_array($action, $posAllowedActions, true) && !$user->admin && !$user->hasRight('produit', 'creer')) {
 	http_response_code(403);
 	echo json_encode(['ok' => false, 'error' => 'Acceso solo para Administradores'], JSON_UNESCAPED_UNICODE);
+	exit;
+}
+
+if ($action === 'ping') {
+	echo json_encode(['ok' => true, 'time' => date('H:i:s'), 'user' => (string) $user->login], JSON_UNESCAPED_UNICODE);
 	exit;
 }
 
@@ -793,7 +798,38 @@ if ($action === 'save_closure') {
 		maxpos_json(['ok' => false, 'error' => 'Error guardando cierre: '.$db->lasterror()]);
 	}
 	$cid = (int) $db->last_insert_id(MAIN_DB_PREFIX.'maxpos_cash_closure');
-	maxpos_json(['ok' => true, 'closure_id' => $cid]);
+
+	// Automatic daily SQL backup on Cash Closure (keeps last 14 auto-backups cleanly)
+	$autoBackupFile = '';
+	try {
+		$bkpDir = DOL_DATA_ROOT.'/maxpos_backups';
+		if (!is_dir($bkpDir)) @mkdir($bkpDir, 0775, true);
+		$dumpExe = 'C:\\xampp\\mysql\\bin\\mysqldump.exe';
+		if (is_file($dumpExe) && is_dir($bkpDir)) {
+			$fname = 'backup_auto_'.date('Ymd').'.sql';
+			$target = $bkpDir.'/'.$fname;
+			$dbHost = !empty($dolibarr_main_db_host) ? $dolibarr_main_db_host : '127.0.0.1';
+			$dbPort = !empty($dolibarr_main_db_port) ? (int) $dolibarr_main_db_port : 3306;
+			$dbUser = !empty($dolibarr_main_db_user) ? $dolibarr_main_db_user : 'root';
+			$dbPass = isset($dolibarr_main_db_pass) ? (string) $dolibarr_main_db_pass : '';
+			$dbName = !empty($dolibarr_main_db_name) ? $dolibarr_main_db_name : 'dolibarr';
+			$passArg = ($dbPass !== '') ? ' --password='.escapeshellarg($dbPass) : '';
+			$cmd = '"'.$dumpExe.'" --host='.escapeshellarg($dbHost).' --port='.$dbPort.' --user='.escapeshellarg($dbUser).$passArg.' --single-transaction --routines --triggers '.escapeshellarg($dbName).' --result-file="'.$target.'" 2>&1';
+			$out = []; $ret = 0;
+			@exec($cmd, $out, $ret);
+			if ($ret === 0 && is_file($target) && filesize($target) > 1024) {
+				$autoBackupFile = $fname;
+				$autos = glob($bkpDir.'/backup_auto_*.sql');
+				if (is_array($autos) && count($autos) > 14) {
+					sort($autos);
+					$toDel = array_slice($autos, 0, count($autos) - 14);
+					foreach ($toDel as $oldF) @unlink($oldF);
+				}
+			}
+		}
+	} catch (Throwable $e) {}
+
+	maxpos_json(['ok' => true, 'closure_id' => $cid, 'auto_backup' => $autoBackupFile]);
 }
 
 /* ==================== 9. MONTHLY / DATE RANGE REPORT ==================== */

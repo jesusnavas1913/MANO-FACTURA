@@ -250,14 +250,14 @@ $terminalNum = GETPOST('specimen') ? '99' : ($object->pos_source ? $object->pos_
 $terminalLabel = trim((string) getDolGlobalString('TAKEPOS_TERMINAL_NAME_'.$terminalNum, 'Caja '.$terminalNum));
 if ($terminalLabel === '') $terminalLabel = 'Caja '.$terminalNum;
 
-// Increment print counter for closed invoices
-if ($object->status == $object::STATUS_CLOSED && !GETPOST('specimen')) {
+// Increment print counter ONLY on real print (not on-screen iframe preview forcenoautoopen=1)
+if ($object->status == $object::STATUS_CLOSED && !GETPOST('specimen') && !GETPOST('forcenoautoopen')) {
 	$sql = "UPDATE ".MAIN_DB_PREFIX."facture SET pos_print_counter = pos_print_counter + 1";
 	$sql .= " WHERE rowid = ".((int) $object->id);
 	$db->query($sql);
 	$object->pos_print_counter += 1;
 }
-$isADuplicata = ($object->pos_print_counter >= 2);
+$isADuplicata = (!GETPOST('forcenoautoopen') && $object->pos_print_counter >= 2) || (GETPOST('forcenoautoopen') && $object->pos_print_counter >= 1);
 $isCreditNote = ((int) $object->type === Facture::TYPE_CREDIT_NOTE);
 
 // Invoice ref text

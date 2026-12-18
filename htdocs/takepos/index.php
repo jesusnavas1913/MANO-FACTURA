@@ -3257,7 +3257,10 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 		}
 	};
 
+	var maxposSwitchingPriceList = false;
 	window.MaxPosSwitchPriceList = function(targetLevel) {
+		if (maxposSwitchingPriceList) return;
+		maxposSwitchingPriceList = true;
 		var lvl = (targetLevel === 2) ? 2 : 1;
 		var curInvId = parseInt($('#invoiceid').val(), 10) || 0;
 		$.post('<?php echo DOL_URL_ROOT; ?>/custom/maxpos/api.php', {
@@ -3267,6 +3270,7 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 			place: place || '0',
 			invoiceid: curInvId
 		}, function(res) {
+			maxposSwitchingPriceList = false;
 			if (!res || !res.ok) {
 				MaxPosShowToast('No se pudo cambiar la lista de precios.');
 				return;
@@ -3287,7 +3291,10 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 			});
 			var extra = res.updated_lines > 0 ? (' · ' + res.updated_lines + ' línea(s) recalculada(s)') : '';
 			MaxPosShowToast((lvl === 2 ? '⭐ ' : '🏷️ ') + res.level_name + ' ACTIVA' + extra);
-		}, 'json');
+		}, 'json').fail(function() {
+			maxposSwitchingPriceList = false;
+			MaxPosShowToast('⚠️ Sin conexión al cambiar lista de precios.');
+		});
 	};
 
 	/* ===== Pistola de Código de Barras Inteligente (Exacto + N*código + Báscula) ===== */
@@ -4595,6 +4602,31 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 		MaxPosUpdateRegisterPanel();
 		MaxPosRefreshHoldBadge();
 		MaxPosLoadThermalConfig();
+
+		// Keep-alive heartbeat cada 4 min: mantiene sesión activa todo el turno y alerta si se cae Apache/sesión
+		function MaxPosHeartbeat() {
+			$.getJSON('<?php echo DOL_URL_ROOT; ?>/custom/maxpos/api.php', {
+				action: 'ping',
+				token: '<?php echo currentToken(); ?>'
+			}).done(function(res) {
+				if (res && res.ok) {
+					$('#maxpos-conn-banner').remove();
+				} else {
+					MaxPosShowConnWarning('⚠️ Sesión vencida — Haz clic aquí para recargar la caja');
+				}
+			}).fail(function() {
+				MaxPosShowConnWarning('⚠️ Servidor local desconectado — Ejecuta ABRIR_MAX_AHORRO.bat y haz clic aquí');
+			});
+		}
+		function MaxPosShowConnWarning(msg) {
+			if (!$('#maxpos-conn-banner').length) {
+				$('<div id="maxpos-conn-banner" style="position:fixed;top:0;left:0;right:0;z-index:20000;background:#b91c1c;color:#fff;font-weight:800;font-size:14px;text-align:center;padding:8px 14px;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,0.3);"></div>')
+					.on('click', function() { window.location.reload(); })
+					.appendTo('body');
+			}
+			$('#maxpos-conn-banner').text(msg);
+		}
+		setInterval(MaxPosHeartbeat, 240000);
 
 		window.addEventListener('focus', function() {
 			MaxPosRefreshHoldBadge();
