@@ -1154,6 +1154,119 @@ if ($action === 'monthly_report') {
 	]);
 }
 
+/* ==================== 9b. LIST INVOICES (FILTRO POR DÍA, MES, AÑO, PAGO Y BÚSQUEDA) ==================== */
+if ($action === 'list_invoices') {
+	$day   = trim((string) GETPOST('day', 'alphanohtml'));
+	$month = GETPOSTINT('month'); // 0 = todos, 1..12
+	$year  = GETPOSTINT('year');  // 0 = todos, ej. 2026
+	$pay   = GETPOST('pay', 'aZ09'); // '', LIQ, CB, VIR, CREDITO, ANULADA
+	$q     = maxpos_clean(GETPOST('q', 'alphanohtml'));
+	$page  = max(1, GETPOSTINT('page'));
+	$limit = 100;
+	$offset = ($page - 1) * $limit;
+
+	// Años disponibles en base de datos + año actual
+	$years = [(int) date('Y')];
+	$rY = $db->query("SELECT DISTINCT YEAR(datef) AS y FROM ".MAIN_DB_PREFIX."facture WHERE entity=".$entity." AND fk_statut IN (1,2) AND datef IS NOT NULL ORDER BY y DESC");
+	while ($rY && ($oy = $db->fetch_object($rY))) {
+		$yi = (int) $oy->y;
+		if ($yi >= 2000 && !in_array($yi, $years, true)) $years[] = $yi;
+	}
+	rsort($years);
+
+	$where = ["f.entity=".$entity, "f.fk_statut IN (1,2)"];
+	if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $day)) {
+		$where[] = "f.datef='".$db->escape($day)."'";
+	} else {
+		if ($year >= 2000 && $year <= 2100) {
+			$where[] = "YEAR(f.datef)=".$year;
+		}
+		if ($month >= 1 && $month <= 12) {
+			$where[] = "MONTH(f.datef)=".$month;
+		}
+	}
+	if ($q !== '') {
+		$escQ = $db->escape($q);
+		$where[] = "(f.ref LIKE '%".$escQ."%' OR COALESCE(s.nom,'') LIKE '%".$escQ."%' OR COALESCE(s.siren,'') LIKE '%".$escQ."%' OR f.datef LIKE '%".$escQ."%')";
+	}
+
+	$payCodeExpr = "COALESCE((SELECT cp.code FROM ".MAIN_DB_PREFIX."paiement_facture pf JOIN ".MAIN_DB_PREFIX."paiement p ON p.rowid=pf.fk_paiement LEFT JOIN ".MAIN_DB_PREFIX."c_paiement cp ON cp.id=p.fk_paiement WHERE pf.fk_facture=f.rowid ORDER BY p.rowid DESC LIMIT 1), IF(f.paye=0 AND f.type=0, 'CREDITO', 'OTRO'))";
+	$annulExpr = "EXISTS(SELECT 1 FROM ".MAIN_DB_PREFIX."facture cn WHERE cn.fk_facture_source=f.rowid AND cn.type=2 AND cn.fk_statut>=1)";
+
+	if ($pay === 'LIQ' || $pay === 'CB' || $pay === 'VIR' || $pay === 'CREDITO') {
+		$where[] = "(".$payCodeExpr.")='".$db->escape($pay)."'";
+	} elseif ($pay === 'ANULADA') {
+		$where[] = "(f.type=2 OR ".$annulExpr.")";
+	}
+
+	$whereSql = implode(' AND ', $where);
+
+	// Resumen total de TODAS las facturas que cumplen el filtro
+	$summary = ['count' => 0, 'total_ht' => 0.0, 'total_tva' => 0.0, 'total_ttc' => 0.0, 'cash' => 0.0, 'card' => 0.0, 'transfer' => 0.0, 'credit' => 0.0];
+	$sqlSum = "SELECT COUNT(*) AS cnt,
+		COALESCE(SUM(f.total_ht),0) AS sht,
+		COALESCE(SUM(f.total_tva),0) AS stva,
+		COALESCE(SUM(f.total_ttc),0) AS sttc,
+		COALESCE(SUM(CASE WHEN (".$payCodeExpr.")='LIQ' THEN f.total_ttc ELSE 0 END),0) AS scash,
+		COALESCE(SUM(CASE WHEN (".$payCodeExpr.")='CB' THEN f.total_ttc ELSE 0 END),0) AS scard,
+		COALESCE(SUM(CASE WHEN (".$payCodeExpr.")='VIR' THEN f.total_ttc ELSE 0 END),0) AS strans,
+		COALESCE(SUM(CASE WHEN (".$payCodeExpr.")='CREDITO' THEN f.total_ttc ELSE 0 END),0) AS scred
+		FROM ".MAIN_DB_PREFIX."facture f
+		LEFT JOIN ".MAIN_DB_PREFIX."societe s ON s.rowid=f.fk_soc
+		WHERE ".$whereSql;
+	$rSum = $db->query($sqlSum);
+	if ($rSum && ($os = $db->fetch_object($rSum))) {
+		$summary = [
+			'count' => (int) $os->cnt,
+			'total_ht' => round((float) $os->sht, 2),
+			'total_tva' => round((float) $os->stva, 2),
+			'total_ttc' => round((float) $os->sttc, 2),
+			'cash' => round((float) $os->scash, 2),
+			'card' => round((float) $os->scard, 2),
+			'transfer' => round((float) $os->strans, 2),
+			'credit' => round((float) $os->scred, 2),
+		];
+	}
+
+	$invList = [];
+	$sqlList = "SELECT f.rowid, f.ref, f.type, f.datef, f.tms, f.date_valid, f.total_ht, f.total_tva, f.total_ttc, f.paye,
+		s.nom AS customer_name,
+		".$payCodeExpr." AS pay_code,
+		".$annulExpr." AS is_annulled
+		FROM ".MAIN_DB_PREFIX."facture f
+		LEFT JOIN ".MAIN_DB_PREFIX."societe s ON s.rowid=f.fk_soc
+		WHERE ".$whereSql."
+		ORDER BY f.datef DESC, f.rowid DESC
+		LIMIT ".$limit." OFFSET ".$offset;
+	$rInvL = $db->query($sqlList);
+	while ($rInvL && ($oi = $db->fetch_object($rInvL))) {
+		$tsVal = !empty($oi->date_valid) && strlen((string) $oi->date_valid) >= 19 ? (string) $oi->date_valid : (string) $oi->tms;
+		$invList[] = [
+			'id' => (int) $oi->rowid,
+			'ref' => $oi->ref,
+			'type' => (int) $oi->type,
+			'is_annulled' => ((int) $oi->is_annulled === 1),
+			'date' => $oi->datef,
+			'time' => substr($tsVal, 11, 8),
+			'customer' => $oi->customer_name ?: 'Consumidor Final',
+			'total_ht' => round((float) $oi->total_ht, 2),
+			'total_tva' => round((float) $oi->total_tva, 2),
+			'total_ttc' => round((float) $oi->total_ttc, 2),
+			'pay_code' => $oi->pay_code ?: 'OTRO',
+		];
+	}
+
+	maxpos_json([
+		'ok' => true,
+		'years' => $years,
+		'total' => $summary['count'],
+		'page' => $page,
+		'pages' => max(1, (int) ceil($summary['count'] / $limit)),
+		'summary' => $summary,
+		'invoices' => $invList,
+	]);
+}
+
 /* ==================== 9. POS EXACT BARCODE SCAN (WITH N* MULTIPLIER) ==================== */
 if ($action === 'pos_scan') {
 	$raw = trim((string) GETPOST('code', 'alphanohtml'));

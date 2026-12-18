@@ -1866,18 +1866,70 @@ td.xl-bal.xl-neg { color: #b91c1c; }
 		</div>
 	</div>
 
-	<!-- ==================== TAB 4: FACTURAS EMITIDAS ==================== -->
+	<!-- ==================== TAB 4: FACTURAS EMITIDAS (FILTRO POR DÍA, MES Y AÑO) ==================== -->
 	<div id="tab-invoices" class="tab-pane">
 		<div class="card">
-			<div class="card-title">
-				<span>Historial de Facturas (Día, Mes, Año y Hora)</span>
+			<div class="card-title" style="margin-bottom:10px;">
+				<span>Historial de Facturas Guardadas (Día, Mes y Año)</span>
 				<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-					<button type="button" class="btn btn-light btn-sm" onclick="setRange('today')">Hoy</button>
-					<button type="button" class="btn btn-light btn-sm" onclick="setRange('month')">Este Mes</button>
-					<button type="button" class="btn btn-light btn-sm" onclick="setRange('year')">Este Año</button>
-					<input type="text" id="inv-filter-q" placeholder="Escanea código de tirilla, factura o cliente..." oninput="renderInvoicesTab()">
+					<button type="button" class="btn btn-light btn-sm" onclick="setInvFilterPreset('today')">Hoy</button>
+					<button type="button" class="btn btn-light btn-sm" onclick="setInvFilterPreset('yesterday')">Ayer</button>
+					<button type="button" class="btn btn-light btn-sm" onclick="setInvFilterPreset('month')">Este Mes</button>
+					<button type="button" class="btn btn-light btn-sm" onclick="setInvFilterPreset('year')">Este Año</button>
+					<button type="button" class="btn btn-light btn-sm" onclick="setInvFilterPreset('all')">Todas</button>
+					<button type="button" class="btn btn-primary btn-sm" onclick="exportFilteredInvoicesCsv()">Exportar CSV</button>
 				</div>
 			</div>
+
+			<div class="toolbar" style="margin-bottom:10px;">
+				<div style="display:inline-flex;align-items:center;gap:4px;">
+					<label style="font-size:12px;font-weight:700;color:#52525b;">Día:</label>
+					<button type="button" class="btn btn-light btn-sm" onclick="shiftInvDay(-1)" title="Día anterior">◀</button>
+					<input type="date" id="inv-f-day" value="<?php echo $today; ?>" onchange="onInvDayChange()">
+					<button type="button" class="btn btn-light btn-sm" onclick="shiftInvDay(1)" title="Día siguiente">▶</button>
+				</div>
+				<div style="display:inline-flex;align-items:center;gap:4px;">
+					<label style="font-size:12px;font-weight:700;color:#52525b;">Mes:</label>
+					<select id="inv-f-month" onchange="onInvMonthYearChange()">
+						<option value="0">Todos los meses</option>
+						<option value="1">Enero</option>
+						<option value="2">Febrero</option>
+						<option value="3">Marzo</option>
+						<option value="4">Abril</option>
+						<option value="5">Mayo</option>
+						<option value="6">Junio</option>
+						<option value="7">Julio</option>
+						<option value="8">Agosto</option>
+						<option value="9">Septiembre</option>
+						<option value="10">Octubre</option>
+						<option value="11">Noviembre</option>
+						<option value="12">Diciembre</option>
+					</select>
+				</div>
+				<div style="display:inline-flex;align-items:center;gap:4px;">
+					<label style="font-size:12px;font-weight:700;color:#52525b;">Año:</label>
+					<select id="inv-f-year" onchange="onInvMonthYearChange()">
+						<option value="0">Todos los años</option>
+						<option value="<?php echo (int) date('Y'); ?>" selected><?php echo (int) date('Y'); ?></option>
+					</select>
+				</div>
+				<select id="inv-f-pay" onchange="loadInvoicesList(1)" style="min-width:145px;">
+					<option value="">Medio: Todos</option>
+					<option value="LIQ">Efectivo</option>
+					<option value="CB">Bold / Tarjeta</option>
+					<option value="VIR">Nequi / Transf.</option>
+					<option value="CREDITO">Crédito / Fiado</option>
+					<option value="ANULADA">Anuladas / NC</option>
+				</select>
+				<input type="text" id="inv-filter-q" style="flex:1;min-width:190px;" placeholder="Buscar factura, cliente o NIT..." oninput="debounceInvSearch()">
+				<button type="button" class="btn btn-primary btn-sm" onclick="loadInvoicesList(1)">Filtrar</button>
+			</div>
+
+			<div id="inv-summary-strip" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:9px 12px;background:#f4f4f5;border:1px solid #e4e4e7;border-radius:8px;margin-bottom:10px;font-size:12.5px;">
+				<div><b id="inv-sum-label">Facturas</b>: <b id="inv-sum-count">0</b> · Subtotal: <b id="inv-sum-ht">$ 0</b> · IVA: <b id="inv-sum-tva">$ 0</b> · Total: <b id="inv-sum-ttc" style="font-size:14px;">$ 0</b></div>
+				<div style="color:#52525b;" id="inv-sum-split">Efectivo: $ 0 · Bold: $ 0 · Nequi: $ 0 · Fiado: $ 0</div>
+			</div>
+
 			<div class="table-wrap">
 				<table>
 					<thead>
@@ -1894,6 +1946,14 @@ td.xl-bal.xl-neg { color: #b91c1c; }
 					</thead>
 					<tbody id="all-inv-tbody"></tbody>
 				</table>
+			</div>
+			<div class="pagination">
+				<span id="inv-count-info" style="font-weight:700;color:#52525b;"></span>
+				<div style="display:flex;gap:6px;">
+					<button type="button" class="btn btn-light btn-sm" id="inv-prev" onclick="changeInvPage(-1)">◀ Anterior</button>
+					<span id="inv-page-info" style="padding:5px 8px;font-weight:700;"></span>
+					<button type="button" class="btn btn-light btn-sm" id="inv-next" onclick="changeInvPage(1)">Siguiente ▶</button>
+				</div>
 			</div>
 		</div>
 	</div>
@@ -2597,7 +2657,8 @@ function switchTab(id) {
 		loadDailySummary();
 		if (typeof loadClosuresHistory === 'function') loadClosuresHistory();
 	}
-	if (id === 'tab-monthly' || id === 'tab-invoices') loadMonthlyReport();
+	if (id === 'tab-monthly') loadMonthlyReport();
+	if (id === 'tab-invoices') loadInvoicesList(1);
 	if (id === 'tab-ledger' && typeof loadLedgerMonth === 'function') loadLedgerMonth();
 	if (id === 'tab-security' && typeof loadSecurityTab === 'function') loadSecurityTab();
 }
@@ -3537,12 +3598,127 @@ function jumpToDayClosure(dateStr) {
 	switchTab('tab-closure');
 }
 
-function renderInvoicesTab() {
-	if (!monthlyData) return;
-	const q = (document.getElementById('inv-filter-q').value || '').trim().toLowerCase();
-	const rows = (monthlyData.invoices || []).filter(i => !q || i.ref.toLowerCase().includes(q) || i.customer.toLowerCase().includes(q) || i.date.includes(q));
+let invPage = 1;
+let invPages = 1;
+let invCache = [];
+let invSearchTimer = null;
+
+function debounceInvSearch() {
+	clearTimeout(invSearchTimer);
+	invSearchTimer = setTimeout(() => loadInvoicesList(1), 220);
+}
+
+function setInvFilterPreset(mode) {
+	const todayStr = <?php echo json_encode($today); ?>;
+	const now = new Date(todayStr + 'T12:00:00');
+	const dayEl = document.getElementById('inv-f-day');
+	const monEl = document.getElementById('inv-f-month');
+	const yrEl = document.getElementById('inv-f-year');
+
+	if (mode === 'today') {
+		dayEl.value = todayStr;
+		monEl.value = String(now.getMonth() + 1);
+		yrEl.value = String(now.getFullYear());
+	} else if (mode === 'yesterday') {
+		now.setDate(now.getDate() - 1);
+		dayEl.value = now.toISOString().slice(0, 10);
+		monEl.value = String(now.getMonth() + 1);
+		yrEl.value = String(now.getFullYear());
+	} else if (mode === 'month') {
+		dayEl.value = '';
+		monEl.value = String(now.getMonth() + 1);
+		yrEl.value = String(now.getFullYear());
+	} else if (mode === 'year') {
+		dayEl.value = '';
+		monEl.value = '0';
+		yrEl.value = String(now.getFullYear());
+	} else {
+		dayEl.value = '';
+		monEl.value = '0';
+		yrEl.value = '0';
+	}
+	loadInvoicesList(1);
+}
+
+function shiftInvDay(delta) {
+	const dayEl = document.getElementById('inv-f-day');
+	const base = dayEl.value || <?php echo json_encode($today); ?>;
+	const d = new Date(base + 'T12:00:00');
+	d.setDate(d.getDate() + delta);
+	dayEl.value = d.toISOString().slice(0, 10);
+	document.getElementById('inv-f-month').value = String(d.getMonth() + 1);
+	const yrEl = document.getElementById('inv-f-year');
+	const yStr = String(d.getFullYear());
+	if ([...yrEl.options].some(o => o.value === yStr)) yrEl.value = yStr;
+	loadInvoicesList(1);
+}
+
+function onInvDayChange() {
+	const val = document.getElementById('inv-f-day').value;
+	if (val && /^\d{4}-\d{2}-\d{2}$/.test(val)) {
+		document.getElementById('inv-f-month').value = String(parseInt(val.slice(5, 7), 10));
+		const yrEl = document.getElementById('inv-f-year');
+		const yStr = val.slice(0, 4);
+		if ([...yrEl.options].some(o => o.value === yStr)) yrEl.value = yStr;
+	}
+	loadInvoicesList(1);
+}
+
+function onInvMonthYearChange() {
+	// Al elegir Mes o Año explícitamente, limpiamos Día exacto para mostrar todo ese mes o año
+	document.getElementById('inv-f-day').value = '';
+	loadInvoicesList(1);
+}
+
+function changeInvPage(delta) {
+	const next = invPage + delta;
+	if (next >= 1 && next <= invPages) loadInvoicesList(next);
+}
+
+async function loadInvoicesList(page) {
+	invPage = page || 1;
+	const day = (document.getElementById('inv-f-day')?.value || '').trim();
+	const month = document.getElementById('inv-f-month')?.value || '0';
+	const year = document.getElementById('inv-f-year')?.value || '0';
+	const pay = document.getElementById('inv-f-pay')?.value || '';
+	const q = (document.getElementById('inv-filter-q')?.value || '').trim();
+
+	const res = await apiGet({ action: 'list_invoices', day, month, year, pay, q, page: invPage });
+	if (!res || !res.ok) { showToast((res && res.error) || 'Error cargando facturas', 'err'); return; }
+
+	// Actualizar dropdown de años disponibles desde BD conservando selección actual
+	const yrEl = document.getElementById('inv-f-year');
+	if (yrEl && Array.isArray(res.years) && res.years.length) {
+		const curY = yrEl.value;
+		yrEl.innerHTML = '<option value="0">Todos los años</option>' +
+			res.years.map(y => `<option value="${y}">${y}</option>`).join('');
+		if ([...yrEl.options].some(o => o.value === curY)) yrEl.value = curY;
+	}
+
+	invCache = res.invoices || [];
+	invPages = res.pages || 1;
+	const s = res.summary || { count: 0, total_ht: 0, total_tva: 0, total_ttc: 0, cash: 0, card: 0, transfer: 0, credit: 0 };
+
+	let scopeLbl = 'Todas las facturas';
+	if (day) scopeLbl = `Día ${day}`;
+	else if (parseInt(month, 10) > 0 && parseInt(year, 10) > 0) scopeLbl = `${document.getElementById('inv-f-month').selectedOptions[0].text} ${year}`;
+	else if (parseInt(year, 10) > 0) scopeLbl = `Año ${year}`;
+	else if (parseInt(month, 10) > 0) scopeLbl = `Mes: ${document.getElementById('inv-f-month').selectedOptions[0].text}`;
+
+	document.getElementById('inv-sum-label').textContent = scopeLbl;
+	document.getElementById('inv-sum-count').textContent = s.count;
+	document.getElementById('inv-sum-ht').textContent = cop(s.total_ht);
+	document.getElementById('inv-sum-tva').textContent = cop(s.total_tva);
+	document.getElementById('inv-sum-ttc').textContent = cop(s.total_ttc);
+	document.getElementById('inv-sum-split').textContent = `Efectivo: ${cop(s.cash)} · Bold: ${cop(s.card)} · Nequi: ${cop(s.transfer)} · Fiado: ${cop(s.credit)}`;
+
+	document.getElementById('inv-count-info').textContent = `Mostrando ${invCache.length} de ${res.total} facturas`;
+	document.getElementById('inv-page-info').textContent = `Página ${res.page} / ${invPages}`;
+	document.getElementById('inv-prev').disabled = (invPage <= 1);
+	document.getElementById('inv-next').disabled = (invPage >= invPages);
+
 	const tb = document.getElementById('all-inv-tbody');
-	tb.innerHTML = rows.length ? rows.map(i => `
+	tb.innerHTML = invCache.length ? invCache.map(i => `
 		<tr>
 			<td>
 				<b>${esc(i.ref)}</b>
@@ -3561,7 +3737,28 @@ function renderInvoicesTab() {
 				${(i.type !== 2 && !i.is_annulled) ? `<button type="button" class="btn btn-red btn-sm" onclick="annulInvoicePrompt(${i.id}, '${esc(i.ref)}')">Anular</button>` : ''}
 			</td>
 		</tr>
-	`).join('') : '<tr><td colspan="8" style="text-align:center;color:#64748b;padding:20px;">Sin facturas para mostrar.</td></tr>';
+	`).join('') : '<tr><td colspan="8" style="text-align:center;color:#64748b;padding:24px;">Sin facturas guardadas para este filtro (día / mes / año).</td></tr>';
+}
+
+function renderInvoicesTab() {
+	if (document.getElementById('tab-invoices')?.classList.contains('active')) {
+		loadInvoicesList(invPage || 1);
+	}
+}
+
+function exportFilteredInvoicesCsv() {
+	if (!invCache.length) { showToast('No hay facturas para exportar con este filtro.', 'err'); return; }
+	const header = ['Factura', 'Fecha', 'Hora', 'Cliente', 'Medio Pago', 'Subtotal', 'IVA', 'Total', 'Estado'];
+	const lines = [header.join(';')];
+	invCache.forEach(i => {
+		const est = i.type === 2 ? 'Nota Credito' : (i.is_annulled ? 'Anulada' : 'Valida');
+		lines.push([i.ref, i.date, i.time || '', '"' + String(i.customer).replace(/"/g, '""') + '"', i.pay_code, i.total_ht, i.total_tva, i.total_ttc, est].join(';'));
+	});
+	const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+	const a = document.createElement('a');
+	a.href = URL.createObjectURL(blob);
+	a.download = `Facturas_MaxAhorro_${document.getElementById('inv-f-day').value || (document.getElementById('inv-f-year').value + '_' + document.getElementById('inv-f-month').value)}.csv`;
+	a.click();
 }
 
 function exportMonthlyCsv() {
@@ -3816,7 +4013,7 @@ window.addEventListener('keydown', e => {
 	};
 	if (reqTab && tabMap[reqTab]) {
 		if (reqTab === 'invoices' || reqTab === 'facturas') {
-			setRange('today');
+			document.getElementById('inv-f-day').value = <?php echo json_encode($today); ?>;
 		}
 		switchTab(tabMap[reqTab]);
 		loadProducts(1);
