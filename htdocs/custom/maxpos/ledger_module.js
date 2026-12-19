@@ -291,10 +291,19 @@ function recalcLedgerGlobalArqueo() {
 	const rBold = lgNum(document.getElementById('lg-real-bold').value);
 	const rNequi = lgNum(document.getElementById('lg-real-nequi').value);
 	const rBase = lgNum(document.getElementById('lg-real-base').value);
+	const mode = document.getElementById('lg-arq-mode')?.value || 'capital';
+	const baseInside = !!document.getElementById('lg-arq-base-inside')?.checked;
 
-	const totalReal = rCash + rBold + rNequi + rBase;
-	const totalBooks = t.final_business_cash + t.final_pct_balance + rBase;
+	// Si la Base está aparte en registradora, el dinero del negocio que comparamos es Efectivo+Bold+Nequi (o +Base en ambos lados)
+	const totalReal = baseInside ? (rCash + rBold + rNequi) : (rCash + rBold + rNequi);
+	const booksBase = (mode === 'both') ? (t.final_business_cash + t.final_pct_balance) : t.final_business_cash;
+	const totalBooks = baseInside ? (booksBase + rBase) : booksBase;
 	const diff = Math.round(totalReal - totalBooks);
+
+	const realLbl = document.getElementById('lg-arq-real-lbl');
+	const booksLbl = document.getElementById('lg-arq-books-lbl');
+	if (realLbl) realLbl.textContent = baseInside ? 'Total Dinero Real (Efectivo c/Base + Bold + Nequi)' : 'Total Dinero Real (Efectivo + Bold + Nequi · Base aparte)';
+	if (booksLbl) booksLbl.textContent = (mode === 'both' ? 'Total Libros (Negocio + %' : 'Total Libros (Solo Efectivo Negocio') + (baseInside ? ' + Base)' : ')');
 
 	document.getElementById('lg-arq-real').textContent = cop(totalReal);
 	document.getElementById('lg-arq-books').textContent = cop(totalBooks);
@@ -431,16 +440,16 @@ function renderLedgerGrid() {
 	thead.innerHTML = `
 		<tr class="xl-grp-row">
 			<th>FECHA</th>
-			<th colspan="5">CAJA DEL DÍA (SUMA AUTOMÁTICA)</th>
+			<th colspan="5">VENTAS DE ESE DÍA (SOLO LO VENDIDO HOY)</th>
 			<th colspan="3">CAPITAL DEL NEGOCIO (FOTO 2)</th>
 			<th colspan="4">PORCENTAJE ${c.default_pct}% Y GASTOS (FOTO 1)</th>
 		</tr>
 		<tr class="xl-col-row">
 			<th>Día</th>
 			<th>Base</th>
-			<th>Efectivo</th>
-			<th>Bold</th>
-			<th>Nequi</th>
+			<th>Vta Efectivo</th>
+			<th>Vta Bold</th>
+			<th>Vta Nequi</th>
 			<th>Total Venta</th>
 			<th>Compras</th>
 			<th>Ajuste</th>

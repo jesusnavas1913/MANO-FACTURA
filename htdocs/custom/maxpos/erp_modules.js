@@ -367,26 +367,157 @@ async function saveCustomer() {
 	loadCustomersAndReceivables();
 }
 
+let cxcSelectedIds = new Set();
+
 async function loadReceivablesList() {
 	const res = await erpGet({ action: 'receivables_list' });
 	if (!res.ok) return;
 	cxcCache = res.items || [];
+	cxcSelectedIds = new Set();
 	document.getElementById('cxc-total-owed').textContent = cop(res.total_owed);
+
+	// Poblar filtro por cliente con cantidad de facturas pendientes
+	const custSel = document.getElementById('cxc-cust-filter');
+	if (custSel) {
+		const prevVal = custSel.value || '0';
+		const counts = {};
+		cxcCache.forEach(r => {
+			if (!counts[r.customer_id]) counts[r.customer_id] = { id: r.customer_id, name: r.customer_name, n: 0, bal: 0 };
+			counts[r.customer_id].n++;
+			counts[r.customer_id].bal += r.balance;
+		});
+		const list = Object.values(counts).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+		custSel.innerHTML = '<option value="0">Todos los clientes (' + cxcCache.length + ')</option>' +
+			list.map(c => `<option value="${c.id}">${esc(c.name)} (${c.n} fact. · ${cop(c.bal)})</option>`).join('');
+		if ([...custSel.options].some(o => o.value === prevVal)) custSel.value = prevVal;
+	}
+	renderReceivablesTable();
+}
+
+function renderReceivablesTable() {
+	const custId = parseInt(document.getElementById('cxc-cust-filter')?.value || '0', 10) || 0;
+	const rows = custId > 0 ? cxcCache.filter(r => r.customer_id === custId) : cxcCache;
 	const tb = document.getElementById('cxc-tbody');
-	tb.innerHTML = cxcCache.length ? cxcCache.map((r, idx) => `
+	const selAll = document.getElementById('cxc-select-all');
+	if (selAll) selAll.checked = false;
+
+	tb.innerHTML = rows.length ? rows.map(r => {
+		const origIdx = cxcCache.indexOf(r);
+		const checked = cxcSelectedIds.has(r.id) ? 'checked' : '';
+		return `
 		<tr>
+			<td style="text-align:center;">
+				<input type="checkbox" class="cxc-row-chk" value="${r.id}" ${checked} onchange="toggleCxcSelect(${r.id}, this.checked)" title="Seleccionar para unir facturas del mismo cliente">
+			</td>
 			<td><b>${esc(r.ref)}</b></td>
 			<td>${esc(r.date)} <span class="badge ${r.days_old > 15 ? 'badge-red' : 'badge-amber'}">${r.days_old} d</span></td>
 			<td><b>${esc(r.customer_name)}</b>${r.phone ? `<div style="font-size:11px;color:#64748b;">Tel: ${esc(r.phone)}</div>` : ''}</td>
 			<td class="num">${cop(r.total_ttc)}</td>
 			<td class="num">${cop(r.paid)}</td>
 			<td class="num" style="font-weight:800;color:#dc2626;">${cop(r.balance)}</td>
-			<td>
-				<button class="btn btn-green btn-sm" onclick="collectReceivablePrompt(${idx})">💵 Abono / Pagar</button>
-				<a class="btn btn-light btn-sm" href="${DOL_ROOT}/takepos/receipt.php?facid=${r.id}&forcenoautoopen=1" target="_blank">🧾</a>
+			<td style="white-space:nowrap;">
+				<button type="button" class="btn btn-primary btn-sm" onclick="collectReceivablePrompt(${origIdx})">Abono / Pagar</button>
+				<button type="button" class="btn btn-light btn-sm" onclick="printInvoiceDirectPos(${r.id}, '${esc(r.ref)}')" title="Imprimir directo en POS-80C">POS-80C</button>
+				<a class="btn btn-light btn-sm" href="${DOL_ROOT}/takepos/receipt.php?facid=${r.id}&forcenoautoopen=1" target="_blank">Tirilla</a>
+				<a class="btn btn-light btn-sm" href="invoice_print.php?facid=${r.id}" target="_blank">Carta</a>
 			</td>
-		</tr>
-	`).join('') : '<tr><td colspan="7" style="text-align:center;color:#15803d;padding:20px;font-weight:700;">✅ No hay cartera pendiente por cobrar (todas las facturas están pagadas).</td></tr>';
+		</tr>`;
+	}).join('') : '<tr><td colspan="8" style="text-align:center;color:#15803d;padding:20px;font-weight:700;">No hay cartera pendiente por cobrar (todas las facturas están pagadas).</td></tr>';
+
+	updateCxcMergeBar();
+}
+
+function toggleCxcSelect(id, isChecked) {
+	if (isChecked) cxcSelectedIds.add(id);
+	else cxcSelectedIds.delete(id);
+	updateCxcMergeBar();
+}
+
+function toggleCxcSelectAll(checked) {
+	const custId = parseInt(document.getElementById('cxc-cust-filter')?.value || '0', 10) || 0;
+	const rows = custId > 0 ? cxcCache.filter(r => r.customer_id === custId) : cxcCache;
+	if (!checked) {
+		rows.forEach(r => cxcSelectedIds.delete(r.id));
+	} else {
+		// Si hay filtro de cliente, marca todas las de ese cliente; si no, marca las del primer cliente con >=2 facturas o las visibles del primer cliente
+		let targetCid = custId;
+		if (!targetCid && rows.length) targetCid = rows[0].customer_id;
+		cxcSelectedIds.clear();
+		rows.filter(r => r.customer_id === targetCid).forEach(r => cxcSelectedIds.add(r.id));
+	}
+	renderReceivablesTable();
+}
+
+function updateCxcMergeBar() {
+	const bar = document.getElementById('cxc-merge-bar');
+	const info = document.getElementById('cxc-merge-info');
+	const btn = document.getElementById('cxc-merge-btn');
+	if (!bar || !info || !btn) return;
+	const picked = cxcCache.filter(r => cxcSelectedIds.has(r.id));
+	if (!picked.length) {
+		bar.style.display = 'none';
+		return;
+	}
+	const custIds = new Set(picked.map(r => r.customer_id));
+	const sumTot = picked.reduce((a, r) => a + r.total_ttc, 0);
+	const sumBal = picked.reduce((a, r) => a + r.balance, 0);
+	bar.style.display = 'flex';
+	if (custIds.size > 1) {
+		info.innerHTML = `<span style="color:#b91c1c;font-weight:800;">Seleccionaste facturas de ${custIds.size} clientes distintos.</span> Elige solo facturas del mismo cliente para unirlas.`;
+		btn.disabled = true;
+	} else if (picked.length < 2) {
+		info.innerHTML = `<b>1 factura seleccionada</b> (${esc(picked[0].customer_name)} · Saldo ${cop(sumBal)}). Marca al menos <b>2 facturas</b> del mismo cliente para unirlas en una sola.`;
+		btn.disabled = true;
+	} else {
+		info.innerHTML = `<b>${picked.length} facturas de ${esc(picked[0].customer_name)}</b> listas para unir en 1 sola · Total: <b>${cop(sumTot)}</b> · Saldo pendiente: <b>${cop(sumBal)}</b>`;
+		btn.disabled = false;
+	}
+}
+
+async function mergeSelectedCreditInvoices() {
+	const picked = cxcCache.filter(r => cxcSelectedIds.has(r.id));
+	if (picked.length < 2) { showToast('Selecciona al menos 2 facturas del mismo cliente.', 'err'); return; }
+	const custIds = new Set(picked.map(r => r.customer_id));
+	if (custIds.size > 1) { showToast('Solo puedes unir facturas del mismo cliente.', 'err'); return; }
+
+	const refs = picked.map(r => r.ref).join(', ');
+	const sumTot = picked.reduce((a, r) => a + r.total_ttc, 0);
+	const groupSame = document.getElementById('cxc-merge-group')?.checked ? 1 : 0;
+
+	if (!confirm(`¿Unir estas ${picked.length} facturas a crédito de ${picked[0].customer_name} en UNA SOLA FACTURA?\n\nFacturas: ${refs}\nTotal unificado: ${cop(sumTot)}\n\n• Se creará 1 sola factura a crédito con todos los productos.\n• Las ${picked.length} originales se borrarán (el inventario NO se descuenta dos veces).\n• Luego podrás imprimirla en POS-80C / Carta o cobrarla.`)) {
+		return;
+	}
+
+	const btn = document.getElementById('cxc-merge-btn');
+	btn.disabled = true;
+	btn.textContent = 'Uniendo...';
+	try {
+		const res = await erpPost({
+			action: 'merge_credit_invoices',
+			ids: picked.map(r => r.id).join(','),
+			group_same: groupSame,
+		});
+		if (!res || !res.ok) {
+			showToast((res && res.error) || 'No se pudieron unir las facturas.', 'err');
+			return;
+		}
+		showToast(res.message, 'ok');
+		const banner = document.getElementById('cxc-merged-result');
+		if (banner) {
+			banner.style.display = 'flex';
+			banner.innerHTML = `
+				<div><b>Factura única creada: ${esc(res.ref)}</b> (${esc(res.customer_name)} · Total ${cop(res.total_ttc)} · Saldo ${cop(res.balance)})</div>
+				<div style="display:flex;gap:6px;flex-wrap:wrap;">
+					<button type="button" class="btn btn-primary btn-sm" onclick="printInvoiceDirectPos(${res.id}, '${esc(res.ref)}')">Imprimir POS-80C</button>
+					<a class="btn btn-light btn-sm" href="${DOL_ROOT}/takepos/receipt.php?facid=${res.id}&forcenoautoopen=1" target="_blank">Ver Tirilla</a>
+					<a class="btn btn-light btn-sm" href="invoice_print.php?facid=${res.id}" target="_blank">Ver Carta</a>
+				</div>`;
+		}
+		await loadCustomersAndReceivables();
+	} finally {
+		btn.disabled = false;
+		btn.textContent = 'Unir en 1 sola factura';
+	}
 }
 
 async function collectReceivablePrompt(idx) {

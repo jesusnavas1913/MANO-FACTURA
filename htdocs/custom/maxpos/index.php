@@ -1115,13 +1115,32 @@ td.xl-bal.xl-neg { color: #b91c1c; }
 
 		<div class="card">
 			<div class="card-title">
-				<span>💳 Cartera Pendiente (Cuentas por Cobrar)</span>
-				<button class="btn btn-light btn-sm" onclick="loadReceivablesList()">🔄 Actualizar</button>
+				<span>Cartera Pendiente (Cuentas por Cobrar / Unir Créditos)</span>
+				<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+					<select id="cxc-cust-filter" onchange="renderReceivablesTable()" style="min-width:210px;">
+						<option value="0">Todos los clientes</option>
+					</select>
+					<button type="button" class="btn btn-light btn-sm" onclick="loadReceivablesList()">Actualizar</button>
+				</div>
 			</div>
+
+			<div id="cxc-merge-bar" style="display:none;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:10px 12px;background:#f4f4f5;border:1.5px solid #111111;border-radius:8px;margin-bottom:10px;font-size:12.5px;">
+				<div id="cxc-merge-info"></div>
+				<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+					<label style="display:inline-flex;align-items:center;gap:5px;font-weight:700;cursor:pointer;">
+						<input type="checkbox" id="cxc-merge-group" checked> Agrupar productos iguales
+					</label>
+					<button type="button" id="cxc-merge-btn" class="btn btn-primary btn-sm" onclick="mergeSelectedCreditInvoices()">Unir en 1 sola factura</button>
+				</div>
+			</div>
+
+			<div id="cxc-merged-result" style="display:none;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:10px 12px;background:#f0fdf4;border:1px solid #15803d;color:#14532d;border-radius:8px;margin-bottom:10px;font-size:13px;"></div>
+
 			<div class="table-wrap">
 				<table>
 					<thead>
 						<tr>
+							<th style="width:36px;text-align:center;"><input type="checkbox" id="cxc-select-all" onchange="toggleCxcSelectAll(this.checked)" title="Seleccionar facturas del cliente"></th>
 							<th>Factura</th>
 							<th>Fecha / Mora</th>
 							<th>Cliente</th>
@@ -2052,32 +2071,36 @@ td.xl-bal.xl-neg { color: #b91c1c; }
 					<tbody id="lg-tbody"></tbody>
 				</table>
 			</div>
-			<div style="margin-top:7px;font-size:11.5px;color:#71717a;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">
-				<span><b>Fórmulas automáticas:</b> Total Venta = Efectivo + Bold + Nequi · Efectivo Negocio = Anterior + Total Venta - Compras - % (+ Ajuste) · Saldo % = Anterior + % - Gasto %.</span>
-				<span>Haz clic en <b>TPV</b> en cualquier día para traer ventas y compras de la caja. Doble clic en una celda de <b>%</b> la devuelve a automático.</span>
+			<div style="margin-top:7px;font-size:11.5px;color:#52525b;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+				<span><b>Ojo (muy importante):</b> En la cuadrícula de arriba escribe <b>SOLO lo vendido en ESE DÍA</b> (o dale clic a <b>TPV</b>). El saldo acumulado total de tu Efectivo, Bold y Nequi va en el cuadro de abajo (<b>Cuadre Total de Plata</b>).</span>
+				<span>Doble clic en una celda de <b>%</b> la devuelve a automático.</span>
 			</div>
 		</div>
 
 		<!-- Arqueo Global: Cuadre Total de Plata (Efectivo + Bold + Nequi + Base vs Libros) -->
 		<div class="card">
 			<div class="card-title" style="margin-bottom:8px;">
-				<span>Cuadre Total de Plata — ¿Dónde está todo el dinero hoy?</span>
-				<div style="display:flex;gap:8px;align-items:center;" class="no-print">
+				<span>Cuadre Total de Plata — ¿Dónde está tu dinero acumulado hoy?</span>
+				<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;" class="no-print">
+					<select id="lg-arq-mode" style="padding:5px 8px;font-size:12px;font-weight:700;" onchange="recalcLedgerGlobalArqueo()">
+						<option value="capital" selected>Comparar vs Solo Efectivo Negocio (15% aparte)</option>
+						<option value="both">Comparar vs Efectivo Negocio + Saldo % juntos</option>
+					</select>
 					<span id="lg-arq-status" class="badge badge-green">CUADRADO</span>
 					<button type="button" class="btn btn-primary btn-sm" onclick="saveLedgerMonthConfig(true)">Guardar Arqueo</button>
 				</div>
 			</div>
-			<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px;margin-bottom:10px;">
+			<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px;margin-bottom:8px;">
 				<div class="field">
-					<label>Efectivo Físico Guardado</label>
+					<label>Efectivo Físico Guardado (Total hoy)</label>
 					<input type="text" inputmode="numeric" id="lg-real-cash" placeholder="0" oninput="recalcLedgerGlobalArqueo()">
 				</div>
 				<div class="field">
-					<label>Saldo Real en Bold</label>
+					<label>Saldo Real Total en Bold</label>
 					<input type="text" inputmode="numeric" id="lg-real-bold" placeholder="0" oninput="recalcLedgerGlobalArqueo()">
 				</div>
 				<div class="field">
-					<label>Saldo Real en Nequi / Banco</label>
+					<label>Saldo Real Total en Nequi / Banco</label>
 					<input type="text" inputmode="numeric" id="lg-real-nequi" placeholder="0" oninput="recalcLedgerGlobalArqueo()">
 				</div>
 				<div class="field">
@@ -2085,13 +2108,18 @@ td.xl-bal.xl-neg { color: #b91c1c; }
 					<input type="text" inputmode="numeric" id="lg-real-base" placeholder="0" oninput="recalcLedgerGlobalArqueo()">
 				</div>
 			</div>
+			<div style="margin-bottom:10px;font-size:12px;color:#52525b;">
+				<label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-weight:700;">
+					<input type="checkbox" id="lg-arq-base-inside" onchange="recalcLedgerGlobalArqueo()"> La Base de caja ya está sumada dentro del "Efectivo Físico Guardado" (desmárcalo si la Base está aparte en la registradora)
+				</label>
+			</div>
 			<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;padding:11px 14px;background:#f4f4f5;border-radius:8px;border:1px solid #e4e4e7;">
 				<div>
-					<div style="font-size:11px;font-weight:700;color:#71717a;text-transform:uppercase;">Total Dinero Real (Efectivo + Bold + Nequi + Base)</div>
+					<div style="font-size:11px;font-weight:700;color:#71717a;text-transform:uppercase;" id="lg-arq-real-lbl">Total Dinero Real Contado</div>
 					<div id="lg-arq-real" style="font-size:20px;font-weight:900;">$ 0</div>
 				</div>
 				<div>
-					<div style="font-size:11px;font-weight:700;color:#71717a;text-transform:uppercase;">Total que Debe Haber (Negocio + % + Base)</div>
+					<div style="font-size:11px;font-weight:700;color:#71717a;text-transform:uppercase;" id="lg-arq-books-lbl">Total que Debe Haber (Efectivo Negocio)</div>
 					<div id="lg-arq-books" style="font-size:20px;font-weight:900;">$ 0</div>
 				</div>
 				<div>
@@ -4022,7 +4050,7 @@ window.addEventListener('keydown', e => {
 	}
 })();
 </script>
-<script src="erp_modules.js?v=6"></script>
-<script src="ledger_module.js?v=4"></script>
+<script src="erp_modules.js?v=7"></script>
+<script src="ledger_module.js?v=5"></script>
 </body>
 </html>

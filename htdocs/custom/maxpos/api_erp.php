@@ -542,6 +542,218 @@ if ($action === 'collect_receivable') {
 	erp_json(['ok' => true, 'remain' => max(0.0, $newRemain), 'message' => 'Pago / abono registrado: ya entró como venta cobrada del día ' . $datePay . '.']);
 }
 
+if ($action === 'merge_credit_invoices') {
+	$rawIds = (string) GETPOST('ids', 'alphanohtml');
+	$groupSame = GETPOSTINT('group_same') !== 0;
+	$ids = array_values(array_unique(array_filter(array_map('intval', explode(',', $rawIds)), function ($v) { return $v > 0; })));
+	if (count($ids) < 2) {
+		erp_json(['ok' => false, 'error' => 'Selecciona al menos 2 facturas a crédito para unirlas en una sola.']);
+	}
+
+	$idsSql = implode(',', $ids);
+	$resF = $db->query("SELECT f.rowid, f.ref, f.fk_soc, f.datef, f.type, f.fk_statut, f.paye, f.total_ht, f.total_tva, f.total_ttc,
+		COALESCE((SELECT SUM(pf.amount) FROM ".MAIN_DB_PREFIX."paiement_facture pf WHERE pf.fk_facture=f.rowid), 0) AS paid,
+		EXISTS(SELECT 1 FROM ".MAIN_DB_PREFIX."facture cn WHERE cn.fk_facture_source=f.rowid AND cn.type=2 AND cn.fk_statut>=1) AS is_annulled,
+		s.nom AS customer_name
+		FROM ".MAIN_DB_PREFIX."facture f
+		LEFT JOIN ".MAIN_DB_PREFIX."societe s ON s.rowid=f.fk_soc
+		WHERE f.entity=".$entity." AND f.rowid IN (".$idsSql.")
+		ORDER BY f.datef ASC, f.rowid ASC");
+	$facs = [];
+	while ($resF && ($of = $db->fetch_object($resF))) {
+		$facs[] = $of;
+	}
+	if (count($facs) !== count($ids)) {
+		erp_json(['ok' => false, 'error' => 'Alguna de las facturas seleccionadas ya no existe. Actualiza la lista.']);
+	}
+
+	$targetSocId = (int) $facs[0]->fk_soc;
+	$customerName = (string) ($facs[0]->customer_name ?: 'Cliente');
+	$oldRefs = [];
+	$sumHt = 0.0;
+	$sumTva = 0.0;
+	$sumTtc = 0.0;
+	$sumPaid = 0.0;
+
+	foreach ($facs as $f) {
+		if ((int) $f->type !== 0 || (int) $f->fk_statut !== 1 || (int) $f->paye !== 0) {
+			erp_json(['ok' => false, 'error' => "La factura {$f->ref} ya está pagada o no es un crédito pendiente."]);
+		}
+		if ((int) $f->is_annulled === 1) {
+			erp_json(['ok' => false, 'error' => "La factura {$f->ref} tiene Nota Crédito / está anulada y no se puede unir."]);
+		}
+		if ((int) $f->fk_soc !== $targetSocId) {
+			erp_json(['ok' => false, 'error' => 'Solo puedes unir facturas a crédito que pertenezcan al MISMO cliente. Filtra primero por cliente.']);
+		}
+		$oldRefs[] = $f->ref;
+		$sumHt += (float) $f->total_ht;
+		$sumTva += (float) $f->total_tva;
+		$sumTtc += (float) $f->total_ttc;
+		$sumPaid += (float) $f->paid;
+	}
+
+	// Leer todas las líneas de detalle preservando costo congelado (buy_price_ht), IVA y unidades
+	$resDet = $db->query("SELECT fd.*, f.ref AS src_ref, f.datef AS src_date
+		FROM ".MAIN_DB_PREFIX."facturedet fd
+		JOIN ".MAIN_DB_PREFIX."facture f ON f.rowid=fd.fk_facture
+		WHERE fd.fk_facture IN (".$idsSql.")
+		ORDER BY f.datef ASC, f.rowid ASC, fd.rang ASC, fd.rowid ASC");
+	$mergedLines = [];
+	$groupedIdx = [];
+	while ($resDet && ($od = $db->fetch_object($resDet))) {
+		$fkProd = (int) $od->fk_product;
+		$subp = (float) $od->subprice;
+		$tva = (float) $od->tva_tx;
+		$rem = (float) $od->remise_percent;
+		$unit = (int) $od->fk_unit;
+		$qty = (float) $od->qty;
+		$ht = (float) $od->total_ht;
+		$tvaAmt = (float) $od->total_tva;
+		$ttc = (float) $od->total_ttc;
+		$buyHt = (float) $od->buy_price_ht;
+
+		$gKey = ($groupSame && $fkProd > 0)
+			? ($fkProd.'|'.sprintf('%.4f', $subp).'|'.sprintf('%.2f', $tva).'|'.sprintf('%.2f', $rem).'|'.$unit)
+			: null;
+
+		if ($gKey !== null && isset($groupedIdx[$gKey])) {
+			$idx = $groupedIdx[$gKey];
+			$oldQty = $mergedLines[$idx]['qty'];
+			$newQty = $oldQty + $qty;
+			// Costo ponderado exacto
+			$weightedBuy = (abs($newQty) > 0.0001)
+				? (($mergedLines[$idx]['buy_price_ht'] * $oldQty) + ($buyHt * $qty)) / $newQty
+				: $buyHt;
+			$mergedLines[$idx]['qty'] = round($newQty, 4);
+			$mergedLines[$idx]['total_ht'] = round($mergedLines[$idx]['total_ht'] + $ht, 8);
+			$mergedLines[$idx]['total_tva'] = round($mergedLines[$idx]['total_tva'] + $tvaAmt, 8);
+			$mergedLines[$idx]['total_ttc'] = round($mergedLines[$idx]['total_ttc'] + $ttc, 8);
+			$mergedLines[$idx]['buy_price_ht'] = round($weightedBuy, 8);
+		} else {
+			$idx = count($mergedLines);
+			if ($gKey !== null) $groupedIdx[$gKey] = $idx;
+			$mergedLines[] = [
+				'fk_product' => $fkProd > 0 ? $fkProd : null,
+				'label' => $od->label,
+				'description' => (string) ($od->description ?? ''),
+				'tva_tx' => $tva,
+				'qty' => round($qty, 4),
+				'remise_percent' => $rem,
+				'subprice' => $subp,
+				'total_ht' => round($ht, 8),
+				'total_tva' => round($tvaAmt, 8),
+				'total_ttc' => round($ttc, 8),
+				'product_type' => (int) $od->product_type,
+				'buy_price_ht' => round($buyHt, 8),
+				'fk_unit' => $unit > 0 ? $unit : null,
+			];
+		}
+	}
+
+	if (empty($mergedLines)) {
+		erp_json(['ok' => false, 'error' => 'Las facturas seleccionadas no tienen líneas de productos.']);
+	}
+
+	$db->begin();
+	try {
+		// Generar siguiente consecutivo limpio TC1-YYMM-XXXX
+		$prefix = 'TC1-'.date('ym').'-';
+		$rSeq = $db->query("SELECT MAX(CAST(SUBSTRING_INDEX(ref, '-', -1) AS UNSIGNED)) AS max_n FROM ".MAIN_DB_PREFIX."facture WHERE entity=".$entity." AND ref LIKE '".$db->escape($prefix)."%'");
+		$nextNum = 1;
+		if ($rSeq && ($osq = $db->fetch_object($rSeq)) && (int) $osq->max_n > 0) {
+			$nextNum = (int) $osq->max_n + 1;
+		}
+		$newRef = $prefix.str_pad((string) $nextNum, 4, '0', STR_PAD_LEFT);
+		while (true) {
+			$rChk = $db->query("SELECT rowid FROM ".MAIN_DB_PREFIX."facture WHERE entity=".$entity." AND ref='".$db->escape($newRef)."' LIMIT 1");
+			if (!$rChk || $db->num_rows($rChk) === 0) break;
+			$nextNum++;
+			$newRef = $prefix.str_pad((string) $nextNum, 4, '0', STR_PAD_LEFT);
+		}
+
+		$nowDt = date('Y-m-d H:i:s');
+		$todayDate = date('Y-m-d');
+		$sumHtR = round($sumHt, 8);
+		$sumTvaR = round($sumTva, 8);
+		$sumTtcR = round($sumTtc, 8);
+		$newPaye = ($sumPaid >= $sumTtcR - 0.01) ? 1 : 0;
+		$newStatut = ($newPaye === 1) ? 2 : 1;
+		$noteText = 'Factura unificada de '.count($oldRefs).' créditos: '.implode(', ', $oldRefs);
+
+		// Insertar la factura unificada validada directamente (SIN volver a descontar stock, pues ya salió al vender!)
+		$sqlInsF = "INSERT INTO ".MAIN_DB_PREFIX."facture (
+			ref, entity, type, fk_soc, datec, datef, date_valid, paye,
+			total_ht, total_tva, total_ttc, fk_statut, fk_user_author, fk_user_valid,
+			module_source, pos_source, note_private, note_public,
+			fk_multicurrency, multicurrency_code, multicurrency_tx,
+			multicurrency_total_ht, multicurrency_total_tva, multicurrency_total_ttc
+		) VALUES (
+			'".$db->escape($newRef)."', ".$entity.", 0, ".$targetSocId.", '".$nowDt."', '".$todayDate."', '".$todayDate."', ".$newPaye.",
+			".$sumHtR.", ".$sumTvaR.", ".$sumTtcR.", ".$newStatut.", ".(int) $user->id.", ".(int) $user->id.",
+			'takepos', '1', '".$db->escape($noteText)."', '".$db->escape($noteText)."',
+			0, 'COP', 1.0,
+			".$sumHtR.", ".$sumTvaR.", ".$sumTtcR."
+		)";
+		if (!$db->query($sqlInsF)) {
+			throw new Exception('Error creando factura unificada: '.$db->lasterror());
+		}
+		$newFacId = (int) $db->last_insert_id(MAIN_DB_PREFIX.'facture');
+
+		$rang = 1;
+		foreach ($mergedLines as $ml) {
+			$prodSql = $ml['fk_product'] !== null ? (string) ((int) $ml['fk_product']) : 'NULL';
+			$lblSql = $ml['label'] !== null ? ("'".$db->escape((string) $ml['label'])."'") : 'NULL';
+			$unitSql = $ml['fk_unit'] !== null ? (string) ((int) $ml['fk_unit']) : 'NULL';
+			$sqlInsD = "INSERT INTO ".MAIN_DB_PREFIX."facturedet (
+				fk_facture, fk_product, label, description, tva_tx, qty, remise_percent,
+				subprice, total_ht, total_tva, total_ttc, product_type, buy_price_ht, fk_unit, rang,
+				multicurrency_subprice, multicurrency_total_ht, multicurrency_total_tva, multicurrency_total_ttc
+			) VALUES (
+				".$newFacId.", ".$prodSql.", ".$lblSql.", '".$db->escape($ml['description'])."', ".(float) $ml['tva_tx'].",
+				".(float) $ml['qty'].", ".(float) $ml['remise_percent'].", ".(float) $ml['subprice'].",
+				".(float) $ml['total_ht'].", ".(float) $ml['total_tva'].", ".(float) $ml['total_ttc'].",
+				".(int) $ml['product_type'].", ".(float) $ml['buy_price_ht'].", ".$unitSql.", ".$rang.",
+				".(float) $ml['subprice'].", ".(float) $ml['total_ht'].", ".(float) $ml['total_tva'].", ".(float) $ml['total_ttc']."
+			)";
+			if (!$db->query($sqlInsD)) {
+				throw new Exception('Error insertando línea unificada: '.$db->lasterror());
+			}
+			$rang++;
+		}
+
+		// Transferir cualquier abono previo a la factura unificada (sin alterar cierres de días pasados)
+		if (!$db->query("UPDATE ".MAIN_DB_PREFIX."paiement_facture SET fk_facture=".$newFacId." WHERE fk_facture IN (".$idsSql.")")) {
+			throw new Exception('Error transfiriendo abonos: '.$db->lasterror());
+		}
+
+		// Eliminar las facturas originales ya unificadas (el inventario/Kardex queda intacto)
+		if (!$db->query("DELETE FROM ".MAIN_DB_PREFIX."facturedet WHERE fk_facture IN (".$idsSql.")")) {
+			throw new Exception('Error limpiando líneas originales: '.$db->lasterror());
+		}
+		if (!$db->query("DELETE FROM ".MAIN_DB_PREFIX."facture WHERE entity=".$entity." AND rowid IN (".$idsSql.")")) {
+			throw new Exception('Error limpiando facturas originales: '.$db->lasterror());
+		}
+
+		$db->commit();
+		$balance = max(0.0, round($sumTtcR - $sumPaid, 2));
+		erp_json([
+			'ok' => true,
+			'id' => $newFacId,
+			'ref' => $newRef,
+			'customer_name' => $customerName,
+			'merged_count' => count($oldRefs),
+			'merged_refs' => $oldRefs,
+			'total_ttc' => round($sumTtcR, 2),
+			'paid' => round($sumPaid, 2),
+			'balance' => $balance,
+			'message' => "Se unieron ".count($oldRefs)." facturas en la única factura {$newRef} (".number_format($sumTtcR, 0, ',', '.')." COP). Las originales fueron eliminadas sin duplicar inventario.",
+		]);
+	} catch (Throwable $e) {
+		$db->rollback();
+		erp_json(['ok' => false, 'error' => $e->getMessage()]);
+	}
+}
+
 /* ==================== 5. CONTEO FÍSICO (SGC CONTEO) Y MERMAS ==================== */
 if ($action === 'apply_stock_count') {
 	$countType = GETPOST('count_type', 'aZ09') === 'MERMA' ? 'MERMA' : 'CONTEO';
