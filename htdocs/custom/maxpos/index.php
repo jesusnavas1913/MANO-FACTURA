@@ -2584,12 +2584,47 @@ td.xl-bal.xl-neg { color: #b91c1c; }
 				</div>
 			</div>
 
-			<div style="position:relative;margin-bottom:10px;">
-				<div style="display:flex;gap:8px;">
-					<input type="text" id="ei-add-q" style="flex:1;padding:9px 12px;border:1.5px solid #111111;border-radius:8px;font-size:13.5px;" placeholder="Agregar producto: escanea código de barras o escribe nombre y presiona Enter..." oninput="debounceEditInvSearch()" onkeydown="onEditInvSearchKey(event)">
-					<button type="button" class="btn btn-light btn-sm" onclick="addFreeLineToEditInv()" title="Agregar un renglón libre sin código">+ Línea libre</button>
+			<div style="position:relative;margin-bottom:8px;">
+				<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+					<input type="text" id="ei-add-q" style="flex:1;min-width:240px;padding:9px 12px;border:1.5px solid #111111;border-radius:8px;font-size:13.5px;" placeholder="F12 Agregar producto: escanea código de barras o escribe nombre + Enter..." oninput="debounceEditInvSearch()" onkeydown="onEditInvSearchKey(event)">
+					<div style="display:inline-flex;border:1px solid #d4d4d8;border-radius:8px;overflow:hidden;">
+						<button type="button" id="ei-lvl-1" class="btn btn-primary btn-sm" style="border-radius:0;border:none;" onclick="eiSwitchPriceList(1)" title="Cambiar toda la factura a Lista 1 DETAL (F2)">L1 Detal</button>
+						<button type="button" id="ei-lvl-2" class="btn btn-light btn-sm" style="border-radius:0;border:none;" onclick="eiSwitchPriceList(2)" title="Cambiar toda la factura a Lista 2 MAYORISTA (F2)">L2 Mayorista</button>
+					</div>
+					<button type="button" class="btn btn-light btn-sm" onclick="addFreeLineToEditInv()" title="Agregar un renglón libre sin código">+ Libre</button>
 				</div>
 				<div id="ei-search-results" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:50;background:#ffffff;border:1px solid #111111;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,0.14);max-height:220px;overflow-y:auto;margin-top:3px;"></div>
+			</div>
+
+			<!-- Barra de atajos estilo Caja TPV -->
+			<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;padding:6px 8px;background:#f4f4f5;border:1px solid #e4e4e7;border-radius:8px;">
+				<button type="button" class="btn btn-light btn-sm" onclick="eiFocusSearch()"><b>F12</b> Buscar</button>
+				<button type="button" class="btn btn-light btn-sm" onclick="eiSwitchPriceList(editInvPriceLevel === 2 ? 1 : 2)"><b>F2</b> Detal/May</button>
+				<button type="button" class="btn btn-primary btn-sm" onclick="eiOpenQuickPrompt('qty')"><b>F5</b> Cant / Peso</button>
+				<button type="button" class="btn btn-primary btn-sm" onclick="eiOpenQuickPrompt('price')"><b>F7</b> Cambiar Precio</button>
+				<button type="button" class="btn btn-light btn-sm" onclick="eiStepSelected(-1)" title="Subir fila (↑)">↑</button>
+				<button type="button" class="btn btn-light btn-sm" onclick="eiStepSelected(1)" title="Bajar fila (↓)">↓</button>
+				<button type="button" class="btn btn-light btn-sm" onclick="eiStepQtySelected(-1)" title="Restar 1 (−)">−1</button>
+				<button type="button" class="btn btn-light btn-sm" onclick="eiStepQtySelected(1)" title="Sumar 1 (+)">+1</button>
+				<button type="button" class="btn btn-red btn-sm" onclick="eiDeleteSelected()"><b>Supr</b> Quitar</button>
+				<span id="ei-active-lbl" style="margin-left:auto;font-size:11.5px;font-weight:700;color:#27272a;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
+			</div>
+
+			<!-- Sub-barra rápida F5 (Cantidad/Peso) y F7 (Precio Unitario / Total Línea) -->
+			<div id="ei-quick-box" style="display:none;margin-bottom:9px;padding:10px 12px;background:#111111;color:#ffffff;border-radius:8px;">
+				<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+					<span id="ei-q-title" style="font-weight:800;font-size:13px;">F5 Cantidad / Peso</span>
+					<div id="ei-q-mode-wrap" style="display:none;gap:4px;">
+						<button type="button" id="ei-qm-unit" class="btn btn-sm" style="background:#ffffff;color:#111111;border:none;font-weight:800;" onclick="eiSetPriceMode('unit')">Precio Unitario</button>
+						<button type="button" id="ei-qm-total" class="btn btn-sm" style="background:#27272a;color:#d4d4d8;border:1px solid #52525b;" onclick="eiSetPriceMode('total')">Total de la Línea</button>
+					</div>
+				</div>
+				<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+					<input type="text" id="ei-q-input" inputmode="decimal" style="flex:1;min-width:160px;padding:8px 10px;border:1.5px solid #ffffff;border-radius:6px;font-size:15px;font-weight:800;text-align:right;background:#ffffff;color:#111111;" onkeydown="eiQuickKey(event)">
+					<span id="ei-q-hint" style="font-size:11.5px;color:#d4d4d8;"></span>
+					<button type="button" class="btn btn-sm" style="background:#ffffff;color:#111111;border:none;font-weight:800;padding:8px 14px;" onclick="eiApplyQuickPrompt()">Aplicar (Enter)</button>
+					<button type="button" class="btn btn-sm" style="background:#27272a;color:#ffffff;border:1px solid #52525b;padding:8px 10px;" onclick="eiCloseQuickPrompt()">Esc</button>
+				</div>
 			</div>
 
 			<div class="table-wrap" style="border:1px solid #e4e4e7;border-radius:8px;">
@@ -2628,7 +2663,7 @@ td.xl-bal.xl-neg { color: #b91c1c; }
 			<div style="display:flex;gap:8px;">
 				<button type="button" class="btn btn-light" onclick="closeModals()">Cancelar</button>
 				<button type="button" class="btn btn-light" id="ei-save-btn" onclick="saveEditedInvoice(false)">Guardar Cambios</button>
-				<button type="button" class="btn btn-primary" id="ei-save-print-btn" onclick="saveEditedInvoice(true)">Guardar e Imprimir POS-80C</button>
+				<button type="button" class="btn btn-primary" id="ei-save-print-btn" onclick="saveEditedInvoice(true)">Guardar e Imprimir POS-80C (Av Pág)</button>
 			</div>
 		</div>
 	</div>
@@ -4131,7 +4166,7 @@ window.addEventListener('keydown', e => {
 	}
 })();
 </script>
-<script src="erp_modules.js?v=8"></script>
+<script src="erp_modules.js?v=9"></script>
 <script src="ledger_module.js?v=9"></script>
 </body>
 </html>

@@ -953,16 +953,21 @@ async function runBackupNow() {
 	loadBackupsList();
 }
 
-/* ==================== 9. EDITAR FACTURA GUARDADA (LÍNEAS, PRECIOS, STOCK Y PAGOS) ==================== */
+/* ==================== 9. EDITAR FACTURA GUARDADA (CON ATAJOS F2/F4/F5/F7/F12 COMO EN CAJA) ==================== */
 let editInvData = null;
 let editInvLines = [];
 let editInvCustomers = [];
 let editInvSearchTimer = null;
 let editInvSearchItems = [];
+let editInvSelectedIdx = -1;
+let editInvPriceLevel = 1;
+let editInvQuickMode = null; // 'qty' | 'price'
+let editInvPriceSubMode = 'unit'; // 'unit' | 'total'
 
 async function openEditInvoiceModal(facid) {
 	const errBox = document.getElementById('ei-error-box');
 	if (errBox) { errBox.style.display = 'none'; errBox.textContent = ''; }
+	eiCloseQuickPrompt();
 	document.getElementById('ei-facid').value = String(facid);
 	document.getElementById('ei-title').textContent = 'Cargando factura...';
 	document.getElementById('ei-lines-tbody').innerHTML = '<tr><td colspan="5" style="text-align:center;padding:20px;color:#71717a;">Cargando productos de la factura...</td></tr>';
@@ -980,6 +985,8 @@ async function openEditInvoiceModal(facid) {
 	editInvData = res.invoice;
 	editInvLines = (res.lines || []).map(l => ({ ...l }));
 	editInvCustomers = res.customers || [];
+	editInvSelectedIdx = editInvLines.length ? (editInvLines.length - 1) : -1;
+	editInvPriceLevel = Number(editInvData.price_level || 1) === 2 ? 2 : 1;
 
 	document.getElementById('ei-title').textContent = `Editar Factura ${editInvData.ref}`;
 	document.getElementById('ei-date').value = editInvData.date || '';
@@ -1003,21 +1010,208 @@ async function openEditInvoiceModal(facid) {
 		paidBan.style.display = 'none';
 	}
 
+	eiRenderPriceLevelButtons();
 	renderEditInvoiceLines();
 }
 
+function eiRenderPriceLevelButtons() {
+	const b1 = document.getElementById('ei-lvl-1');
+	const b2 = document.getElementById('ei-lvl-2');
+	if (!b1 || !b2) return;
+	b1.className = (editInvPriceLevel === 1) ? 'btn btn-primary btn-sm' : 'btn btn-light btn-sm';
+	b2.className = (editInvPriceLevel === 2) ? 'btn btn-primary btn-sm' : 'btn btn-light btn-sm';
+}
+
+function eiSwitchPriceList(level) {
+	editInvPriceLevel = (level === 2) ? 2 : 1;
+	eiRenderPriceLevelButtons();
+	let updated = 0;
+	editInvLines.forEach(l => {
+		if (l.fk_product > 0) {
+			const target = (editInvPriceLevel === 2 && Number(l.mayorista_ttc) > 0)
+				? Number(l.mayorista_ttc)
+				: (Number(l.detal_ttc) > 0 ? Number(l.detal_ttc) : Number(l.pu_ttc));
+			if (target > 0) {
+				l.pu_ttc = Math.round(target);
+				updated++;
+			}
+		}
+	});
+	renderEditInvoiceLines();
+	showToast(`Tarifa cambiada a ${editInvPriceLevel === 2 ? 'Lista 2 MAYORISTA' : 'Lista 1 DETAL'} (${updated} producto(s) actualizados).`, 'ok');
+}
+
 function getEditInvPriceLevel() {
-	const socId = parseInt(document.getElementById('ei-soc')?.value, 10) || 0;
-	const found = editInvCustomers.find(c => c.id === socId);
-	return found ? (found.price_level || 1) : 1;
+	return editInvPriceLevel === 2 ? 2 : 1;
+}
+
+function eiSelectRow(idx) {
+	if (!editInvLines.length) { editInvSelectedIdx = -1; return; }
+	editInvSelectedIdx = Math.max(0, Math.min(editInvLines.length - 1, idx));
+	document.querySelectorAll('#ei-lines-tbody tr[data-ei-idx]').forEach(tr => {
+		const isSel = parseInt(tr.dataset.eiIdx, 10) === editInvSelectedIdx;
+		tr.style.background = isSel ? '#f4f4f5' : '';
+		tr.style.outline = isSel ? '2px solid #111111' : '';
+		tr.style.outlineOffset = isSel ? '-2px' : '';
+	});
+	const actLbl = document.getElementById('ei-active-lbl');
+	const ln = editInvLines[editInvSelectedIdx];
+	if (actLbl) actLbl.textContent = ln ? `Activo: ${ln.label} (${ln.qty}${ln.is_kg ? ' kg' : ' und'})` : '';
+}
+
+function eiStepSelected(delta) {
+	if (!editInvLines.length) return;
+	if (editInvSelectedIdx < 0) editInvSelectedIdx = editInvLines.length - 1;
+	else editInvSelectedIdx = (editInvSelectedIdx + delta + editInvLines.length) % editInvLines.length;
+	eiSelectRow(editInvSelectedIdx);
+	const tr = document.querySelector(`#ei-lines-tbody tr[data-ei-idx="${editInvSelectedIdx}"]`);
+	if (tr && tr.scrollIntoView) tr.scrollIntoView({ block: 'nearest' });
+}
+
+function eiStepQtySelected(delta) {
+	if (!editInvLines.length) return;
+	if (editInvSelectedIdx < 0 || editInvSelectedIdx >= editInvLines.length) editInvSelectedIdx = editInvLines.length - 1;
+	const ln = editInvLines[editInvSelectedIdx];
+	if (!ln) return;
+	const step = ln.is_kg ? (delta * 0.5) : delta;
+	const nextQ = Math.round((Number(ln.qty) + step) * 1000) / 1000;
+	if (nextQ <= 0) { showToast('Usa Supr para quitar el producto.', 'err'); return; }
+	ln.qty = nextQ;
+	renderEditInvoiceLines();
+}
+
+function eiDeleteSelected() {
+	if (!editInvLines.length) return;
+	if (editInvSelectedIdx < 0 || editInvSelectedIdx >= editInvLines.length) editInvSelectedIdx = editInvLines.length - 1;
+	removeEditInvLine(editInvSelectedIdx);
+}
+
+function eiFocusSearch() {
+	eiCloseQuickPrompt();
+	const el = document.getElementById('ei-add-q');
+	if (el) { el.focus(); el.select(); }
+}
+
+function eiOpenQuickPrompt(mode) {
+	if (!editInvLines.length) { showToast('Agrega primero un producto (F12).', 'err'); return; }
+	if (editInvSelectedIdx < 0 || editInvSelectedIdx >= editInvLines.length) editInvSelectedIdx = editInvLines.length - 1;
+	const ln = editInvLines[editInvSelectedIdx];
+	if (!ln) return;
+
+	editInvQuickMode = mode;
+	const box = document.getElementById('ei-quick-box');
+	const title = document.getElementById('ei-q-title');
+	const inp = document.getElementById('ei-q-input');
+	const hint = document.getElementById('ei-q-hint');
+	const modeWrap = document.getElementById('ei-q-mode-wrap');
+
+	if (mode === 'qty') {
+		modeWrap.style.display = 'none';
+		if (ln.is_kg) {
+			title.textContent = `F5 Peso / Gramos — ${ln.label}`;
+			inp.value = String(Math.round(Number(ln.qty) * 1000));
+			hint.textContent = 'En gramos (ej: 500 = 0,5 kg · 2000 = 2 kg) o kilos con punto (ej: 2.5)';
+		} else {
+			title.textContent = `F5 Cantidad — ${ln.label}`;
+			inp.value = String(ln.qty);
+			hint.textContent = 'Escribe las unidades y pulsa Enter';
+		}
+	} else {
+		editInvPriceSubMode = 'unit';
+		modeWrap.style.display = 'inline-flex';
+		eiSetPriceMode('unit');
+		title.textContent = `F7 Cambiar Precio — ${ln.label} (${ln.qty}${ln.is_kg ? ' kg' : ' und'})`;
+	}
+	box.style.display = 'block';
+	setTimeout(() => { inp.focus(); inp.select(); }, 10);
+}
+
+function eiSetPriceMode(subMode) {
+	editInvPriceSubMode = subMode === 'total' ? 'total' : 'unit';
+	const bU = document.getElementById('ei-qm-unit');
+	const bT = document.getElementById('ei-qm-total');
+	const inp = document.getElementById('ei-q-input');
+	const hint = document.getElementById('ei-q-hint');
+	const ln = editInvLines[editInvSelectedIdx];
+	if (bU && bT) {
+		bU.style.background = (editInvPriceSubMode === 'unit') ? '#ffffff' : '#27272a';
+		bU.style.color = (editInvPriceSubMode === 'unit') ? '#111111' : '#d4d4d8';
+		bT.style.background = (editInvPriceSubMode === 'total') ? '#ffffff' : '#27272a';
+		bT.style.color = (editInvPriceSubMode === 'total') ? '#111111' : '#d4d4d8';
+	}
+	if (ln && inp) {
+		if (editInvPriceSubMode === 'total') {
+			inp.value = String(Math.round((Number(ln.qty) || 1) * (Number(ln.pu_ttc) || 0)));
+			if (hint) hint.textContent = 'Total de la línea en COP (calcula el precio unitario solo)';
+		} else {
+			inp.value = String(Math.round(Number(ln.pu_ttc) || 0));
+			if (hint) hint.textContent = `Precio por ${ln.is_kg ? 'kilo' : 'unidad'} en COP (sin límites)`;
+		}
+		inp.focus();
+		inp.select();
+	}
+}
+
+function eiCloseQuickPrompt() {
+	editInvQuickMode = null;
+	const box = document.getElementById('ei-quick-box');
+	if (box) box.style.display = 'none';
+}
+
+function eiQuickKey(e) {
+	if (e.key === 'Enter') {
+		e.preventDefault();
+		e.stopPropagation();
+		eiApplyQuickPrompt();
+	} else if (e.key === 'Escape') {
+		e.preventDefault();
+		e.stopPropagation();
+		eiCloseQuickPrompt();
+	}
+}
+
+function eiApplyQuickPrompt() {
+	const ln = editInvLines[editInvSelectedIdx];
+	if (!ln || !editInvQuickMode) return;
+	const raw = (document.getElementById('ei-q-input')?.value || '').trim().replace(/\s+/g, '');
+	const clean = raw.replace(',', '.');
+	const val = parseFloat(clean);
+	if (isNaN(val) || val < 0) {
+		showToast('Ingresa un número válido.', 'err');
+		return;
+	}
+	if (editInvQuickMode === 'qty') {
+		if (val <= 0) { showToast('La cantidad debe ser mayor a 0.', 'err'); return; }
+		if (ln.is_kg) {
+			// Igual que en Caja: si escribe entero >= 50 (ej. 500, 1000, 2500) son gramos; si tiene punto decimal o < 50 son kilos
+			const hasDot = clean.includes('.');
+			ln.qty = (!hasDot && val >= 50) ? Math.round((val / 1000) * 1000) / 1000 : Math.round(val * 1000) / 1000;
+		} else {
+			ln.qty = Math.round(val * 1000) / 1000;
+		}
+	} else if (editInvQuickMode === 'price') {
+		if (editInvPriceSubMode === 'total') {
+			const q = Number(ln.qty) || 1;
+			ln.pu_ttc = Math.round((val / q) * 100) / 100;
+		} else {
+			ln.pu_ttc = Math.round(val);
+		}
+	}
+	eiCloseQuickPrompt();
+	renderEditInvoiceLines();
 }
 
 function renderEditInvoiceLines() {
 	const tb = document.getElementById('ei-lines-tbody');
 	if (!editInvLines.length) {
-		tb.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:18px;color:#b91c1c;font-weight:700;">Sin productos. Agrega al menos 1 producto arriba para guardar.</td></tr>';
+		editInvSelectedIdx = -1;
+		tb.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:18px;color:#b91c1c;font-weight:700;">Sin productos. Pulsa F12 para agregar al menos 1 producto.</td></tr>';
 		recalcEditInvoiceTotals();
+		eiSelectRow(-1);
 		return;
+	}
+	if (editInvSelectedIdx < 0 || editInvSelectedIdx >= editInvLines.length) {
+		editInvSelectedIdx = editInvLines.length - 1;
 	}
 	tb.innerHTML = editInvLines.map((l, idx) => {
 		const sub = Math.round((Number(l.qty) || 0) * (Number(l.pu_ttc) || 0));
@@ -1025,21 +1219,22 @@ function renderEditInvoiceLines() {
 			? `<div><b>${esc(l.label)}</b></div><div style="font-size:11px;color:#71717a;">Ref: ${esc(l.product_ref || '—')} · IVA ${l.tva_tx}%${l.is_kg ? ' · Pesable (kg)' : ''}</div>`
 			: `<input type="text" value="${esc(l.label)}" style="width:100%;padding:5px 7px;border:1px solid #d4d4d8;border-radius:6px;font-weight:700;" oninput="onEditInvLineChange(${idx}, 'label', this.value)">`;
 		return `
-		<tr>
+		<tr data-ei-idx="${idx}" onclick="eiSelectRow(${idx})" style="cursor:pointer;">
 			<td>${nameCell}</td>
 			<td class="num">
-				<input type="number" step="any" min="0.001" value="${l.qty}" style="width:92px;padding:6px;text-align:right;font-weight:700;border:1px solid #d4d4d8;border-radius:6px;" oninput="onEditInvLineChange(${idx}, 'qty', this.value)">
+				<input type="number" step="any" min="0.001" value="${l.qty}" style="width:92px;padding:6px;text-align:right;font-weight:700;border:1px solid #d4d4d8;border-radius:6px;" onfocus="eiSelectRow(${idx})" oninput="onEditInvLineChange(${idx}, 'qty', this.value)">
 			</td>
 			<td class="num">
-				<input type="number" step="50" min="0" value="${Math.round(Number(l.pu_ttc) || 0)}" style="width:116px;padding:6px;text-align:right;font-weight:700;border:1px solid #d4d4d8;border-radius:6px;" oninput="onEditInvLineChange(${idx}, 'pu_ttc', this.value)">
+				<input type="number" step="50" min="0" value="${Math.round(Number(l.pu_ttc) || 0)}" style="width:116px;padding:6px;text-align:right;font-weight:700;border:1px solid #d4d4d8;border-radius:6px;" onfocus="eiSelectRow(${idx})" oninput="onEditInvLineChange(${idx}, 'pu_ttc', this.value)">
 			</td>
 			<td class="num" style="font-weight:800;" id="ei-sub-${idx}">${cop(sub)}</td>
 			<td style="text-align:center;">
-				<button type="button" class="btn btn-red btn-sm" onclick="removeEditInvLine(${idx})" title="Quitar línea">&times;</button>
+				<button type="button" class="btn btn-red btn-sm" onclick="event.stopPropagation(); removeEditInvLine(${idx})" title="Quitar línea">&times;</button>
 			</td>
 		</tr>`;
 	}).join('');
 	recalcEditInvoiceTotals();
+	eiSelectRow(editInvSelectedIdx);
 }
 
 function onEditInvLineChange(idx, field, val) {
@@ -1155,9 +1350,10 @@ function addProductToEditInv(idx) {
 	const costHt = Number(p.cost_ht || 0) > 0 ? Number(p.cost_ht) : (iva > 0 ? (Number(p.cost_ttc || 0) / (1 + iva / 100)) : Number(p.cost_ttc || 0));
 
 	// Si el mismo producto con el mismo precio ya existe en la factura, sumar +1
-	const existing = editInvLines.find(l => l.fk_product === p.id && Math.abs(Number(l.pu_ttc) - pu) < 0.01);
-	if (existing) {
-		existing.qty = Math.round((Number(existing.qty) + 1) * 1000) / 1000;
+	const existingIdx = editInvLines.findIndex(l => l.fk_product === p.id && Math.abs(Number(l.pu_ttc) - pu) < 0.01);
+	if (existingIdx >= 0) {
+		editInvLines[existingIdx].qty = Math.round((Number(editInvLines[existingIdx].qty) + 1) * 1000) / 1000;
+		editInvSelectedIdx = existingIdx;
 	} else {
 		editInvLines.push({
 			id: 0,
@@ -1168,14 +1364,22 @@ function addProductToEditInv(idx) {
 			is_kg: p.is_kg ? 1 : 0,
 			tva_tx: iva,
 			pu_ttc: Math.round(pu),
+			detal_ttc: Math.round(Number(p.detal_ttc || pu)),
+			mayorista_ttc: Math.round(Number(p.mayorista_ttc || pu)),
 			buy_price_ht: Math.round(costHt * 10000) / 10000,
 			fk_unit: Number(p.fk_unit || (p.is_kg ? 2 : 28)),
 		});
+		editInvSelectedIdx = editInvLines.length - 1;
 	}
 	document.getElementById('ei-add-q').value = '';
 	document.getElementById('ei-search-results').style.display = 'none';
 	renderEditInvoiceLines();
-	document.getElementById('ei-add-q').focus();
+	// Si el producto recién agregado es pesable (kg), abrir F5 automático igual que en Caja!
+	if (p.is_kg && existingIdx < 0) {
+		eiOpenQuickPrompt('qty');
+	} else {
+		document.getElementById('ei-add-q').focus();
+	}
 }
 
 async function saveEditedInvoice(andPrintPos) {
@@ -1228,3 +1432,48 @@ async function saveEditedInvoice(andPrintPos) {
 		printInvoiceDirectPos(res.id, res.ref);
 	}
 }
+
+// Atajos de teclado estilo Caja TPV activos cuando está abierto el modal de Editar Factura
+document.addEventListener('keydown', function(e) {
+	const modal = document.getElementById('edit-inv-modal');
+	if (!modal || !modal.classList.contains('open')) return;
+
+	if (e.key === 'F12' || e.keyCode === 123) {
+		e.preventDefault(); e.stopPropagation();
+		eiFocusSearch();
+	} else if (e.key === 'F2' || e.keyCode === 113) {
+		e.preventDefault(); e.stopPropagation();
+		eiSwitchPriceList(editInvPriceLevel === 2 ? 1 : 2);
+	} else if ((e.key === 'F5' || e.keyCode === 116) && !e.ctrlKey && !e.shiftKey) {
+		e.preventDefault(); e.stopPropagation();
+		eiOpenQuickPrompt('qty');
+	} else if (e.key === 'F7' || e.keyCode === 118) {
+		e.preventDefault(); e.stopPropagation();
+		eiOpenQuickPrompt('price');
+	} else if (e.key === 'F4' || e.keyCode === 115) {
+		e.preventDefault(); e.stopPropagation();
+		eiCloseQuickPrompt();
+		if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+		eiStepSelected(0);
+		showToast('Modo filas activo: usa ↑ / ↓ para elegir producto, F5 Cant/Peso, F7 Precio o Supr quitar.');
+	} else if (e.key === 'PageDown' || e.keyCode === 34) {
+		e.preventDefault(); e.stopPropagation();
+		saveEditedInvoice(true);
+	} else if (e.key === 'Escape') {
+		if (editInvQuickMode) {
+			e.preventDefault(); e.stopPropagation();
+			eiCloseQuickPrompt();
+		}
+	} else {
+		const ae = document.activeElement;
+		const tag = ae ? ae.tagName : '';
+		const typing = (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT');
+		if (!typing && !editInvQuickMode) {
+			if (e.key === 'ArrowUp') { e.preventDefault(); eiStepSelected(-1); }
+			else if (e.key === 'ArrowDown') { e.preventDefault(); eiStepSelected(1); }
+			else if (e.key === 'Delete') { e.preventDefault(); eiDeleteSelected(); }
+			else if (e.key === '+') { e.preventDefault(); eiStepQtySelected(1); }
+			else if (e.key === '-') { e.preventDefault(); eiStepQtySelected(-1); }
+		}
+	}
+}, true);

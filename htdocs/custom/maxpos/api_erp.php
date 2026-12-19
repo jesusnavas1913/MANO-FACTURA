@@ -1174,12 +1174,18 @@ if ($action === 'get_invoice') {
 		$pRef = '';
 		$pLabel = (string) ($ln->product_label ?: $ln->label ?: $ln->desc);
 		$isKg = 0;
+		$detalTtc = $puTtc;
+		$mayorTtc = $puTtc;
 		if ((int) $ln->fk_product > 0) {
-			$rPr = $db->query("SELECT ref, label, fk_unit FROM ".MAIN_DB_PREFIX."product WHERE rowid=".(int) $ln->fk_product." LIMIT 1");
+			$rPr = $db->query("SELECT p.ref, p.label, p.fk_unit, p.price_ttc,
+				COALESCE((SELECT pp.price_ttc FROM ".MAIN_DB_PREFIX."product_price pp WHERE pp.fk_product=p.rowid AND pp.price_level=2 AND pp.entity=".$entity." ORDER BY pp.rowid DESC LIMIT 1), p.price_ttc) AS may_ttc
+				FROM ".MAIN_DB_PREFIX."product p WHERE p.rowid=".(int) $ln->fk_product." LIMIT 1");
 			if ($rPr && ($opr = $db->fetch_object($rPr))) {
 				$pRef = (string) $opr->ref;
 				if ($pLabel === '') $pLabel = (string) $opr->label;
 				$isKg = ((int) $opr->fk_unit === 2) ? 1 : 0;
+				$detalTtc = round((float) $opr->price_ttc, 2);
+				$mayorTtc = round((float) $opr->may_ttc, 2);
 			}
 		}
 		$linesOut[] = [
@@ -1191,6 +1197,8 @@ if ($action === 'get_invoice') {
 			'is_kg' => $isKg,
 			'tva_tx' => round((float) $ln->tva_tx, 2),
 			'pu_ttc' => $puTtc,
+			'detal_ttc' => $detalTtc,
+			'mayorista_ttc' => $mayorTtc,
 			'total_ttc' => round((float) $ln->total_ttc, 2),
 			'buy_price_ht' => round((float) $ln->pa_ht, 4),
 			'fk_unit' => (int) $ln->fk_unit,
