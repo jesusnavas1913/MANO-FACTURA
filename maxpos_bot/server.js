@@ -226,10 +226,10 @@ async function handleIncomingMessage(msg) {
     if (msgTs > 0 && (Date.now() / 1000 - msgTs) > 120) return;
 
     const msgId = msg.key.id || '';
-    const phone = jidToPhone(jid);
+    const phone = jidToPhone(msg.key.remoteJidAlt || msg.key.senderPn || jid);
     const pushName = msg.pushName || phone;
 
-    // 1. Detect OWNER manual reply from phone -> AUTO-PAUSE bot for this chat!
+    // 1. Detect OWNER manual reply from phone or WhatsApp Web -> AUTO-PAUSE bot for this chat!
     if (msg.key.fromMe) {
         if (sentByBotIds.has(msgId)) return; // Our own bot message
         const extracted = extractMessageText(msg);
@@ -238,7 +238,7 @@ async function handleIncomingMessage(msg) {
         pauseChat(jid, pauseMins, {
             phone,
             name: pushName,
-            reason: `Tú respondiste desde tu celular (pausado ${pauseMins} min)`,
+            reason: `Tú respondiste manualmente (pausado ${pauseMins} min)`,
         });
         if (pendingBuffers.has(jid)) {
             clearTimeout(pendingBuffers.get(jid).timer);
@@ -257,15 +257,18 @@ async function handleIncomingMessage(msg) {
     const extracted = extractMessageText(msg);
     if (extracted.type === 'empty' || extracted.type === 'sticker') return;
 
+    const allowedTest = isAllowedInTestMode(phone);
     pushLog({
         jid, phone, name: pushName,
         direction: 'in',
         text: extracted.text || `[${extracted.type}]`,
-        note: !config.bot_enabled ? 'Bot apagado' : (isChatPaused(jid) ? 'Chat en pausa' : ''),
+        note: !config.bot_enabled
+            ? 'Bot apagado'
+            : (!allowedTest ? 'Modo prueba (número no en lista)' : (isChatPaused(jid) ? 'Chat en pausa' : '')),
     });
 
     if (!config.bot_enabled) return;
-    if (!isAllowedInTestMode(phone)) return;
+    if (!allowedTest) return;
     if (isChatPaused(jid)) return;
 
     // Handle audio/image without text gracefully
@@ -337,7 +340,7 @@ async function connectWhatsApp() {
                 qrDataUrl = '';
                 lastError = '';
                 waPhone = jidToPhone(sock.user && sock.user.id);
-                waName = (sock.user && sock.user.name) || 'WhatsApp Business';
+                waName = (sock.user && sock.user.name) || 'WhatsApp';
                 pushLog({ jid: 'system', phone: waPhone, name: waName, direction: 'system', text: `WhatsApp conectado (+${waPhone})`, note: '' });
             } else if (connection === 'close') {
                 const statusCode = lastDisconnect && lastDisconnect.error && lastDisconnect.error.output
