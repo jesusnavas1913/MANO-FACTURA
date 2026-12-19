@@ -20,3 +20,11 @@ Thumbs.db
 desktop.ini
 .vscode/
 .idea/
+
+# Bot WhatsApp IA (claves privadas, sesiones WhatsApp, historiales y dependencias)
+maxpos_bot/node_modules/
+maxpos_bot/auth_session/
+maxpos_bot/config.json
+maxpos_bot/chat_logs.json
+maxpos_bot/*.log
+

@@ -1,0 +1,16 @@
+﻿{
+  "name": "maxpos-whatsapp-ai-bot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Agente IA de WhatsApp conectado en vivo a Max Ahorro Mayorista (Dolibarr)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "^6.7.16",
+    "mysql2": "^3.11.4",
+    "pino": "^9.5.0",
+    "qrcode": "^1.5.4"
+  }
+}

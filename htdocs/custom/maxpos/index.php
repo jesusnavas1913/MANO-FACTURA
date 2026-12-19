@@ -871,6 +871,7 @@ td.xl-bal.xl-neg { color: #b91c1c; }
 			<button class="nav-tab" data-tab="tab-inventory" data-title="Conteo Físico y Kardex" onclick="switchTab('tab-inventory')">Conteo y Kardex</button>
 
 			<div class="sb-group-lbl">Sistema</div>
+			<button class="nav-tab" data-tab="tab-bot" data-title="Bot WhatsApp IA (Cotizador en Vivo)" onclick="switchTab('tab-bot')" style="display:flex;align-items:center;justify-content:space-between;"><span>Bot WhatsApp IA</span><span id="sb-bot-dot" style="width:8px;height:8px;border-radius:50%;background:#a1a1aa;display:inline-block;"></span></button>
 			<button class="nav-tab" data-tab="tab-security" data-title="Negocio, Impresora y Backups" onclick="switchTab('tab-security')">Negocio e Impresora</button>
 		</nav>
 		<div class="sb-foot">
@@ -2090,6 +2091,168 @@ td.xl-bal.xl-neg { color: #b91c1c; }
 		</div>
 	</div>
 
+	<!-- ==================== TAB: BOT WHATSAPP IA ==================== -->
+	<div id="tab-bot" class="tab-pane">
+		<div id="bot-offline-box" style="display:none;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;margin-bottom:14px;border-radius:10px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;">
+			<div>
+				<b>El motor del Bot WhatsApp está apagado.</b>
+				<div style="font-size:12.5px;margin-top:2px;">Enciéndelo aquí mismo (o con <code>INICIAR_BOT_WHATSAPP.bat</code>) para conectar tu WhatsApp Business y probar cotizaciones.</div>
+			</div>
+			<button type="button" id="bot-start-srv-btn" class="btn btn-primary" onclick="botStartService()">Iniciar Motor del Bot</button>
+		</div>
+
+		<div id="bot-main-wrap">
+			<!-- Fila superior: Estado WhatsApp + QR | Simulador de Chat en Vivo -->
+			<div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(340px, 1fr));gap:14px;margin-bottom:14px;">
+				<div class="card" style="margin:0;">
+					<div class="card-head">
+						<span>Conexión WhatsApp Business (QR)</span>
+						<span id="bot-wa-badge" class="badge badge-red">Desconectado</span>
+					</div>
+					<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px;">
+						<button type="button" id="bot-toggle-btn" class="btn btn-primary" onclick="botToggleEnabled()">BOT PAUSADO — Clic para Encender</button>
+						<button type="button" id="bot-btn-connect" class="btn btn-light" onclick="botConnectWA()">Mostrar QR WhatsApp</button>
+						<button type="button" id="bot-btn-disconnect" class="btn btn-light" style="display:none;" onclick="botDisconnectWA(false)">Desconectar</button>
+						<button type="button" id="bot-btn-logout" class="btn btn-red btn-sm" style="display:none;" onclick="botDisconnectWA(true)">Cerrar Sesión WA</button>
+					</div>
+					<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
+						<span id="bot-mode-chip" class="badge badge-amber">Modo Prueba</span>
+						<span id="bot-cat-chip" class="badge badge-light">0 productos en vivo</span>
+					</div>
+					<div id="bot-last-err" style="display:none;margin-bottom:10px;padding:8px 10px;border-radius:7px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;font-size:12px;font-weight:600;"></div>
+
+					<div id="bot-qr-wrap" style="display:none;flex-direction:column;align-items:center;padding:14px;background:#fafafa;border:1.5px dashed #111111;border-radius:10px;margin-bottom:10px;">
+						<img id="bot-qr-img" src="" alt="Código QR WhatsApp" style="width:240px;height:240px;border-radius:8px;background:#ffffff;padding:6px;border:1px solid #e4e4e7;">
+						<div style="font-size:12.5px;color:#27272a;text-align:center;margin-top:8px;">
+							En tu celular abre <b>WhatsApp Business → ⋮ Dispositivos vinculados → Vincular un dispositivo</b> y escanea este QR.
+						</div>
+					</div>
+
+					<div style="font-size:12px;color:#52525b;line-height:1.55;background:#f4f4f5;padding:10px 12px;border-radius:8px;">
+						<b>Protección inteligente activa:</b>
+						<br>• Sigues usando tu WhatsApp Business normal en el celular.
+						<br>• Apenas <b>tú respondes</b> en un chat desde el cel, el bot se pausa solo en ese cliente.
+						<br>• Ignora grupos y estados. Nunca inventa precios (consulta tu Dolibarr en vivo).
+						<br>• <b>Tarifas:</b> Lista 1 Detal por defecto; si piden por paca/caja o dicen mayorista, da Mayorista/Paca.
+					</div>
+				</div>
+
+				<!-- Simulador en Vivo -->
+				<div class="card" style="margin:0;display:flex;flex-direction:column;">
+					<div class="card-head">
+						<span>Simulador de Chat (Prueba antes de activar)</span>
+						<button type="button" class="btn btn-light btn-sm" onclick="botResetSim()">Reiniciar</button>
+					</div>
+					<div id="bot-sim-chat" style="flex:1;min-height:230px;max-height:310px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:10px;background:#fafafa;border:1px solid #e4e4e7;border-radius:8px;margin-bottom:8px;">
+						<div style="align-self:flex-start;background:#f4f4f5;color:#52525b;padding:8px 12px;border-radius:10px;font-size:12.5px;">
+							Escribe aquí como si fueras un cliente para probar cómo cotiza con tus precios reales (ej: <i>"Hola, a cómo el arroz Diana y cuánto me salen 2 pacas de Big Cola 1.75?"</i>).
+						</div>
+					</div>
+					<div style="display:flex;gap:6px;">
+						<input type="text" id="bot-sim-input" style="flex:1;padding:9px 11px;border:1.5px solid #111111;border-radius:8px;font-size:13px;" placeholder="Escribe un mensaje de cliente + Enter..." onkeydown="if(event.key==='Enter'){event.preventDefault();botSendSim();}">
+						<button type="button" id="bot-sim-btn" class="btn btn-primary" onclick="botSendSim()">Probar</button>
+					</div>
+				</div>
+			</div>
+
+			<!-- Configuración de IA + Personalidad del Negocio -->
+			<div class="card">
+				<div class="card-head">
+					<span>Configuración de IA (Gemini) y Personalidad de tu Negocio</span>
+					<span id="bot-key-status"></span>
+				</div>
+				<div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(260px, 1fr));gap:12px;margin-bottom:12px;">
+					<div class="field" style="margin:0;">
+						<label>Clave API de Google Gemini (<a href="https://aistudio.google.com/apikey" target="_blank" style="color:#111111;text-decoration:underline;">Obtener GRATIS aquí</a>)</label>
+						<input type="password" id="bot-api-key" autocomplete="off" placeholder="Pega tu clave AIzaSy... (deja vacío para conservar la guardada)">
+					</div>
+					<div class="field" style="margin:0;">
+						<label>Modelo de IA</label>
+						<select id="bot-model">
+							<option value="gemini-2.5-flash">Gemini 2.5 Flash (Recomendado — rápido y preciso)</option>
+							<option value="gemini-2.5-flash-lite">Gemini 2.5 Flash Lite (Ultra rápido)</option>
+							<option value="gemini-2.0-flash">Gemini 2.0 Flash</option>
+						</select>
+					</div>
+					<div class="field" style="margin:0;">
+						<label>Pausa automática cuando respondes desde tu cel (minutos)</label>
+						<input type="number" id="bot-pause-min" min="1" max="240" value="30">
+					</div>
+				</div>
+
+				<div style="padding:10px 12px;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;margin-bottom:12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+					<label style="display:inline-flex;align-items:center;gap:6px;font-weight:800;font-size:13px;color:#92400e;cursor:pointer;margin:0;">
+						<input type="checkbox" id="bot-test-mode" checked>
+						Modo Prueba (responder SOLO a los números de prueba)
+					</label>
+					<input type="text" id="bot-test-nums" style="flex:1;min-width:240px;padding:7px 10px;border:1px solid #d4d4d8;border-radius:6px;font-size:13px;" placeholder="Ej: 573001234567, 573109876543 (separa con comas)">
+				</div>
+
+				<div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(240px, 1fr));gap:12px;margin-bottom:12px;">
+					<div class="field" style="margin:0;">
+						<label>Nombre del Negocio</label>
+						<input type="text" id="bot-store-name">
+					</div>
+					<div class="field" style="margin:0;">
+						<label>Dirección / Ubicación</label>
+						<input type="text" id="bot-store-addr">
+					</div>
+					<div class="field" style="margin:0;">
+						<label>Horario de Atención</label>
+						<input type="text" id="bot-store-hours">
+					</div>
+					<div class="field" style="margin:0;">
+						<label>Medios de Pago (Nequi, Efectivo, Bold...)</label>
+						<input type="text" id="bot-payments">
+					</div>
+				</div>
+
+				<div class="field">
+					<label>Política de Domicilios</label>
+					<input type="text" id="bot-delivery">
+				</div>
+				<div class="field">
+					<label>Cómo debe hablar el Bot ("tu forma de responder")</label>
+					<textarea id="bot-tone" rows="2" style="width:100%;padding:8px 10px;border:1px solid #d4d4d8;border-radius:7px;font-size:13px;font-family:inherit;"></textarea>
+				</div>
+				<div class="field">
+					<label>Respuestas fijas / Preguntas frecuentes extras (opcional: ej. número de Nequi, compras mínimas de domicilio, promos del día)</label>
+					<textarea id="bot-faq" rows="3" style="width:100%;padding:8px 10px;border:1px solid #d4d4d8;border-radius:7px;font-size:13px;font-family:inherit;" placeholder="Ej: Nuestro Nequi es 300-XXX-XXXX a nombre de... / Domicilio gratis por compras mayores a $50.000..."></textarea>
+				</div>
+				<div style="display:flex;justify-content:flex-end;">
+					<button type="button" class="btn btn-primary" onclick="saveBotConfig()">Guardar Configuración del Bot</button>
+				</div>
+			</div>
+
+			<!-- Clientes en pausa + Actividad en vivo -->
+			<div style="display:grid;grid-template-columns:1fr 2fr;gap:14px;">
+				<div class="card" style="margin:0;">
+					<div class="card-head"><span>Chats en Pausa (Atendidos por ti)</span></div>
+					<div id="bot-paused-list"></div>
+				</div>
+				<div class="card" style="margin:0;">
+					<div class="card-head">
+						<span>Actividad Reciente de WhatsApp</span>
+						<button type="button" class="btn btn-light btn-sm" onclick="refreshBotStatus(false)">Actualizar</button>
+					</div>
+					<div class="table-wrap">
+						<table>
+							<thead>
+								<tr>
+									<th style="width:70px;">Hora</th>
+									<th style="width:170px;">Quién</th>
+									<th>Mensaje</th>
+									<th style="width:80px;"></th>
+								</tr>
+							</thead>
+							<tbody id="bot-logs-tbody"></tbody>
+						</table>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
+
 		</div><!-- /.container -->
 	</div><!-- /.main-area -->
 </div><!-- /.app-shell -->
@@ -2778,6 +2941,7 @@ function switchTab(id) {
 	if (id === 'tab-monthly') loadMonthlyReport();
 	if (id === 'tab-invoices') loadInvoicesList(1);
 	if (id === 'tab-ledger' && typeof loadLedgerMonth === 'function') loadLedgerMonth();
+	if (id === 'tab-bot' && typeof loadBotTab === 'function') loadBotTab();
 	if (id === 'tab-security' && typeof loadSecurityTab === 'function') loadSecurityTab();
 }
 
@@ -4171,7 +4335,9 @@ window.addEventListener('keydown', e => {
 		customers: 'tab-customers',
 		inventory: 'tab-inventory',
 		security: 'tab-security',
-		config: 'tab-security'
+		config: 'tab-security',
+		bot: 'tab-bot',
+		whatsapp: 'tab-bot'
 	};
 	if (reqTab && tabMap[reqTab]) {
 		if (reqTab === 'invoices' || reqTab === 'facturas') {
@@ -4186,5 +4352,6 @@ window.addEventListener('keydown', e => {
 </script>
 <script src="erp_modules.js?v=10"></script>
 <script src="ledger_module.js?v=9"></script>
+<script src="bot_module.js?v=1"></script>
 </body>
 </html>
