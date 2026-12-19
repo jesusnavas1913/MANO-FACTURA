@@ -2586,45 +2586,63 @@ td.xl-bal.xl-neg { color: #b91c1c; }
 
 			<div style="position:relative;margin-bottom:8px;">
 				<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-					<input type="text" id="ei-add-q" style="flex:1;min-width:240px;padding:9px 12px;border:1.5px solid #111111;border-radius:8px;font-size:13.5px;" placeholder="F12 Agregar producto: escanea código de barras o escribe nombre + Enter..." oninput="debounceEditInvSearch()" onkeydown="onEditInvSearchKey(event)">
+					<input type="text" id="ei-add-q" autocomplete="off" style="flex:1;min-width:260px;padding:9px 12px;border:1.5px solid #111111;border-radius:8px;font-size:13.5px;font-weight:600;" placeholder="F12 Escanea código de barras, escribe 5*código o busca nombre (↑↓ + Enter)..." oninput="debounceEditInvSearch()" onkeydown="onEditInvSearchKey(event)">
 					<div style="display:inline-flex;border:1px solid #d4d4d8;border-radius:8px;overflow:hidden;">
 						<button type="button" id="ei-lvl-1" class="btn btn-primary btn-sm" style="border-radius:0;border:none;" onclick="eiSwitchPriceList(1)" title="Cambiar toda la factura a Lista 1 DETAL (F2)">L1 Detal</button>
 						<button type="button" id="ei-lvl-2" class="btn btn-light btn-sm" style="border-radius:0;border:none;" onclick="eiSwitchPriceList(2)" title="Cambiar toda la factura a Lista 2 MAYORISTA (F2)">L2 Mayorista</button>
 					</div>
 					<button type="button" class="btn btn-light btn-sm" onclick="addFreeLineToEditInv()" title="Agregar un renglón libre sin código">+ Libre</button>
 				</div>
-				<div id="ei-search-results" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:50;background:#ffffff;border:1px solid #111111;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,0.14);max-height:220px;overflow-y:auto;margin-top:3px;"></div>
+				<div id="ei-search-results" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:50;background:#ffffff;border:1.5px solid #111111;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,0.16);max-height:240px;overflow-y:auto;margin-top:3px;"></div>
 			</div>
 
-			<!-- Barra de atajos estilo Caja TPV -->
-			<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;padding:6px 8px;background:#f4f4f5;border:1px solid #e4e4e7;border-radius:8px;">
-				<button type="button" class="btn btn-light btn-sm" onclick="eiFocusSearch()"><b>F12</b> Buscar</button>
-				<button type="button" class="btn btn-light btn-sm" onclick="eiSwitchPriceList(editInvPriceLevel === 2 ? 1 : 2)"><b>F2</b> Detal/May</button>
-				<button type="button" class="btn btn-primary btn-sm" onclick="eiOpenQuickPrompt('qty')"><b>F5</b> Cant / Peso</button>
-				<button type="button" class="btn btn-primary btn-sm" onclick="eiOpenQuickPrompt('price')"><b>F7</b> Cambiar Precio</button>
-				<button type="button" class="btn btn-light btn-sm" onclick="eiStepSelected(-1)" title="Subir fila (↑)">↑</button>
-				<button type="button" class="btn btn-light btn-sm" onclick="eiStepSelected(1)" title="Bajar fila (↓)">↓</button>
+			<!-- Barra de atajos completa estilo Caja TPV -->
+			<div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-bottom:8px;padding:6px 8px;background:#f4f4f5;border:1px solid #e4e4e7;border-radius:8px;">
+				<button type="button" class="btn btn-light btn-sm" onclick="eiFocusSearch()" title="Buscar o escanear código de barras (F12)"><b>F12</b> Buscar</button>
+				<button type="button" class="btn btn-light btn-sm" onclick="eiSwitchPriceList(editInvPriceLevel === 2 ? 1 : 2)" title="Alternar Lista 1 Detal / Lista 2 Mayorista (F2)"><b>F2</b> Tarifa</button>
+				<button type="button" id="ei-f4-btn" class="btn btn-light btn-sm" onclick="eiToggleRowMode()" title="Elegir otra línea sin mouse con ↑/↓ (F4)"><b>F4</b> Filas (↑↓)</button>
+				<button type="button" class="btn btn-primary btn-sm" onclick="eiOpenQuickPrompt('qty')" title="Cambiar cantidad o peso en gramos (F5 o *)"><b>F5</b> Cant / Peso</button>
+				<button type="button" class="btn btn-light btn-sm" onclick="eiOpenQuickPrompt('scale')" title="Leer peso directo de la báscula electrónica COM/USB (F8)"><b>F8</b> Báscula</button>
+				<button type="button" class="btn btn-primary btn-sm" onclick="eiOpenQuickPrompt('price')" title="Cambiar precio unitario o total de la línea (F7)"><b>F7</b> Precio</button>
 				<button type="button" class="btn btn-light btn-sm" onclick="eiStepQtySelected(-1)" title="Restar 1 (−)">−1</button>
 				<button type="button" class="btn btn-light btn-sm" onclick="eiStepQtySelected(1)" title="Sumar 1 (+)">+1</button>
-				<button type="button" class="btn btn-red btn-sm" onclick="eiDeleteSelected()"><b>Supr</b> Quitar</button>
-				<span id="ei-active-lbl" style="margin-left:auto;font-size:11.5px;font-weight:700;color:#27272a;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
+				<button type="button" class="btn btn-red btn-sm" onclick="eiDeleteSelected()" title="Quitar producto seleccionado (Supr)"><b>Supr</b> Quitar</button>
+				<span id="ei-active-lbl" style="margin-left:auto;font-size:11.5px;font-weight:700;color:#27272a;max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
 			</div>
 
-			<!-- Sub-barra rápida F5 (Cantidad/Peso) y F7 (Precio Unitario / Total Línea) -->
+			<!-- Banner F4 Modo Filas (sin mouse, igual que Caja) -->
+			<div id="ei-edit-banner" style="display:none;margin-bottom:8px;padding:7px 11px;background:#18181b;color:#ffffff;border-radius:8px;font-size:12px;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+				<span id="ei-edit-banner-text"><b>MODO FILAS (F4):</b> ↑ / ↓ elegir línea · Enter/F5 cant/peso · F8 báscula · F7 precio · + / − · Supr quitar · Esc volver al lector</span>
+				<button type="button" class="btn btn-sm" style="background:#ffffff;color:#111111;border:none;font-weight:800;padding:4px 10px;" onclick="eiToggleRowMode(false)">Esc · Volver al lector</button>
+			</div>
+
+			<!-- Sub-barra rápida F5 (Cantidad/Gramos), F7 (Precio Unit/Total) y F8 (Báscula Electrónica) -->
 			<div id="ei-quick-box" style="display:none;margin-bottom:9px;padding:10px 12px;background:#111111;color:#ffffff;border-radius:8px;">
 				<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
 					<span id="ei-q-title" style="font-weight:800;font-size:13px;">F5 Cantidad / Peso</span>
 					<div id="ei-q-mode-wrap" style="display:none;gap:4px;">
-						<button type="button" id="ei-qm-unit" class="btn btn-sm" style="background:#ffffff;color:#111111;border:none;font-weight:800;" onclick="eiSetPriceMode('unit')">Precio Unitario</button>
-						<button type="button" id="ei-qm-total" class="btn btn-sm" style="background:#27272a;color:#d4d4d8;border:1px solid #52525b;" onclick="eiSetPriceMode('total')">Total de la Línea</button>
+						<button type="button" id="ei-qm-a" class="btn btn-sm" style="background:#ffffff;color:#111111;border:none;font-weight:800;" onclick="eiSetQuickSubMode('a')">Opción A</button>
+						<button type="button" id="ei-qm-b" class="btn btn-sm" style="background:#27272a;color:#d4d4d8;border:1px solid #52525b;" onclick="eiSetQuickSubMode('b')">Opción B</button>
+					</div>
+					<div id="ei-scale-controls" style="display:none;gap:6px;align-items:center;flex-wrap:wrap;">
+						<select id="ei-scale-baud" style="padding:4px 6px;border-radius:5px;border:1px solid #52525b;background:#27272a;color:#ffffff;font-size:12px;" onchange="localStorage.setItem('maxpos_scale_baud', this.value)">
+							<option value="9600">9600 bps</option>
+							<option value="4800">4800 bps</option>
+							<option value="19200">19200 bps</option>
+							<option value="115200">115200 bps</option>
+						</select>
+						<button type="button" class="btn btn-sm" style="background:#ffffff;color:#111111;border:none;font-weight:800;" onclick="eiConnectScale()">Conectar COM/USB</button>
+						<button type="button" class="btn btn-sm" style="background:#27272a;color:#ffffff;border:1px solid #52525b;" onclick="eiRequestScaleReading()">Leer Peso</button>
 					</div>
 				</div>
 				<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-					<input type="text" id="ei-q-input" inputmode="decimal" style="flex:1;min-width:160px;padding:8px 10px;border:1.5px solid #ffffff;border-radius:6px;font-size:15px;font-weight:800;text-align:right;background:#ffffff;color:#111111;" onkeydown="eiQuickKey(event)">
-					<span id="ei-q-hint" style="font-size:11.5px;color:#d4d4d8;"></span>
+					<input type="text" id="ei-q-input" inputmode="decimal" autocomplete="off" style="flex:1;min-width:150px;padding:8px 10px;border:1.5px solid #ffffff;border-radius:6px;font-size:16px;font-weight:800;text-align:right;background:#ffffff;color:#111111;" oninput="eiUpdateQuickPreview()" onkeydown="eiQuickKey(event)">
+					<span id="ei-q-preview" style="font-size:12.5px;font-weight:700;color:#4ade80;min-width:160px;"></span>
+					<button type="button" id="ei-q-scale-shortcut" class="btn btn-sm" style="display:none;background:#27272a;color:#ffffff;border:1px solid #52525b;padding:8px 10px;" onclick="eiOpenQuickPrompt('scale')">F8 Báscula</button>
 					<button type="button" class="btn btn-sm" style="background:#ffffff;color:#111111;border:none;font-weight:800;padding:8px 14px;" onclick="eiApplyQuickPrompt()">Aplicar (Enter)</button>
 					<button type="button" class="btn btn-sm" style="background:#27272a;color:#ffffff;border:1px solid #52525b;padding:8px 10px;" onclick="eiCloseQuickPrompt()">Esc</button>
 				</div>
+				<div id="ei-q-hint" style="margin-top:5px;font-size:11.5px;color:#a1a1aa;"></div>
 			</div>
 
 			<div class="table-wrap" style="border:1px solid #e4e4e7;border-radius:8px;">
@@ -2659,11 +2677,11 @@ td.xl-bal.xl-neg { color: #b91c1c; }
 			</div>
 		</div>
 		<div class="modal-foot" style="justify-content:space-between;flex-wrap:wrap;gap:8px;">
-			<span style="font-size:11.5px;color:#71717a;">Ajusta inventario (Kardex), pagos y totales automáticamente.</span>
+			<span style="font-size:11.5px;color:#71717a;">Ajusta inventario (Kardex), pagos y totales automáticamente · Escanea barras directo o usa F2/F4/F5/F7/F8/F9/F10/F12.</span>
 			<div style="display:flex;gap:8px;">
 				<button type="button" class="btn btn-light" onclick="closeModals()">Cancelar</button>
-				<button type="button" class="btn btn-light" id="ei-save-btn" onclick="saveEditedInvoice(false)">Guardar Cambios</button>
-				<button type="button" class="btn btn-primary" id="ei-save-print-btn" onclick="saveEditedInvoice(true)">Guardar e Imprimir POS-80C (Av Pág)</button>
+				<button type="button" class="btn btn-light" id="ei-save-btn" onclick="saveEditedInvoice(false)">Guardar Cambios (F9)</button>
+				<button type="button" class="btn btn-primary" id="ei-save-print-btn" onclick="saveEditedInvoice(true)">Guardar e Imprimir POS-80C (Av Pág / F10)</button>
 			</div>
 		</div>
 	</div>
@@ -2696,9 +2714,9 @@ function parseCopInput(raw) {
 	let s = String(raw == null ? '' : raw).replace(/[^0-9.,-]/g, '').trim();
 	if (!s) return 0;
 	// If multiple dots (e.g. 1.250.000) or dot followed by exactly 3 digits (e.g. 15.000), dots are thousands separators
-	if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) {
+	if (/^-?\d+(\.\d{3})+(,\d+)?$/.test(s)) {
 		s = s.replace(/\./g, '').replace(',', '.');
-	} else if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) {
+	} else if (/^-?\d+(,\d{3})+(\.\d+)?$/.test(s)) {
 		s = s.replace(/,/g, '');
 	} else if ((s.match(/\./g) || []).length > 1) {
 		s = s.replace(/\./g, '');
@@ -4166,7 +4184,7 @@ window.addEventListener('keydown', e => {
 	}
 })();
 </script>
-<script src="erp_modules.js?v=9"></script>
+<script src="erp_modules.js?v=10"></script>
 <script src="ledger_module.js?v=9"></script>
 </body>
 </html>
