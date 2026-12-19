@@ -2,6 +2,25 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+
+// Carga opcional de .env local (para VPS Linux con usuario/clave MariaDB propios)
+(function loadDotEnv() {
+    try {
+        const envPath = path.join(__dirname, '.env');
+        if (!fs.existsSync(envPath)) return;
+        const lines = fs.readFileSync(envPath, 'utf8').split(/\r?\n/);
+        for (const line of lines) {
+            const m = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/.exec(line);
+            if (!m) continue;
+            let val = m[2].trim();
+            if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+                val = val.slice(1, -1);
+            }
+            if (process.env[m[1]] === undefined) process.env[m[1]] = val;
+        }
+    } catch (e) {}
+})();
+
 const pino = require('pino');
 const QRCode = require('qrcode');
 const {

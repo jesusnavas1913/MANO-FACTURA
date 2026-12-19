@@ -2,11 +2,11 @@
 const mysql = require('mysql2/promise');
 
 const DB_CONFIG = {
-    host: '127.0.0.1',
-    port: 3307,
-    user: 'root',
-    password: '',
-    database: 'dolibarr',
+    host: process.env.DB_HOST || '127.0.0.1',
+    port: Number(process.env.DB_PORT || 3307),
+    user: process.env.DB_USER || 'root',
+    password: process.env.DB_PASS !== undefined ? process.env.DB_PASS : '',
+    database: process.env.DB_NAME || 'dolibarr',
     waitForConnections: true,
     connectionLimit: 5,
     charset: 'utf8mb4',

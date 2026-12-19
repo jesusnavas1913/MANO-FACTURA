@@ -659,8 +659,8 @@ function maxpos_xl_create_safety_backup() {
 	global $dolibarr_main_db_host, $dolibarr_main_db_port, $dolibarr_main_db_user, $dolibarr_main_db_pass, $dolibarr_main_db_name;
 	$bkpDir = DOL_DATA_ROOT.'/maxpos_backups';
 	if (!is_dir($bkpDir)) @mkdir($bkpDir, 0775, true);
-	$dumpExe = 'C:\\xampp\\mysql\\bin\\mysqldump.exe';
-	if (!file_exists($dumpExe)) return '';
+	$dumpExe = function_exists('maxpos_find_mysqldump') ? maxpos_find_mysqldump() : (is_file('/usr/bin/mariadb-dump') ? '/usr/bin/mariadb-dump' : (is_file('/usr/bin/mysqldump') ? '/usr/bin/mysqldump' : 'C:\\xampp\\mysql\\bin\\mysqldump.exe'));
+	if (!$dumpExe || !file_exists($dumpExe)) return '';
 
 	$fname = 'backup_pre_import_'.date('Ymd_His').'.sql';
 	$target = $bkpDir.'/'.$fname;

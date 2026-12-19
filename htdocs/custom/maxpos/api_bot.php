@@ -63,22 +63,30 @@ if ($action === 'start_service') {
 		echo json_encode(['ok' => true, 'message' => 'El motor del Bot ya está encendido.', 'status' => $chk], JSON_UNESCAPED_UNICODE);
 		exit;
 	}
-	$botDir = 'C:\\xampp\\htdocs\\dolibarr\\maxpos_bot';
-	$nodeExe = 'node';
-	$candidates = [
-		'C:\\Users\\User\\.tools\\node-v22.23.4-win-x64\\node.exe',
-		'C:\\Program Files\\nodejs\\node.exe',
-	];
-	foreach ($candidates as $c) {
-		if (file_exists($c)) { $nodeExe = $c; break; }
-	}
-	if (!file_exists($botDir . '\\server.js')) {
+	$isWin = (stripos(PHP_OS_FAMILY, 'Win') !== false);
+	$relBotDir = realpath(__DIR__ . '/../../../maxpos_bot');
+	$botDir = $relBotDir ?: ($isWin ? 'C:\\xampp\\htdocs\\dolibarr\\maxpos_bot' : '/var/www/maxahorro/maxpos_bot');
+	if (!file_exists($botDir . DIRECTORY_SEPARATOR . 'server.js')) {
 		echo json_encode(['ok' => false, 'error' => 'No se encontró server.js en ' . $botDir]);
 		exit;
 	}
-	// Launch detached via Windows WScript.Shell / start /B
-	$cmd = 'cmd /c start "" /B /D "' . $botDir . '" "' . $nodeExe . '" server.js > "' . $botDir . '\\bot_stdout.log" 2>&1';
-	@pclose(@popen($cmd, 'r'));
+	if ($isWin) {
+		$nodeExe = 'node';
+		$candidates = [
+			'C:\\Users\\User\\.tools\\node-v22.23.4-win-x64\\node.exe',
+			'C:\\Program Files\\nodejs\\node.exe',
+		];
+		foreach ($candidates as $c) {
+			if (file_exists($c)) { $nodeExe = $c; break; }
+		}
+		$cmd = 'cmd /c start "" /B /D "' . $botDir . '" "' . $nodeExe . '" server.js > "' . $botDir . '\\bot_stdout.log" 2>&1';
+		@pclose(@popen($cmd, 'r'));
+	} else {
+		// Linux VPS: intenta iniciar con node en segundo plano (o usar systemctl start maxpos-bot en SSH)
+		$nodeExe = file_exists('/usr/bin/node') ? '/usr/bin/node' : 'node';
+		$cmd = 'cd ' . escapeshellarg($botDir) . ' && nohup ' . escapeshellarg($nodeExe) . ' server.js > ' . escapeshellarg($botDir . '/bot_stdout.log') . ' 2>&1 &';
+		@exec($cmd);
+	}
 	usleep(1200000);
 	$chk2 = bot_http_request('GET', $BOT_URL . '/status', null, 3);
 	if (!empty($chk2['ok'])) {

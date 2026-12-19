@@ -944,9 +944,9 @@ if ($action === 'run_backup') {
 	if (!is_dir($backupDir)) @mkdir($backupDir, 0775, true);
 	$fname = 'backup_dolibarr_'.date('Ymd_His').'.sql';
 	$target = $backupDir.'/'.$fname;
-	$dumpExe = 'C:\\xampp\\mysql\\bin\\mysqldump.exe';
-	if (!is_file($dumpExe)) {
-		erp_json(['ok' => false, 'error' => 'No se encontró mysqldump.exe en XAMPP.']);
+	$dumpExe = function_exists('maxpos_find_mysqldump') ? maxpos_find_mysqldump() : (is_file('/usr/bin/mariadb-dump') ? '/usr/bin/mariadb-dump' : (is_file('/usr/bin/mysqldump') ? '/usr/bin/mysqldump' : 'C:\\xampp\\mysql\\bin\\mysqldump.exe'));
+	if (!$dumpExe || !is_file($dumpExe)) {
+		erp_json(['ok' => false, 'error' => 'No se encontró mysqldump / mariadb-dump en el servidor.']);
 	}
 	$dbHost = !empty($dolibarr_main_db_host) ? $dolibarr_main_db_host : '127.0.0.1';
 	$dbPort = !empty($dolibarr_main_db_port) ? (int) $dolibarr_main_db_port : 3306;

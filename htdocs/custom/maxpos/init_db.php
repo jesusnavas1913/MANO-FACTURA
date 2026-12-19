@@ -179,6 +179,18 @@ if (!defined('MAXPOS_BOOTSTRAPPED')) {
 	}
 }
 
+if (!function_exists('maxpos_find_mysqldump')) {
+	function maxpos_find_mysqldump() {
+		$candidates = (stripos(PHP_OS_FAMILY, 'Win') !== false)
+			? ['C:\\xampp\\mysql\\bin\\mysqldump.exe', 'C:\\xampp\\mysql\\bin\\mariadb-dump.exe']
+			: ['/usr/bin/mariadb-dump', '/usr/bin/mysqldump', '/usr/local/bin/mysqldump'];
+		foreach ($candidates as $c) {
+			if (is_file($c)) return $c;
+		}
+		return '';
+	}
+}
+
 if (!function_exists('maxpos_ensure_daily_backup')) {
 	/**
 	 * Garantiza al menos 1 copia SQL automática diaria en documents/maxpos_backups/
@@ -196,8 +208,8 @@ if (!function_exists('maxpos_ensure_daily_backup')) {
 		}
 		try {
 			if (!is_dir($bkpDir)) @mkdir($bkpDir, 0775, true);
-			$dumpExe = 'C:\\xampp\\mysql\\bin\\mysqldump.exe';
-			if (!is_file($dumpExe) || !is_dir($bkpDir)) return '';
+			$dumpExe = maxpos_find_mysqldump();
+			if (!$dumpExe || !is_dir($bkpDir)) return '';
 
 			$dbHost = !empty($dolibarr_main_db_host) ? $dolibarr_main_db_host : '127.0.0.1';
 			$dbPort = !empty($dolibarr_main_db_port) ? (int) $dolibarr_main_db_port : 3307;
