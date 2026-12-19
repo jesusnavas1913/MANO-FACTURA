@@ -2127,6 +2127,7 @@ if (empty($_SESSION["basiclayout"]) || $_SESSION["basiclayout"] != 1) {
 	}
 	print '<td class="linecolqty right">'.$langs->trans('ReductionShort').'</td>';
 	print '<td class="linecolqty right">'.$langs->trans('Qty').'</td>';
+	print '<td class="linecolqty right nowraponall">P. Unit.</td>';
 	if (getDolGlobalString('TAKEPOS_SHOW_HT')) {
 		print '<td class="linecolht right nowraponall">';
 		print '<span class="opacitymedium small">' . $langs->trans('TotalHTShort') . '</span><br>';
@@ -2487,6 +2488,8 @@ if ($placeid > 0) {
 				}
 
 				$htmlforlines .= '</td>';
+				$maxposUnitLbl = '$ '.number_format(round($maxposLineUnitTtc), 0, ',', '.').($maxposLineIsKg ? '/kg' : '');
+				$htmlforlines .= '<td class="right nowraponall" style="color:#52525b;font-weight:600;">'.$maxposUnitLbl.'</td>';
 				if (getDolGlobalInt('TAKEPOS_SHOW_HT')) {
 					$htmlforlines .= '<td class="right classfortooltip" title="'.$moreinfo.'">';
 					$htmlforlines .= price($line->total_ht, 1, '', 1, -1, -1, $conf->currency);

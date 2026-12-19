@@ -3369,9 +3369,10 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 		var lbl = $cur.find('td:first').text().replace(/\s+/g, ' ').trim();
 		var q = parseFloat($cur.attr('data-qty')) || 1;
 		var isKg = parseInt($cur.attr('data-is-kg'), 10) === 1;
+		var uTtc = parseFloat($cur.attr('data-unit-ttc')) || 0;
 		$('#maxpos-ai-mode-lbl').text(window.maxposEditMode ? 'EDITANDO (↑/↓ + Enter)' : 'PRODUCTO ACTIVO');
 		$('#maxpos-ai-name').text(lbl || 'Producto');
-		$('#maxpos-ai-qty').text(q + (isKg ? ' kg' : ' und'));
+		$('#maxpos-ai-qty').text(q + (isKg ? ' kg' : ' und') + (uTtc > 0 ? (' · ' + MaxPosFormatCOP(uTtc) + (isKg ? '/kg' : ' c/u')) : ''));
 	};
 
 	window.MaxPosStepQty = function(delta) {
