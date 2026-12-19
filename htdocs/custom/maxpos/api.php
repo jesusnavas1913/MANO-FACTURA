@@ -171,10 +171,10 @@ if ($action === 'meta') {
 
 	$auditCounts = ['loss' => 0, 'no_cost' => 0, 'neg_stock' => 0, 'fiado_count' => 0, 'fiado_total' => 0.0, 'today_backup' => $todayBackup];
 	$rAud = $db->query("SELECT
-		SUM(CASE WHEN cost_price > 0 AND price_ttc > 0 AND cost_price > price_ttc THEN 1 ELSE 0 END) AS c_loss,
-		SUM(CASE WHEN cost_price IS NULL OR cost_price <= 0 THEN 1 ELSE 0 END) AS c_nocost,
-		SUM(CASE WHEN stock < 0 THEN 1 ELSE 0 END) AS c_neg
-		FROM ".MAIN_DB_PREFIX."product WHERE entity=".$entity." AND tosell=1");
+		SUM(CASE WHEN COALESCE(p.cost_price,0) > 0 AND (p.price < p.cost_price OR EXISTS (SELECT 1 FROM ".MAIN_DB_PREFIX."product_price pp2 WHERE pp2.fk_product=p.rowid AND pp2.price_level=2 AND pp2.entity=".$entity." AND pp2.rowid=(SELECT MAX(x.rowid) FROM ".MAIN_DB_PREFIX."product_price x WHERE x.fk_product=p.rowid AND x.price_level=2 AND x.entity=".$entity.") AND pp2.price>0 AND pp2.price < p.cost_price)) THEN 1 ELSE 0 END) AS c_loss,
+		SUM(CASE WHEN COALESCE(p.cost_price,0) <= 0 THEN 1 ELSE 0 END) AS c_nocost,
+		SUM(CASE WHEN p.stock < 0 THEN 1 ELSE 0 END) AS c_neg
+		FROM ".MAIN_DB_PREFIX."product p WHERE p.entity=".$entity." AND p.tosell=1");
 	if ($rAud && ($oa = $db->fetch_object($rAud))) {
 		$auditCounts['loss'] = (int) $oa->c_loss;
 		$auditCounts['no_cost'] = (int) $oa->c_nocost;
