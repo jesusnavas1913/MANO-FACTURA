@@ -326,9 +326,25 @@ function maxpos_lg_get_month_data($db, $entity, $ym, $includePrevSuggestion = tr
 			$notes = 'En vivo desde TPV';
 		}
 
-		// Fórmulas exactas de ambos cuadernos:
-		// Cuaderno Capital Negocio: Saldo = Anterior + Venta - Compra - Porcentaje (+ Ajuste)
-		$runningBusiness = round($runningBusiness + $sTotal - $purchases - $pctAmount + $capAdj, 2);
+		// Detectar si el día usa Conteo Global (Ef. Negocio + Ef. Caja + Base + Bold + Nequi + Compras -> Venta, 15% y Queda)
+		$isGlobalMode = ($cntBus > 0 || $cntDrw > 0 || $cntBold > 0 || $cntNequi > 0);
+		$plataGlobal = 0.0;
+		if ($isGlobalMode) {
+			$plataGlobal = round($cntBus + $cntDrw + $base + $cntBold + $cntNequi, 2);
+			// Venta del día = (Plata Global + Compras pagadas hoy) - Efectivo Anterior del Negocio
+			$sTotal = round(($plataGlobal + $purchases) - $runningBusiness, 2);
+			$pctAmount = $pctManual
+				? round($pctAmount, 2)
+				: ($sTotal > 0 ? maxpos_lg_round_step($sTotal * ($pctRate / 100.0), $cfg['round_step']) : 0.0);
+			// Queda en Cuaderno = Plata Global - Porcentaje (+ Ajuste si hubo)
+			$runningBusiness = round($plataGlobal - $pctAmount + $capAdj, 2);
+		} else {
+			// Día clásico / histórico (Dic 1-17) o día en vivo del TPV antes del conteo global nocturno
+			$pctAmount = $pctManual
+				? round($pctAmount, 2)
+				: ($sTotal > 0 ? maxpos_lg_round_step($sTotal * ($pctRate / 100.0), $cfg['round_step']) : 0.0);
+			$runningBusiness = round($runningBusiness + $sTotal - $purchases - $pctAmount + $capAdj, 2);
+		}
 		// Cuaderno Porcentaje (15%): Saldo = Anterior + Porcentaje - Gasto del %
 		$runningPct = round($runningPct + $pctAmount - $pctExp, 2);
 
@@ -348,6 +364,8 @@ function maxpos_lg_get_month_data($db, $entity, $ym, $includePrevSuggestion = tr
 		$rows[] = [
 			'id' => $rowId,
 			'is_live_tpv' => $isLiveTpv,
+			'is_global_mode' => $isGlobalMode ? 1 : 0,
+			'plata_global' => $plataGlobal,
 			'date' => $d,
 			'day' => $dayNum,
 			'base_caja' => $base,
@@ -464,9 +482,9 @@ function maxpos_lg_build_excel($data) {
 	$s1->getStyle('B2')->getNumberFormat()->setFormatCode('#,##0');
 	$s1->getStyle('E2')->getNumberFormat()->setFormatCode('#,##0');
 
-	$h1 = ['Día', 'Fecha', 'Base Caja', 'Efectivo Vend.', 'Bold', 'Nequi', 'Total Venta', 'Compras', 'Efectivo Negocio', 'Porcentaje (%)', 'Gastos del %', 'Concepto Gasto', 'Saldo %', 'Total (Negocio + %)'];
+	$h1 = ['Día', 'Fecha', 'Ef. Negocio', 'Ef. Caja', 'Base', 'Bold', 'Nequi', 'Compras', 'Plata Global', 'Venta del Día', 'Queda Negocio', 'Porcentaje (%)', 'Gasto %', 'Concepto Gasto', 'Saldo %'];
 	foreach ($h1 as $i => $h) $s1->setCellValueByColumnAndRow($i + 1, 4, $h);
-	$s1->getStyle('A4:N4')->applyFromArray($headStyle);
+	$s1->getStyle('A4:O4')->applyFromArray($headStyle);
 	$s1->getRowDimension(4)->setRowHeight(24);
 	$s1->freezePane('A5');
 
@@ -474,40 +492,36 @@ function maxpos_lg_build_excel($data) {
 	foreach ($data['rows'] as $row) {
 		$s1->setCellValueByColumnAndRow(1, $r, $row['day']);
 		$s1->setCellValueByColumnAndRow(2, $r, $row['date']);
-		$s1->setCellValueByColumnAndRow(3, $r, $row['base_caja']);
-		$s1->setCellValueByColumnAndRow(4, $r, $row['sales_cash']);
-		$s1->setCellValueByColumnAndRow(5, $r, $row['sales_bold']);
-		$s1->setCellValueByColumnAndRow(6, $r, $row['sales_nequi'] + $row['sales_other']);
-		$s1->setCellValueByColumnAndRow(7, $r, $row['sales_total']);
+		$s1->setCellValueByColumnAndRow(3, $r, $row['count_cash_business']);
+		$s1->setCellValueByColumnAndRow(4, $r, $row['count_cash_drawer']);
+		$s1->setCellValueByColumnAndRow(5, $r, $row['base_caja']);
+		$s1->setCellValueByColumnAndRow(6, $r, $row['count_bold']);
+		$s1->setCellValueByColumnAndRow(7, $r, $row['count_nequi']);
 		$s1->setCellValueByColumnAndRow(8, $r, $row['purchases_total']);
-		$s1->setCellValueByColumnAndRow(9, $r, $row['business_balance']);
-		$s1->setCellValueByColumnAndRow(10, $r, $row['pct_amount']);
-		$s1->setCellValueByColumnAndRow(11, $r, $row['pct_expense']);
-		$s1->setCellValueByColumnAndRow(12, $r, $row['pct_expense_concept']);
-		$s1->setCellValueByColumnAndRow(13, $r, $row['pct_balance']);
-		$s1->setCellValueByColumnAndRow(14, $r, $row['combined_balance']);
+		$s1->setCellValueByColumnAndRow(9, $r, $row['plata_global']);
+		$s1->setCellValueByColumnAndRow(10, $r, $row['sales_total']);
+		$s1->setCellValueByColumnAndRow(11, $r, $row['business_balance']);
+		$s1->setCellValueByColumnAndRow(12, $r, $row['pct_amount']);
+		$s1->setCellValueByColumnAndRow(13, $r, $row['pct_expense']);
+		$s1->setCellValueByColumnAndRow(14, $r, $row['pct_expense_concept']);
+		$s1->setCellValueByColumnAndRow(15, $r, $row['pct_balance']);
 		$r++;
 	}
 
 	$t = $data['totals'];
 	$s1->setCellValueByColumnAndRow(1, $r, 'TOTAL');
 	$s1->setCellValueByColumnAndRow(2, $r, $t['days_count'].' días');
-	$s1->setCellValueByColumnAndRow(3, $r, $t['sum_base']);
-	$s1->setCellValueByColumnAndRow(4, $r, $t['sum_sales_cash']);
-	$s1->setCellValueByColumnAndRow(5, $r, $t['sum_sales_bold']);
-	$s1->setCellValueByColumnAndRow(6, $r, $t['sum_sales_nequi'] + $t['sum_sales_other']);
-	$s1->setCellValueByColumnAndRow(7, $r, $t['sum_sales_total']);
 	$s1->setCellValueByColumnAndRow(8, $r, $t['sum_purchases']);
-	$s1->setCellValueByColumnAndRow(9, $r, $t['final_business_cash']);
-	$s1->setCellValueByColumnAndRow(10, $r, $t['sum_pct_amount']);
-	$s1->setCellValueByColumnAndRow(11, $r, $t['sum_pct_expense']);
-	$s1->setCellValueByColumnAndRow(12, $r, 'Saldo Final ->');
-	$s1->setCellValueByColumnAndRow(13, $r, $t['final_pct_balance']);
-	$s1->setCellValueByColumnAndRow(14, $r, $t['combined_business_pct']);
-	$s1->getStyle("A{$r}:N{$r}")->applyFromArray($totStyle);
-	$s1->getStyle("C5:K{$r}")->getNumberFormat()->setFormatCode('#,##0');
-	$s1->getStyle("M5:N{$r}")->getNumberFormat()->setFormatCode('#,##0');
-	$w1 = [8, 13, 13, 15, 13, 13, 15, 15, 17, 14, 14, 24, 16, 18];
+	$s1->setCellValueByColumnAndRow(10, $r, $t['sum_sales_total']);
+	$s1->setCellValueByColumnAndRow(11, $r, $t['final_business_cash']);
+	$s1->setCellValueByColumnAndRow(12, $r, $t['sum_pct_amount']);
+	$s1->setCellValueByColumnAndRow(13, $r, $t['sum_pct_expense']);
+	$s1->setCellValueByColumnAndRow(14, $r, 'Saldo Final ->');
+	$s1->setCellValueByColumnAndRow(15, $r, $t['final_pct_balance']);
+	$s1->getStyle("A{$r}:O{$r}")->applyFromArray($totStyle);
+	$s1->getStyle("C5:M{$r}")->getNumberFormat()->setFormatCode('#,##0');
+	$s1->getStyle("O5:O{$r}")->getNumberFormat()->setFormatCode('#,##0');
+	$w1 = [7, 12, 14, 14, 12, 14, 14, 14, 15, 15, 16, 14, 13, 22, 16];
 	foreach ($w1 as $i => $w) $s1->getColumnDimension(\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($i + 1))->setWidth($w);
 
 	// ===== HOJA 2: CAPITAL NEGOCIO (IGUAL A FOTO 2: DÍA | VENTA | COMPRA | EFECTIVO NEGOCIO) =====
@@ -718,13 +732,17 @@ if (!defined('MAXPOS_LEDGER_LIB_ONLY')) {
 		}
 		if ($fromGlobal) {
 			$realCashAll = round($cntBus + $cntDrw, 2);
-			$db->query("INSERT INTO ".MAIN_DB_PREFIX."maxpos_ledger_month (entity, ym, real_cash_held, real_bold_held, real_nequi_held, real_base_held)
-				VALUES (".$entity.", '".$db->escape($ym)."', ".$realCashAll.", ".$cntBold.", ".$cntNequi.", ".$base.")
-				ON DUPLICATE KEY UPDATE
-					real_cash_held=VALUES(real_cash_held),
-					real_bold_held=VALUES(real_bold_held),
-					real_nequi_held=VALUES(real_nequi_held),
-					real_base_held=VALUES(real_base_held)");
+			$rChkM = $db->query("SELECT rowid FROM ".MAIN_DB_PREFIX."maxpos_ledger_month WHERE entity=".$entity." AND ym='".$db->escape($ym)."' LIMIT 1");
+			if ($rChkM && $db->num_rows($rChkM) > 0) {
+				$db->query("UPDATE ".MAIN_DB_PREFIX."maxpos_ledger_month SET real_cash_held=".$realCashAll.", real_bold_held=".$cntBold.", real_nequi_held=".$cntNequi.", real_base_held=".$base." WHERE entity=".$entity." AND ym='".$db->escape($ym)."'");
+			} else {
+				// Preservar arrastre automático del mes anterior al crear el registro del mes por primera vez
+				$prevYm = date('Y-m', strtotime($ym.'-01 -1 month'));
+				$prevData = maxpos_lg_get_month_data($db, $entity, $prevYm, false);
+				$carryBus = (float) ($prevData['totals']['final_business_cash'] ?? 0);
+				$db->query("INSERT INTO ".MAIN_DB_PREFIX."maxpos_ledger_month (entity, ym, initial_business_cash, initial_pct_balance, real_cash_held, real_bold_held, real_nequi_held, real_base_held)
+					VALUES (".$entity.", '".$db->escape($ym)."', ".$carryBus.", 0, ".$realCashAll.", ".$cntBold.", ".$cntNequi.", ".$base.")");
+			}
 		}
 		maxpos_lg_json(maxpos_lg_get_month_data($db, $entity, $ym, true));
 	}
@@ -740,7 +758,7 @@ if (!defined('MAXPOS_LEDGER_LIB_ONLY')) {
 	/* ---------- 7. EXPORTAR CUADERNO MENSUAL A EXCEL (.xlsx 3 HOJAS) ---------- */
 	if ($action === 'export_xlsx') {
 		$ym = maxpos_lg_valid_ym(GETPOST('ym', 'alphanohtml'));
-		$data = maxpos_lg_get_month_data($db, $entity, $ym, false);
+		$data = maxpos_lg_get_month_data($db, $entity, $ym, true);
 		$sp = maxpos_lg_build_excel($data);
 		$fname = 'CUADERNO_CONTABLE_MAX_AHORRO_'.$ym.'.xlsx';
 

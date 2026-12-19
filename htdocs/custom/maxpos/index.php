@@ -2011,9 +2011,9 @@ td.xl-bal.xl-neg { color: #b91c1c; }
 		<!-- KPIs Resumen del Mes (Suma automática en vivo) -->
 		<div class="kpi-grid" style="margin-bottom:12px;">
 			<div class="kpi">
-				<div class="kpi-label">Ventas del Mes (Efectivo + Bold + Nequi)</div>
+				<div class="kpi-label">Ventas del Mes</div>
 				<div class="kpi-val" id="lg-k-sales">$ 0</div>
-				<div class="kpi-sub" id="lg-k-sales-sub">Efectivo: $ 0 · Bold: $ 0 · Nequi: $ 0</div>
+				<div class="kpi-sub" id="lg-k-sales-sub">Promedio/día: $ 0 · 0 días</div>
 			</div>
 			<div class="kpi">
 				<div class="kpi-label">Compras de Surtido del Mes</div>
@@ -2021,112 +2021,29 @@ td.xl-bal.xl-neg { color: #b91c1c; }
 				<div class="kpi-sub" id="lg-k-purchases-sub">0% sobre ventas</div>
 			</div>
 			<div class="kpi" style="border-left:4px solid #111111;">
-				<div class="kpi-label">Efectivo del Negocio (Capital Actual)</div>
+				<div class="kpi-label">Efectivo del Negocio (Queda Actual)</div>
 				<div class="kpi-val" id="lg-k-business">$ 0</div>
-				<div class="kpi-sub" id="lg-k-business-sub">Inicial + Ventas - Compras - %</div>
-			</div>
-			<div class="kpi" style="border-left:4px solid #52525b;">
-				<div class="kpi-label">Saldo Porcentaje (Ganancia Libre)</div>
-				<div class="kpi-val" id="lg-k-pct">$ 0</div>
-				<div class="kpi-sub" id="lg-k-pct-sub">Ganado: $ 0 · Gastos: $ 0</div>
+				<div class="kpi-sub" id="lg-k-business-sub">Plata Global − 15% (Inicial + Ventas − Compras − %)</div>
 			</div>
 			<div class="kpi" style="background:#111111;color:#ffffff;border-color:#111111;">
-				<div class="kpi-label" style="color:#d4d4d8;">Total Plata (Negocio + % + Base)</div>
-				<div class="kpi-val" id="lg-k-combined" style="color:#ffffff;">$ 0</div>
-				<div class="kpi-sub" id="lg-k-combined-sub" style="color:#a1a1aa;">Base: $ 0 · Fiado CxC: $ 0</div>
+				<div class="kpi-label" style="color:#d4d4d8;">Saldo Porcentaje (Ganancia Libre)</div>
+				<div class="kpi-val" id="lg-k-pct" style="color:#ffffff;">$ 0</div>
+				<div class="kpi-sub" id="lg-k-pct-sub" style="color:#a1a1aa;">Ganado 15%: $ 0 · Gastos: $ 0</div>
 			</div>
 		</div>
 
-		<!-- CIERRE GLOBAL DEL DÍA (CUENTA GLOBAL EXACTA DEL DUEÑO: EFECTIVO NEGOCIO + EFECTIVO CAJA + BASE + BOLD + NEQUI + COMPRAS -> VENTA, 15% Y SALDO) -->
-		<div class="card no-print" id="lg-global-card" style="border:1.5px solid #111111;padding:13px 16px;">
-			<div class="card-title" style="margin-bottom:10px;">
-				<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-					<span>Cierre Global del Día (Conteo de Plata → Saca Venta, 15% y Saldo al Cuaderno)</span>
-					<span id="lg-g-prev-badge" class="badge badge-gray" style="font-size:12px;">Efectivo Anterior: $ 0</span>
-				</div>
-				<div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap;">
-					<label style="font-size:12px;font-weight:700;">Día:</label>
-					<select id="lg-g-day" style="padding:5px 8px;font-weight:800;" onchange="loadGlobalFormForDay(parseInt(this.value,10))"></select>
-					<button type="button" class="btn btn-light btn-sm" onclick="clearGlobalForm()">Limpiar</button>
-				</div>
-			</div>
-
-			<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:9px;margin-bottom:9px;">
-				<div class="field">
-					<label>1. Efectivo del Negocio</label>
-					<input type="text" inputmode="numeric" id="lg-g-efneg" placeholder="Guardado" oninput="recalcGlobalClose()" onkeydown="lgGlobalKey(event,'lg-g-efcaja')">
-				</div>
-				<div class="field">
-					<label>2. Efectivo de Caja (venta)</label>
-					<input type="text" inputmode="numeric" id="lg-g-efcaja" placeholder="En gaveta" oninput="recalcGlobalClose()" onkeydown="lgGlobalKey(event,'lg-g-base')">
-				</div>
-				<div class="field">
-					<label>3. Base de Caja</label>
-					<input type="text" inputmode="numeric" id="lg-g-base" placeholder="Ej: 600000" oninput="recalcGlobalClose()" onkeydown="lgGlobalKey(event,'lg-g-bold')">
-				</div>
-				<div class="field">
-					<label>4. Bold (saldo hoy)</label>
-					<input type="text" inputmode="numeric" id="lg-g-bold" placeholder="Total en Bold" oninput="recalcGlobalClose()" onkeydown="lgGlobalKey(event,'lg-g-nequi')">
-				</div>
-				<div class="field">
-					<label>5. Nequi (saldo hoy)</label>
-					<input type="text" inputmode="numeric" id="lg-g-nequi" placeholder="Total en Nequi" oninput="recalcGlobalClose()" onkeydown="lgGlobalKey(event,'lg-g-compras')">
-				</div>
-				<div class="field">
-					<label>6. Compras del Día</label>
-					<input type="text" inputmode="numeric" id="lg-g-compras" placeholder="Pagadas hoy" oninput="recalcGlobalClose()" onkeydown="lgGlobalKey(event,'lg-g-exp')">
-				</div>
-			</div>
-
-			<div style="display:grid;grid-template-columns:160px 1fr auto;gap:9px;align-items:end;margin-bottom:10px;">
-				<div class="field">
-					<label>Gasto del % (opcional)</label>
-					<input type="text" inputmode="numeric" id="lg-g-exp" placeholder="0" oninput="recalcGlobalClose()" onkeydown="lgGlobalKey(event,'lg-g-expc')">
-				</div>
-				<div class="field">
-					<label>Concepto del Gasto (opcional)</label>
-					<input type="text" id="lg-g-expc" list="lg-exp-presets" placeholder="Ej: sueldo trabajo, internet, empleado, luz..." onkeydown="if(event.key==='Enter'){event.preventDefault();saveGlobalCloseToLedger();}">
-				</div>
-				<button type="button" class="btn btn-primary" style="height:36px;padding:0 18px;" onclick="saveGlobalCloseToLedger()">Guardar Cierre Global en el Cuaderno</button>
-			</div>
-
-			<!-- Resultado automático en vivo de los 4 pasos del método global -->
-			<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:9px;">
-				<div style="background:#f4f4f5;border:1px solid #e4e4e7;border-radius:8px;padding:9px 11px;">
-					<div style="font-size:10.5px;font-weight:700;color:#71717a;text-transform:uppercase;">Plata Global Hoy (sin compras)</div>
-					<div id="lg-g-res-global" style="font-size:18px;font-weight:900;color:#111111;">$ 0</div>
-					<div id="lg-g-res-global-sub" style="font-size:11px;color:#52525b;">+ Compras: $ 0</div>
-				</div>
-				<div style="background:#f4f4f5;border:1px solid #111111;border-radius:8px;padding:9px 11px;">
-					<div style="font-size:10.5px;font-weight:700;color:#52525b;text-transform:uppercase;">Venta Calculada del Día</div>
-					<div id="lg-g-res-venta" style="font-size:18px;font-weight:900;color:#111111;">$ 0</div>
-					<div id="lg-g-res-venta-sub" style="font-size:11px;color:#52525b;">Global + Compras - Anterior</div>
-				</div>
-				<div style="background:#f4f4f5;border:1px solid #e4e4e7;border-radius:8px;padding:9px 11px;">
-					<div style="font-size:10.5px;font-weight:700;color:#71717a;text-transform:uppercase;" id="lg-g-res-pct-lbl">Porcentaje (15%) a Sacar</div>
-					<div id="lg-g-res-pct" style="font-size:18px;font-weight:900;color:#111111;">$ 0</div>
-					<div id="lg-g-res-pct-sub" style="font-size:11px;color:#52525b;">Nuevo Saldo %: $ 0</div>
-				</div>
-				<div style="background:#111111;color:#ffffff;border-radius:8px;padding:9px 11px;">
-					<div style="font-size:10.5px;font-weight:700;color:#d4d4d8;text-transform:uppercase;">Queda en Cuaderno (Efectivo Negocio)</div>
-					<div id="lg-g-res-queda" style="font-size:18px;font-weight:900;color:#ffffff;">$ 0</div>
-					<div style="font-size:11px;color:#a1a1aa;">Plata Global - Porcentaje (15%)</div>
-				</div>
-			</div>
-		</div>
-
-		<!-- HOJA DE CÁLCULO EN CUADRÍCULA TIPO EXCEL (TODOS LOS DÍAS 1 AL 31 EDITABLES EN VIVO) -->
+		<!-- ÚNICA CUADRÍCULA TIPO EXCEL (TUS 6 CASILLAS GLOBALES + CÁLCULO AUTOMÁTICO DE VENTA, 15%, QUEDA Y SALDO %) -->
 		<div class="card" style="padding:12px 14px;">
 			<div class="card-title" style="margin-bottom:8px;">
 				<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-					<span>Cuadrícula Mensual de Cuentas (escribe directo en las celdas como Excel)</span>
-					<span style="font-size:11.5px;font-weight:600;color:#71717a;">Enter baja · Tab avanza · Guarda automático</span>
+					<span>Cuadrícula Mensual Global (escribe directo en las casillas como Excel)</span>
+					<span style="font-size:11.5px;font-weight:600;color:#71717a;">Tab avanza · Enter baja · Calcula y guarda solo</span>
 				</div>
 				<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;" class="no-print">
 					<label style="font-size:12px;font-weight:700;display:inline-flex;align-items:center;gap:4px;cursor:pointer;margin-right:4px;">
 						<input type="checkbox" id="lg-only-active" onchange="renderLedgerGrid()"> Solo días con datos
 					</label>
-					<button type="button" id="lg-vbtn-full" class="btn btn-primary btn-sm" onclick="setLedgerView('full')">Cuadrícula Completa</button>
+					<button type="button" id="lg-vbtn-full" class="btn btn-primary btn-sm" onclick="setLedgerView('full')">Cuadrícula Global</button>
 					<button type="button" id="lg-vbtn-capital" class="btn btn-light btn-sm" onclick="setLedgerView('capital')">Hoja Capital (Foto 2)</button>
 					<button type="button" id="lg-vbtn-pct" class="btn btn-light btn-sm" onclick="setLedgerView('pct')">Hoja Porcentaje (Foto 1)</button>
 				</div>
@@ -2149,66 +2066,20 @@ td.xl-bal.xl-neg { color: #b91c1c; }
 					<tbody id="lg-tbody"></tbody>
 				</table>
 			</div>
-			<div style="margin-top:7px;font-size:11.5px;color:#52525b;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">
-				<span><b>Ojo (muy importante):</b> En la cuadrícula de arriba escribe <b>SOLO lo vendido en ESE DÍA</b> (o dale clic a <b>TPV</b>). El saldo acumulado total de tu Efectivo, Bold y Nequi va en el cuadro de abajo (<b>Cuadre Total de Plata</b>).</span>
-				<span>Doble clic en una celda de <b>%</b> la devuelve a automático.</span>
-			</div>
-		</div>
 
-		<!-- Arqueo Global: Cuadre Total de Plata (Efectivo + Bold + Nequi + Base vs Libros) -->
-		<div class="card">
-			<div class="card-title" style="margin-bottom:8px;">
-				<span>Cuadre Total de Plata — ¿Dónde está tu dinero acumulado hoy?</span>
-				<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;" class="no-print">
-					<select id="lg-arq-mode" style="padding:5px 8px;font-size:12px;font-weight:700;" onchange="recalcLedgerGlobalArqueo()">
-						<option value="capital" selected>Comparar vs Solo Efectivo Negocio (15% aparte)</option>
-						<option value="both">Comparar vs Efectivo Negocio + Saldo % juntos</option>
-					</select>
-					<span id="lg-arq-status" class="badge badge-green">CUADRADO</span>
-					<button type="button" class="btn btn-primary btn-sm" onclick="saveLedgerMonthConfig(true)">Guardar Arqueo</button>
-				</div>
+			<div style="margin-top:9px;padding:9px 12px;background:#f4f4f5;border:1px solid #e4e4e7;border-radius:8px;font-size:12px;color:#27272a;line-height:1.55;">
+				<b>Lógica automática en cada fila:</b>
+				(1) Llenas tus casillas de la noche: <b>Ef. Negocio + Ef. Caja + Base + Bold + Nequi = Plata Global</b> ·
+				(2) <b>Venta Día</b> = <code>(Plata Global + Compras) − Queda de ayer</code> ·
+				(3) <b>15%</b> = <code>Venta Día × 15%</code> → se suma a <b>Saldo %</b> (menos <b>Gasto %</b>) ·
+				(4) <b>Queda Negocio</b> = <code>Plata Global − 15%</code> (listo para mañana).
+				<span style="color:#71717a;">(En días antiguos sin conteo global como del 1 al 17 puedes editar <b>Venta Día</b> directo; doble clic en <b>%</b> lo vuelve a automático).</span>
 			</div>
-			<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px;margin-bottom:8px;">
-				<div class="field">
-					<label>Efectivo Físico Guardado (Total hoy)</label>
-					<input type="text" inputmode="numeric" id="lg-real-cash" placeholder="0" oninput="recalcLedgerGlobalArqueo()">
-				</div>
-				<div class="field">
-					<label>Saldo Real Total en Bold</label>
-					<input type="text" inputmode="numeric" id="lg-real-bold" placeholder="0" oninput="recalcLedgerGlobalArqueo()">
-				</div>
-				<div class="field">
-					<label>Saldo Real Total en Nequi / Banco</label>
-					<input type="text" inputmode="numeric" id="lg-real-nequi" placeholder="0" oninput="recalcLedgerGlobalArqueo()">
-				</div>
-				<div class="field">
-					<label>Base Fija en Caja</label>
-					<input type="text" inputmode="numeric" id="lg-real-base" placeholder="0" oninput="recalcLedgerGlobalArqueo()">
-				</div>
-			</div>
-			<div style="margin-bottom:10px;font-size:12px;color:#52525b;">
-				<label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-weight:700;">
-					<input type="checkbox" id="lg-arq-base-inside" onchange="recalcLedgerGlobalArqueo()"> La Base de caja ya está sumada dentro del "Efectivo Físico Guardado" (desmárcalo si la Base está aparte en la registradora)
-				</label>
-			</div>
-			<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;padding:11px 14px;background:#f4f4f5;border-radius:8px;border:1px solid #e4e4e7;">
-				<div>
-					<div style="font-size:11px;font-weight:700;color:#71717a;text-transform:uppercase;" id="lg-arq-real-lbl">Total Dinero Real Contado</div>
-					<div id="lg-arq-real" style="font-size:20px;font-weight:900;">$ 0</div>
-				</div>
-				<div>
-					<div style="font-size:11px;font-weight:700;color:#71717a;text-transform:uppercase;" id="lg-arq-books-lbl">Total que Debe Haber (Efectivo Negocio)</div>
-					<div id="lg-arq-books" style="font-size:20px;font-weight:900;">$ 0</div>
-				</div>
-				<div>
-					<div style="font-size:11px;font-weight:700;color:#71717a;text-transform:uppercase;">Diferencia (Sobrante / Faltante)</div>
-					<div id="lg-arq-diff" style="font-size:20px;font-weight:900;">$ 0</div>
-				</div>
-			</div>
-			<div style="margin-top:9px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;font-size:12.5px;color:#52525b;padding-top:8px;border-top:1px solid #e4e4e7;">
+
+			<div style="margin-top:8px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;font-size:12.5px;color:#52525b;padding-top:6px;">
 				<span>Fiado por Cobrar (Clientes CxC): <b id="lg-health-cxc" style="color:#111111;">$ 0</b></span>
 				<span>Deuda a Proveedores (CxP): <b id="lg-health-cxp" style="color:#b91c1c;">$ 0</b></span>
-				<span>Patrimonio Líquido Estimado (Negocio + % + Fiado - Deudas): <b id="lg-health-net" style="color:#111111;">$ 0</b></span>
+				<span>Total Patrimonio Líquido (Queda Negocio + Saldo % + Fiado − Proveedores): <b id="lg-health-net" style="color:#111111;">$ 0</b></span>
 			</div>
 		</div>
 	</div>
@@ -4129,6 +4000,6 @@ window.addEventListener('keydown', e => {
 })();
 </script>
 <script src="erp_modules.js?v=7"></script>
-<script src="ledger_module.js?v=6"></script>
+<script src="ledger_module.js?v=8"></script>
 </body>
 </html>
