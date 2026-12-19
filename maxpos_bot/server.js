@@ -24,6 +24,10 @@ const LOGS_PATH = path.join(BASE_DIR, 'chat_logs.json');
 
 const DEFAULT_CONFIG = {
     bot_enabled: false,
+    ai_provider: 'groq', // groq | gemini | openrouter | ollama
+    ai_api_key: '',
+    ai_model: 'llama-3.3-70b-versatile',
+    ollama_url: 'http://127.0.0.1:11434',
     gemini_api_key: '',
     gemini_model: 'gemini-2.5-flash',
     store_name: 'Max Ahorro Mayorista',
@@ -421,12 +425,20 @@ function sendJson(res, status, obj) {
 }
 
 function getSafeConfig() {
-    const key = String(config.gemini_api_key || '');
+    const resolved = aiAgent.resolveProviderConfig(config);
+    const key = resolved.apiKey;
+    const isLocalOllama = resolved.provider === 'ollama';
     return {
         ...config,
+        ai_provider: resolved.provider,
+        ai_model: resolved.model,
+        ollama_url: resolved.ollamaUrl,
+        ai_api_key: '',
         gemini_api_key: '',
-        has_api_key: key.length > 10,
-        api_key_masked: key.length > 10 ? (key.slice(0, 6) + '••••••' + key.slice(-4)) : '',
+        has_api_key: isLocalOllama || key.length > 10,
+        api_key_masked: isLocalOllama
+            ? 'Ollama Local (sin clave)'
+            : (key.length > 10 ? (key.slice(0, 6) + '••••••' + key.slice(-4)) : ''),
     };
 }
 
@@ -479,18 +491,42 @@ const server = http.createServer(async (req, res) => {
         if (req.method === 'POST' && pathname === '/config') {
             const body = await readJsonBody(req);
             const allowedKeys = [
-                'bot_enabled', 'gemini_model', 'store_name', 'store_address', 'store_hours',
+                'bot_enabled', 'ai_provider', 'ai_model', 'ollama_url', 'gemini_model',
+                'store_name', 'store_address', 'store_hours',
                 'payment_methods', 'delivery_info', 'owner_tone', 'extra_faq',
                 'human_pause_minutes', 'debounce_seconds', 'test_mode', 'test_numbers',
             ];
             for (const k of allowedKeys) {
                 if (body[k] !== undefined) config[k] = body[k];
             }
-            if (typeof body.gemini_api_key === 'string' && body.gemini_api_key.trim().length > 5) {
-                config.gemini_api_key = body.gemini_api_key.trim();
+            const incomingKey = typeof body.ai_api_key === 'string' && body.ai_api_key.trim().length > 5
+                ? body.ai_api_key.trim()
+                : (typeof body.gemini_api_key === 'string' && body.gemini_api_key.trim().length > 5 ? body.gemini_api_key.trim() : '');
+            if (incomingKey) {
+                config.ai_api_key = incomingKey;
+                config.gemini_api_key = incomingKey;
+                // Auto-detect provider + compatible default model from key prefix
+                if (incomingKey.startsWith('gsk_')) {
+                    config.ai_provider = 'groq';
+                    if (!config.ai_model || config.ai_model.startsWith('gemini') || config.ai_model.includes(':free')) {
+                        config.ai_model = 'llama-3.3-70b-versatile';
+                    }
+                } else if (incomingKey.startsWith('AIza')) {
+                    config.ai_provider = 'gemini';
+                    if (!config.ai_model || !config.ai_model.startsWith('gemini')) {
+                        config.ai_model = 'gemini-2.5-flash';
+                    }
+                } else if (incomingKey.startsWith('sk-or-')) {
+                    config.ai_provider = 'openrouter';
+                    if (!config.ai_model || !config.ai_model.includes('/')) {
+                        config.ai_model = 'meta-llama/llama-3.3-70b-instruct:free';
+                    }
+                }
             } else if (body.clear_api_key === true) {
+                config.ai_api_key = '';
                 config.gemini_api_key = '';
             }
+            if (body.ai_model) config.gemini_model = body.ai_model;
             config.human_pause_minutes = Math.max(1, Math.min(240, Number(config.human_pause_minutes) || 30));
             config.debounce_seconds = Math.max(1.5, Math.min(10, Number(config.debounce_seconds) || 3.5));
             saveConfig();

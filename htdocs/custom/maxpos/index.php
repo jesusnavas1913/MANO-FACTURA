@@ -2106,7 +2106,7 @@ td.xl-bal.xl-neg { color: #b91c1c; }
 			<div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(340px, 1fr));gap:14px;margin-bottom:14px;">
 				<div class="card" style="margin:0;">
 					<div class="card-head">
-						<span>Conexión WhatsApp Business (QR)</span>
+						<span>Conexión WhatsApp Normal o Business (QR)</span>
 						<span id="bot-wa-badge" class="badge badge-red">Desconectado</span>
 					</div>
 					<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px;">
@@ -2124,14 +2124,14 @@ td.xl-bal.xl-neg { color: #b91c1c; }
 					<div id="bot-qr-wrap" style="display:none;flex-direction:column;align-items:center;padding:14px;background:#fafafa;border:1.5px dashed #111111;border-radius:10px;margin-bottom:10px;">
 						<img id="bot-qr-img" src="" alt="Código QR WhatsApp" style="width:240px;height:240px;border-radius:8px;background:#ffffff;padding:6px;border:1px solid #e4e4e7;">
 						<div style="font-size:12.5px;color:#27272a;text-align:center;margin-top:8px;">
-							En tu celular abre <b>WhatsApp Business → ⋮ Dispositivos vinculados → Vincular un dispositivo</b> y escanea este QR.
+							En tu celular abre <b>WhatsApp (normal o Business) → ⋮ Dispositivos vinculados → Vincular un dispositivo</b> y escanea este QR.
 						</div>
 					</div>
 
 					<div style="font-size:12px;color:#52525b;line-height:1.55;background:#f4f4f5;padding:10px 12px;border-radius:8px;">
 						<b>Protección inteligente activa:</b>
-						<br>• Sigues usando tu WhatsApp Business normal en el celular.
-						<br>• Apenas <b>tú respondes</b> en un chat desde el cel, el bot se pausa solo en ese cliente.
+						<br>• Sigues usando tu WhatsApp normal en el celular y tu <b>WhatsApp Web</b> al mismo tiempo.
+						<br>• Apenas <b>tú respondes</b> desde tu celular o WhatsApp Web, el bot se pausa solo en ese cliente.
 						<br>• Ignora grupos y estados. Nunca inventa precios (consulta tu Dolibarr en vivo).
 						<br>• <b>Tarifas:</b> Lista 1 Detal por defecto; si piden por paca/caja o dicen mayorista, da Mayorista/Paca.
 					</div>
@@ -2158,24 +2158,34 @@ td.xl-bal.xl-neg { color: #b91c1c; }
 			<!-- Configuración de IA + Personalidad del Negocio -->
 			<div class="card">
 				<div class="card-head">
-					<span>Configuración de IA (Gemini) y Personalidad de tu Negocio</span>
+					<span>Configuración de IA Gratis (Groq / Gemini / OpenRouter / Ollama) y Personalidad</span>
 					<span id="bot-key-status"></span>
 				</div>
-				<div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(260px, 1fr));gap:12px;margin-bottom:12px;">
+				<div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));gap:12px;margin-bottom:12px;">
 					<div class="field" style="margin:0;">
-						<label>Clave API de Google Gemini (<a href="https://aistudio.google.com/apikey" target="_blank" style="color:#111111;text-decoration:underline;">Obtener GRATIS aquí</a>)</label>
-						<input type="password" id="bot-api-key" autocomplete="off" placeholder="Pega tu clave AIzaSy... (deja vacío para conservar la guardada)">
+						<label>Proveedor de IA (Gratis, sin DeepSeek)</label>
+						<select id="bot-provider" onchange="botOnProviderChange('')">
+							<option value="groq">Groq — GRATIS, sin tarjeta, ultra rápida (Recomendada)</option>
+							<option value="gemini">Google Gemini — GRATIS, sin tarjeta (Gmail)</option>
+							<option value="openrouter">OpenRouter — Modelos open-source (:free)</option>
+							<option value="ollama">Ollama Local — 100% código abierto en tu PC</option>
+						</select>
+					</div>
+					<div class="field" style="margin:0;">
+						<label id="bot-key-label">Clave API (GROQ) — <a href="https://console.groq.com/keys" target="_blank" style="color:#111111;text-decoration:underline;font-weight:800;">Sacar clave GRATIS en Groq</a></label>
+						<input type="password" id="bot-api-key" autocomplete="off" oninput="botAutoDetectKeyProvider()" placeholder="Pega tu clave gsk_... o AIzaSy... (auto-detecta proveedor)">
 					</div>
 					<div class="field" style="margin:0;">
 						<label>Modelo de IA</label>
 						<select id="bot-model">
-							<option value="gemini-2.5-flash">Gemini 2.5 Flash (Recomendado — rápido y preciso)</option>
-							<option value="gemini-2.5-flash-lite">Gemini 2.5 Flash Lite (Ultra rápido)</option>
-							<option value="gemini-2.0-flash">Gemini 2.0 Flash</option>
+							<option value="llama-3.3-70b-versatile">Llama 3.3 70B Versatile (Recomendado — español top)</option>
+							<option value="openai/gpt-oss-120b">GPT-OSS 120B Open-Source (Muy inteligente)</option>
+							<option value="openai/gpt-oss-20b">GPT-OSS 20B Open-Source (Ultra rápido)</option>
+							<option value="llama-3.1-8b-instant">Llama 3.1 8B Instant (Límite diario enorme)</option>
 						</select>
 					</div>
 					<div class="field" style="margin:0;">
-						<label>Pausa automática cuando respondes desde tu cel (minutos)</label>
+						<label>Pausa cuando respondes tú (minutos)</label>
 						<input type="number" id="bot-pause-min" min="1" max="240" value="30">
 					</div>
 				</div>
@@ -4352,6 +4362,6 @@ window.addEventListener('keydown', e => {
 </script>
 <script src="erp_modules.js?v=10"></script>
 <script src="ledger_module.js?v=9"></script>
-<script src="bot_module.js?v=1"></script>
+<script src="bot_module.js?v=2"></script>
 </body>
 </html>
