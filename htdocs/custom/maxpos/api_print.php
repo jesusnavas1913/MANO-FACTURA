@@ -622,5 +622,18 @@ if ($action === 'print_closure') {
 	maxpos_pr_json($resSend);
 }
 
+// ===== ACTION: open_drawer (Pulso RJ11 ESC/POS para abrir cajón monedero) =====
+if ($action === 'open_drawer') {
+	$cfg = maxpos_pr_get_config(true);
+	$printer = trim((string) GETPOST('printer', 'restricthtml')) ?: $cfg['printer'];
+	if ($printer === '') maxpos_pr_json(['ok' => false, 'error' => 'No hay impresora térmica configurada para abrir el cajón.']);
+	$buf = "\x1B\x70\x00\x19\xFA\x1B\x70\x01\x19\xFA";
+	if (GETPOSTINT('dry_run') === 1) {
+		maxpos_pr_json(['ok' => true, 'dry_run' => true, 'printer' => $printer, 'bytes' => strlen($buf)]);
+	}
+	$resSend = maxpos_pr_send_raw($printer, $buf, 'Abrir Cajon');
+	maxpos_pr_json($resSend);
+}
+
 maxpos_pr_json(['ok' => false, 'error' => 'Acción desconocida']);
 

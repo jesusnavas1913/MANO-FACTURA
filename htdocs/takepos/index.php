@@ -1462,6 +1462,10 @@ if (!getDolGlobalString('TAKEPOS_HIDE_HEAD_BAR')) {
 				<button type="button" class="maxpos-sub-btn" onclick="MaxPosClearCurrentDraft()">Vaciar caja</button>
 				<button type="button" class="maxpos-sub-btn" onclick="MaxPosAddFloatingCaja()">+ Nueva caja</button>
 			</div>
+			<div class="maxpos-sub-actions" style="margin-top:4px;">
+				<button type="button" class="maxpos-sub-btn" onclick="MaxPosReprintLastTicket()" title="Reimprimir el último ticket facturado directo en POS-80C (F10)">Últ. Ticket (F10)</button>
+				<button type="button" class="maxpos-sub-btn" onclick="MaxPosOpenCashDrawer()" title="Enviar pulso de apertura al cajón monedero (POS-80C)">Abrir Cajón</button>
+			</div>
 
 			<div id="maxpos-credit-wrap" class="maxpos-credit-wrap">
 				<label id="maxpos-credit-toggle" class="maxpos-credit-toggle" title="Marcar esta factura como Crédito / Fiado (no entra a ventas hoy hasta que paguen)">
@@ -3427,6 +3431,50 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 		}
 	};
 
+	window.MaxPosReprintLastTicket = function() {
+		MaxPosShowToast('Buscando última factura emitida...');
+		$.getJSON('<?php echo DOL_URL_ROOT; ?>/custom/maxpos/api.php', {
+			action: 'last_invoice',
+			token: '<?php echo currentToken(); ?>'
+		}, function(res) {
+			if (!res || !res.ok || !res.id) {
+				MaxPosShowToast((res && res.error) ? res.error : 'No hay facturas recientes para reimprimir.');
+				return;
+			}
+			$.post('<?php echo DOL_URL_ROOT; ?>/custom/maxpos/api_print.php', {
+				action: 'print_invoice',
+				id: res.id,
+				token: '<?php echo currentToken(); ?>'
+			}, function(pr) {
+				if (pr && pr.ok) {
+					MaxPosShowToast('Reimpreso en POS-80C: ' + res.ref + ' ($ ' + Math.round(res.total_ttc || 0).toLocaleString('es-CO') + ')');
+				} else {
+					MaxPosShowToast('Impresora no respondió. Abriendo vista previa de ' + res.ref + '...');
+					window.open('<?php echo DOL_URL_ROOT; ?>/custom/maxpos/invoice_print.php?id=' + res.id + '&format=ticket', '_blank');
+				}
+			}, 'json').fail(function() {
+				window.open('<?php echo DOL_URL_ROOT; ?>/custom/maxpos/invoice_print.php?id=' + res.id + '&format=ticket', '_blank');
+			});
+		}).fail(function() {
+			MaxPosShowToast('No se pudo consultar la última factura.');
+		});
+	};
+
+	window.MaxPosOpenCashDrawer = function() {
+		$.post('<?php echo DOL_URL_ROOT; ?>/custom/maxpos/api_print.php', {
+			action: 'open_drawer',
+			token: '<?php echo currentToken(); ?>'
+		}, function(pr) {
+			if (pr && pr.ok) {
+				MaxPosShowToast('Cajón monedero abierto ✓');
+			} else {
+				MaxPosShowToast((pr && pr.error) ? pr.error : 'No se pudo enviar el pulso al cajón.');
+			}
+		}, 'json').fail(function() {
+			MaxPosShowToast('Error comunicando con la impresora para abrir cajón.');
+		});
+	};
+
 	var maxposSwitchingPriceList = false;
 	window.MaxPosSwitchPriceList = function(targetLevel) {
 		if (maxposSwitchingPriceList) return;
@@ -5277,6 +5325,10 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 			e.preventDefault();
 			e.stopPropagation();
 			MaxPosOpenHoldModal();
+		} else if (e.key === 'F10' || e.keyCode === 121) {
+			e.preventDefault();
+			e.stopPropagation();
+			MaxPosReprintLastTicket();
 		} else if (!anyModalOpen && !e.ctrlKey && !e.altKey && !e.metaKey) {
 			// Captura global de pistola de código de barras aunque el foco se haya salido de #search
 			var ae = document.activeElement;

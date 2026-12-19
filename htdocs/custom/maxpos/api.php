@@ -38,7 +38,7 @@ $action = GETPOST('action', 'aZ09');
 $entity = (int) $conf->entity;
 $warehouseId = getDolGlobalInt('CASHDESK_ID_WAREHOUSE1', 1);
 
-$posAllowedActions = ['ping', 'set_invoice_date', 'pos_scan', 'pos_search_both', 'switch_price_list', 'list_parked_tickets', 'mixed_checkout', 'pos_customers', 'pos_set_credit_customer'];
+$posAllowedActions = ['ping', 'last_invoice', 'set_invoice_date', 'pos_scan', 'pos_search_both', 'switch_price_list', 'list_parked_tickets', 'mixed_checkout', 'pos_customers', 'pos_set_credit_customer'];
 if (!in_array($action, $posAllowedActions, true) && !$user->admin && !$user->hasRight('produit', 'creer')) {
 	http_response_code(403);
 	echo json_encode(['ok' => false, 'error' => 'Acceso solo para Administradores'], JSON_UNESCAPED_UNICODE);
@@ -47,6 +47,28 @@ if (!in_array($action, $posAllowedActions, true) && !$user->admin && !$user->has
 
 if ($action === 'ping') {
 	echo json_encode(['ok' => true, 'time' => date('H:i:s'), 'user' => (string) $user->login], JSON_UNESCAPED_UNICODE);
+	exit;
+}
+
+if ($action === 'last_invoice') {
+	$rLast = $db->query("SELECT f.rowid, f.ref, f.total_ttc, f.datef, f.paye, f.fk_statut, COALESCE(s.nom, 'Consumidor Final') AS customer_name
+		FROM ".MAIN_DB_PREFIX."facture f
+		LEFT JOIN ".MAIN_DB_PREFIX."societe s ON s.rowid=f.fk_soc
+		WHERE f.entity=".$entity." AND f.type=0 AND f.fk_statut IN (1,2)
+		ORDER BY f.rowid DESC LIMIT 1");
+	if ($rLast && ($o = $db->fetch_object($rLast))) {
+		echo json_encode([
+			'ok' => true,
+			'id' => (int) $o->rowid,
+			'ref' => (string) $o->ref,
+			'total_ttc' => round((float) $o->total_ttc, 2),
+			'datef' => (string) $o->datef,
+			'customer' => (string) $o->customer_name,
+			'is_credit' => ((int) $o->fk_statut === 1 && (int) $o->paye === 0) ? 1 : 0,
+		], JSON_UNESCAPED_UNICODE);
+		exit;
+	}
+	echo json_encode(['ok' => false, 'error' => 'Aún no hay facturas emitidas para reimprimir.'], JSON_UNESCAPED_UNICODE);
 	exit;
 }
 
@@ -106,10 +128,10 @@ function maxpos_valid_date($d) {
 function maxpos_parse_cop($raw) {
 	$s = preg_replace('/[^0-9.,-]/', '', (string) $raw);
 	if ($s === '') return 0.0;
-	if (preg_match('/^-?\d{1,3}(\.\d{3})+(,\d+)?$/', $s)) {
+	if (preg_match('/^-?\d+(\.\d{3})+(,\d+)?$/', $s)) {
 		$s = str_replace('.', '', $s);
 		$s = str_replace(',', '.', $s);
-	} elseif (preg_match('/^-?\d{1,3}(,\d{3})+(\.\d+)?$/', $s)) {
+	} elseif (preg_match('/^-?\d+(,\d{3})+(\.\d+)?$/', $s)) {
 		$s = str_replace(',', '', $s);
 	} elseif (substr_count($s, '.') > 1) {
 		$s = str_replace('.', '', $s);
@@ -145,6 +167,26 @@ if ($action === 'meta') {
 		$suppliers[] = ['id' => (int) $o->rowid, 'name' => $o->nom, 'code' => $o->code_fournisseur];
 	}
 
+	$todayBackup = function_exists('maxpos_ensure_daily_backup') ? maxpos_ensure_daily_backup(false) : '';
+
+	$auditCounts = ['loss' => 0, 'no_cost' => 0, 'neg_stock' => 0, 'fiado_count' => 0, 'fiado_total' => 0.0, 'today_backup' => $todayBackup];
+	$rAud = $db->query("SELECT
+		SUM(CASE WHEN cost_price > 0 AND price_ttc > 0 AND cost_price > price_ttc THEN 1 ELSE 0 END) AS c_loss,
+		SUM(CASE WHEN cost_price IS NULL OR cost_price <= 0 THEN 1 ELSE 0 END) AS c_nocost,
+		SUM(CASE WHEN stock < 0 THEN 1 ELSE 0 END) AS c_neg
+		FROM ".MAIN_DB_PREFIX."product WHERE entity=".$entity." AND tosell=1");
+	if ($rAud && ($oa = $db->fetch_object($rAud))) {
+		$auditCounts['loss'] = (int) $oa->c_loss;
+		$auditCounts['no_cost'] = (int) $oa->c_nocost;
+		$auditCounts['neg_stock'] = (int) $oa->c_neg;
+	}
+	$rFi = $db->query("SELECT COUNT(*) AS cnt, COALESCE(SUM(f.total_ttc - COALESCE((SELECT SUM(pf.amount) FROM ".MAIN_DB_PREFIX."paiement_facture pf WHERE pf.fk_facture=f.rowid), 0)), 0) AS owed
+		FROM ".MAIN_DB_PREFIX."facture f WHERE f.entity=".$entity." AND f.type=0 AND f.fk_statut=1 AND f.paye=0");
+	if ($rFi && ($ofi = $db->fetch_object($rFi))) {
+		$auditCounts['fiado_count'] = (int) $ofi->cnt;
+		$auditCounts['fiado_total'] = max(0.0, round((float) $ofi->owed, 2));
+	}
+
 	maxpos_json([
 		'ok' => true,
 		'today' => date('Y-m-d'),
@@ -153,6 +195,7 @@ if ($action === 'meta') {
 		'groups' => $groups,
 		'subcats' => $subcats,
 		'suppliers' => $suppliers,
+		'audit' => $auditCounts,
 	]);
 }
 
@@ -941,35 +984,8 @@ if ($action === 'save_closure') {
 		$ledgerSynced = (bool) $db->query($sqlLg);
 	} catch (Throwable $e) {}
 
-	// Automatic daily SQL backup on Cash Closure (keeps last 14 auto-backups cleanly)
-	$autoBackupFile = '';
-	try {
-		$bkpDir = DOL_DATA_ROOT.'/maxpos_backups';
-		if (!is_dir($bkpDir)) @mkdir($bkpDir, 0775, true);
-		$dumpExe = 'C:\\xampp\\mysql\\bin\\mysqldump.exe';
-		if (is_file($dumpExe) && is_dir($bkpDir)) {
-			$fname = 'backup_auto_'.date('Ymd').'.sql';
-			$target = $bkpDir.'/'.$fname;
-			$dbHost = !empty($dolibarr_main_db_host) ? $dolibarr_main_db_host : '127.0.0.1';
-			$dbPort = !empty($dolibarr_main_db_port) ? (int) $dolibarr_main_db_port : 3306;
-			$dbUser = !empty($dolibarr_main_db_user) ? $dolibarr_main_db_user : 'root';
-			$dbPass = isset($dolibarr_main_db_pass) ? (string) $dolibarr_main_db_pass : '';
-			$dbName = !empty($dolibarr_main_db_name) ? $dolibarr_main_db_name : 'dolibarr';
-			$passArg = ($dbPass !== '') ? ' --password='.escapeshellarg($dbPass) : '';
-			$cmd = '"'.$dumpExe.'" --host='.escapeshellarg($dbHost).' --port='.$dbPort.' --user='.escapeshellarg($dbUser).$passArg.' --single-transaction --routines --triggers '.escapeshellarg($dbName).' --result-file="'.$target.'" 2>&1';
-			$out = []; $ret = 0;
-			@exec($cmd, $out, $ret);
-			if ($ret === 0 && is_file($target) && filesize($target) > 1024) {
-				$autoBackupFile = $fname;
-				$autos = glob($bkpDir.'/backup_auto_*.sql');
-				if (is_array($autos) && count($autos) > 14) {
-					sort($autos);
-					$toDel = array_slice($autos, 0, count($autos) - 14);
-					foreach ($toDel as $oldF) @unlink($oldF);
-				}
-			}
-		}
-	} catch (Throwable $e) {}
+	// Automatic daily SQL backup on Cash Closure (refreshes today's snapshot and keeps last 14)
+	$autoBackupFile = function_exists('maxpos_ensure_daily_backup') ? maxpos_ensure_daily_backup(true) : '';
 
 	maxpos_json(['ok' => true, 'closure_id' => $cid, 'auto_backup' => $autoBackupFile, 'ledger_synced' => $ledgerSynced]);
 }

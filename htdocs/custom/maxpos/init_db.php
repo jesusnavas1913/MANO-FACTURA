@@ -178,3 +178,48 @@ if (!defined('MAXPOS_BOOTSTRAPPED')) {
 			ADD COLUMN count_nequi DOUBLE(24,2) NOT NULL DEFAULT 0 AFTER count_bold");
 	}
 }
+
+if (!function_exists('maxpos_ensure_daily_backup')) {
+	/**
+	 * Garantiza al menos 1 copia SQL automática diaria en documents/maxpos_backups/
+	 * Conserva los últimos 14 respaldos automáticos diarios.
+	 */
+	function maxpos_ensure_daily_backup($force = false) {
+		global $dolibarr_main_db_host, $dolibarr_main_db_port, $dolibarr_main_db_user, $dolibarr_main_db_pass, $dolibarr_main_db_name;
+		if (!defined('DOL_DATA_ROOT')) return '';
+		$bkpDir = DOL_DATA_ROOT.'/maxpos_backups';
+		$fname = 'backup_auto_'.date('Ymd').'.sql';
+		$target = $bkpDir.'/'.$fname;
+
+		if (!$force && is_file($target) && filesize($target) > 1024) {
+			return $fname;
+		}
+		try {
+			if (!is_dir($bkpDir)) @mkdir($bkpDir, 0775, true);
+			$dumpExe = 'C:\\xampp\\mysql\\bin\\mysqldump.exe';
+			if (!is_file($dumpExe) || !is_dir($bkpDir)) return '';
+
+			$dbHost = !empty($dolibarr_main_db_host) ? $dolibarr_main_db_host : '127.0.0.1';
+			$dbPort = !empty($dolibarr_main_db_port) ? (int) $dolibarr_main_db_port : 3307;
+			$dbUser = !empty($dolibarr_main_db_user) ? $dolibarr_main_db_user : 'root';
+			$dbPass = isset($dolibarr_main_db_pass) ? (string) $dolibarr_main_db_pass : '';
+			$dbName = !empty($dolibarr_main_db_name) ? $dolibarr_main_db_name : 'dolibarr';
+			$passArg = ($dbPass !== '') ? ' --password='.escapeshellarg($dbPass) : '';
+
+			$cmd = '"'.$dumpExe.'" --host='.escapeshellarg($dbHost).' --port='.$dbPort.' --user='.escapeshellarg($dbUser).$passArg.' --single-transaction --routines --triggers '.escapeshellarg($dbName).' --result-file="'.$target.'" 2>&1';
+			$out = [];
+			$ret = 0;
+			@exec($cmd, $out, $ret);
+			if ($ret === 0 && is_file($target) && filesize($target) > 1024) {
+				$autos = glob($bkpDir.'/backup_auto_*.sql');
+				if (is_array($autos) && count($autos) > 14) {
+					sort($autos);
+					$toDel = array_slice($autos, 0, count($autos) - 14);
+					foreach ($toDel as $oldF) @unlink($oldF);
+				}
+				return $fname;
+			}
+		} catch (Throwable $e) {}
+		return '';
+	}
+}

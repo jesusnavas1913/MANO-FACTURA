@@ -130,3 +130,4 @@ try {
     [PSCustomObject]@{ ok = $false; error = $_.Exception.Message } | ConvertTo-Json -Compress
     exit 1
 }
+

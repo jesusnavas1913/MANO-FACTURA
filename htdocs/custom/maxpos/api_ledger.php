@@ -600,6 +600,9 @@ if (!defined('MAXPOS_LEDGER_LIB_ONLY')) {
 	/* ---------- 1. OBTENER MES COMPLETO ---------- */
 	if ($action === 'get_month') {
 		$ym = maxpos_lg_valid_ym(GETPOST('ym', 'alphanohtml'));
+		if (function_exists('maxpos_ensure_daily_backup')) {
+			maxpos_ensure_daily_backup(false);
+		}
 		maxpos_lg_json(maxpos_lg_get_month_data($db, $entity, $ym, true));
 	}
 
@@ -633,6 +636,9 @@ if (!defined('MAXPOS_LEDGER_LIB_ONLY')) {
 		if (!$db->query($sql)) {
 			maxpos_lg_json(['ok' => false, 'error' => 'Error guardando configuración: '.$db->lasterror()]);
 		}
+		if (function_exists('maxpos_ensure_daily_backup')) {
+			maxpos_ensure_daily_backup(false);
+		}
 		maxpos_lg_json(maxpos_lg_get_month_data($db, $entity, $ym, true));
 	}
 
@@ -649,6 +655,9 @@ if (!defined('MAXPOS_LEDGER_LIB_ONLY')) {
 			VALUES (".$entity.", '".$db->escape($ym)."', ".$initBus.", ".$initPct.")
 			ON DUPLICATE KEY UPDATE initial_business_cash=".$initBus.", initial_pct_balance=".$initPct;
 		$db->query($sql);
+		if (function_exists('maxpos_ensure_daily_backup')) {
+			maxpos_ensure_daily_backup(false);
+		}
 		maxpos_lg_json(maxpos_lg_get_month_data($db, $entity, $ym, true));
 	}
 
@@ -744,6 +753,9 @@ if (!defined('MAXPOS_LEDGER_LIB_ONLY')) {
 					VALUES (".$entity.", '".$db->escape($ym)."', ".$carryBus.", 0, ".$realCashAll.", ".$cntBold.", ".$cntNequi.", ".$base.")");
 			}
 		}
+		if (function_exists('maxpos_ensure_daily_backup')) {
+			maxpos_ensure_daily_backup(false);
+		}
 		maxpos_lg_json(maxpos_lg_get_month_data($db, $entity, $ym, true));
 	}
 
@@ -752,6 +764,9 @@ if (!defined('MAXPOS_LEDGER_LIB_ONLY')) {
 		$date = maxpos_lg_valid_date(GETPOST('date', 'alphanohtml'));
 		$ym = substr($date, 0, 7);
 		$db->query("DELETE FROM ".MAIN_DB_PREFIX."maxpos_ledger_day WHERE entity=".$entity." AND date_entry='".$db->escape($date)."'");
+		if (function_exists('maxpos_ensure_daily_backup')) {
+			maxpos_ensure_daily_backup(false);
+		}
 		maxpos_lg_json(maxpos_lg_get_month_data($db, $entity, $ym, true));
 	}
 

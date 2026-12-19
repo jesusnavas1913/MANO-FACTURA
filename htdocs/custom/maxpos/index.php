@@ -36,6 +36,7 @@ $lanAdminUrl = $primaryLanIp ? ('http://'.$primaryLanIp.DOL_URL_ROOT.'/custom/ma
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23111111'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23ffffff' font-family='Arial,sans-serif' font-weight='800' font-size='34'%3EM%3C/text%3E%3C/svg%3E">
 <title>Administración y Caja — <?php echo dol_escape_htmltag($companyName); ?></title>
 <style>
 :root {
@@ -873,6 +874,7 @@ td.xl-bal.xl-neg { color: #b91c1c; }
 			<button class="nav-tab" data-tab="tab-security" data-title="Negocio, Impresora y Backups" onclick="switchTab('tab-security')">Negocio e Impresora</button>
 		</nav>
 		<div class="sb-foot">
+			<div id="sb-backup-status" style="font-size:11px;font-weight:700;color:#52525b;text-align:center;padding:3px 6px;border-radius:6px;background:#f4f4f5;cursor:pointer;" onclick="switchTab('tab-security')" title="Copia de seguridad automática diaria">Backup: revisando...</div>
 			<a class="sb-pos-btn" href="<?php echo DOL_URL_ROOT; ?>/takepos/index.php">← Volver a Caja</a>
 			<a class="sb-erp-link" href="<?php echo DOL_URL_ROOT; ?>/index.php">Dolibarr ERP</a>
 		</div>
@@ -911,6 +913,10 @@ td.xl-bal.xl-neg { color: #b91c1c; }
 					<button type="button" class="btn btn-light" onclick="openBulkModal()">Ajuste Masivo %</button>
 					<button type="button" class="btn btn-primary" onclick="this.blur(); openProductModal(null);">+ Nuevo Producto</button>
 				</div>
+			</div>
+			<div id="prod-audit-strip" style="display:none;margin-bottom:10px;padding:8px 12px;background:#fafafa;border:1px solid #e4e4e7;border-radius:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:12px;">
+				<div id="prod-audit-pills" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;"></div>
+				<span style="color:#71717a;font-size:11.5px;">Clic en una alerta para filtrar al instante</span>
 			</div>
 			<div class="toolbar">
 				<input type="text" id="prod-q" style="flex:1;min-width:220px;" placeholder="Escanea código de barras o escribe nombre / código...">
@@ -2686,10 +2692,54 @@ async function loadMeta() {
 		document.getElementById('pm-supplier').innerHTML = '<option value="0">— Sin proveedor —</option>' +
 			META.suppliers.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('');
 		document.getElementById('pm-supplier').value = prevSup;
+		renderAuditAlertStrip(META.audit || null);
 		return true;
 	} catch (e) {
 		console.error('loadMeta error:', e);
 		return false;
+	}
+}
+
+function applyQuickAuditFilter(mode) {
+	const sel = document.getElementById('prod-audit-filter');
+	if (!sel) return;
+	sel.value = (sel.value === mode) ? '' : mode;
+	loadProducts(1);
+}
+
+function renderAuditAlertStrip(aud) {
+	const bkpEl = document.getElementById('sb-backup-status');
+	if (bkpEl && aud) {
+		if (aud.today_backup) {
+			bkpEl.textContent = 'Backup hoy ✓';
+			bkpEl.style.color = '#111111';
+			bkpEl.title = 'Respaldo automático al día: ' + aud.today_backup;
+		} else {
+			bkpEl.textContent = 'Sin backup hoy';
+			bkpEl.style.color = '#b91c1c';
+		}
+	}
+	const strip = document.getElementById('prod-audit-strip');
+	const pills = document.getElementById('prod-audit-pills');
+	if (!strip || !pills || !aud) return;
+	const chips = [];
+	if (aud.loss > 0) {
+		chips.push(`<button type="button" class="btn btn-sm" style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;" onclick="applyQuickAuditFilter('loss')">⚠ ${aud.loss} con Costo &gt; Precio</button>`);
+	}
+	if (aud.no_cost > 0) {
+		chips.push(`<button type="button" class="btn btn-sm" style="background:#fffbeb;color:#92400e;border:1px solid #fde68a;" onclick="applyQuickAuditFilter('no_cost')">⚠ ${aud.no_cost} sin costo ($ 0)</button>`);
+	}
+	if (aud.neg_stock > 0) {
+		chips.push(`<button type="button" class="btn btn-light btn-sm" onclick="applyQuickAuditFilter('neg_stock')">${aud.neg_stock} stock negativo</button>`);
+	}
+	if (aud.fiado_count > 0) {
+		chips.push(`<button type="button" class="btn btn-light btn-sm" onclick="switchTab('tab-customers')">Fiado pendiente: ${aud.fiado_count} (${cop(aud.fiado_total)})</button>`);
+	}
+	if (chips.length > 0) {
+		pills.innerHTML = '<b style="color:#111111;margin-right:2px;">Revisión rápida:</b>' + chips.join('');
+		strip.style.display = 'flex';
+	} else {
+		strip.style.display = 'none';
 	}
 }
 
