@@ -296,6 +296,10 @@ function maxpos_lg_get_month_data($db, $entity, $ym, $includePrevSuggestion = tr
 				: maxpos_lg_round_step($sTotal * ($pctRate / 100.0), $cfg['round_step']);
 			$pctExp = round((float) $od->pct_expense, 2);
 			$pctExpConcept = (string) ($od->pct_expense_concept ?? '');
+			$cntBus = round((float) ($od->count_cash_business ?? 0), 2);
+			$cntDrw = round((float) ($od->count_cash_drawer ?? 0), 2);
+			$cntBold = round((float) ($od->count_bold ?? 0), 2);
+			$cntNequi = round((float) ($od->count_nequi ?? 0), 2);
 			$notes = (string) ($od->notes ?? '');
 		} else {
 			// Día EN VIVO tomado automáticamente de facturas cobradas, compras y caja TPV
@@ -315,6 +319,10 @@ function maxpos_lg_get_month_data($db, $entity, $ym, $includePrevSuggestion = tr
 			$pctAmount = maxpos_lg_round_step($sTotal * ($pctRate / 100.0), $cfg['round_step']);
 			$pctExp = round((float) ($tpvDay['expenses'] ?? 0), 2);
 			$pctExpConcept = (string) ($tpvDay['expenses_note'] ?? '');
+			$cntBus = 0.0;
+			$cntDrw = 0.0;
+			$cntBold = 0.0;
+			$cntNequi = 0.0;
 			$notes = 'En vivo desde TPV';
 		}
 
@@ -356,6 +364,10 @@ function maxpos_lg_get_month_data($db, $entity, $ym, $includePrevSuggestion = tr
 			'pct_amount' => $pctAmount,
 			'pct_expense' => $pctExp,
 			'pct_expense_concept' => $pctExpConcept,
+			'count_cash_business' => $cntBus,
+			'count_cash_drawer' => $cntDrw,
+			'count_bold' => $cntBold,
+			'count_nequi' => $cntNequi,
 			'notes' => $notes,
 			'business_balance' => $runningBusiness,
 			'pct_balance' => $runningPct,
@@ -670,11 +682,16 @@ if (!defined('MAXPOS_LEDGER_LIB_ONLY')) {
 
 		$pctExp = round(maxpos_lg_num(GETPOST('pct_expense', 'alphanohtml')), 2);
 		$pctExpConcept = maxpos_lg_clean(GETPOST('pct_expense_concept', 'alphanohtml'));
+		$cntBus = round(maxpos_lg_num(GETPOST('count_cash_business', 'alphanohtml')), 2);
+		$cntDrw = round(maxpos_lg_num(GETPOST('count_cash_drawer', 'alphanohtml')), 2);
+		$cntBold = round(maxpos_lg_num(GETPOST('count_bold', 'alphanohtml')), 2);
+		$cntNequi = round(maxpos_lg_num(GETPOST('count_nequi', 'alphanohtml')), 2);
+		$fromGlobal = GETPOSTINT('from_global') === 1;
 		$notes = maxpos_lg_clean(GETPOST('notes', 'alphanohtml'));
 
 		$sql = "INSERT INTO ".MAIN_DB_PREFIX."maxpos_ledger_day
-			(entity, date_entry, base_caja, sales_cash, sales_bold, sales_nequi, sales_other, sales_total, purchases_total, purchases_note, capital_adjust, pct_rate, pct_manual, pct_amount, pct_expense, pct_expense_concept, notes, fk_user)
-			VALUES (".$entity.", '".$db->escape($date)."', ".$base.", ".$sCash.", ".$sBold.", ".$sNequi.", ".$sOther.", ".$sTotal.", ".$purchases.", '".$db->escape($purNote)."', ".$capAdj.", ".$pctRate.", ".$pctManual.", ".$pctAmount.", ".$pctExp.", '".$db->escape($pctExpConcept)."', '".$db->escape($notes)."', ".(int) $user->id.")
+			(entity, date_entry, base_caja, sales_cash, sales_bold, sales_nequi, sales_other, sales_total, purchases_total, purchases_note, capital_adjust, pct_rate, pct_manual, pct_amount, pct_expense, pct_expense_concept, count_cash_business, count_cash_drawer, count_bold, count_nequi, notes, fk_user)
+			VALUES (".$entity.", '".$db->escape($date)."', ".$base.", ".$sCash.", ".$sBold.", ".$sNequi.", ".$sOther.", ".$sTotal.", ".$purchases.", '".$db->escape($purNote)."', ".$capAdj.", ".$pctRate.", ".$pctManual.", ".$pctAmount.", ".$pctExp.", '".$db->escape($pctExpConcept)."', ".$cntBus.", ".$cntDrw.", ".$cntBold.", ".$cntNequi.", '".$db->escape($notes)."', ".(int) $user->id.")
 			ON DUPLICATE KEY UPDATE
 				base_caja=VALUES(base_caja),
 				sales_cash=VALUES(sales_cash),
@@ -690,10 +707,24 @@ if (!defined('MAXPOS_LEDGER_LIB_ONLY')) {
 				pct_amount=VALUES(pct_amount),
 				pct_expense=VALUES(pct_expense),
 				pct_expense_concept=VALUES(pct_expense_concept),
+				count_cash_business=VALUES(count_cash_business),
+				count_cash_drawer=VALUES(count_cash_drawer),
+				count_bold=VALUES(count_bold),
+				count_nequi=VALUES(count_nequi),
 				notes=VALUES(notes),
 				fk_user=VALUES(fk_user)";
 		if (!$db->query($sql)) {
 			maxpos_lg_json(['ok' => false, 'error' => 'Error guardando día: '.$db->lasterror()]);
+		}
+		if ($fromGlobal) {
+			$realCashAll = round($cntBus + $cntDrw, 2);
+			$db->query("INSERT INTO ".MAIN_DB_PREFIX."maxpos_ledger_month (entity, ym, real_cash_held, real_bold_held, real_nequi_held, real_base_held)
+				VALUES (".$entity.", '".$db->escape($ym)."', ".$realCashAll.", ".$cntBold.", ".$cntNequi.", ".$base.")
+				ON DUPLICATE KEY UPDATE
+					real_cash_held=VALUES(real_cash_held),
+					real_bold_held=VALUES(real_bold_held),
+					real_nequi_held=VALUES(real_nequi_held),
+					real_base_held=VALUES(real_base_held)");
 		}
 		maxpos_lg_json(maxpos_lg_get_month_data($db, $entity, $ym, true));
 	}

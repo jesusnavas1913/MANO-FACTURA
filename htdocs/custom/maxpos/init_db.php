@@ -157,10 +157,24 @@ if (!defined('MAXPOS_BOOTSTRAPPED')) {
 		pct_amount DOUBLE(24,2) NOT NULL DEFAULT 0,
 		pct_expense DOUBLE(24,2) NOT NULL DEFAULT 0,
 		pct_expense_concept VARCHAR(255) NOT NULL DEFAULT '',
+		count_cash_business DOUBLE(24,2) NOT NULL DEFAULT 0,
+		count_cash_drawer DOUBLE(24,2) NOT NULL DEFAULT 0,
+		count_bold DOUBLE(24,2) NOT NULL DEFAULT 0,
+		count_nequi DOUBLE(24,2) NOT NULL DEFAULT 0,
 		notes VARCHAR(255) NOT NULL DEFAULT '',
 		fk_user INT NOT NULL DEFAULT 1,
 		tms TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 		UNIQUE KEY uk_maxpos_ld (entity, date_entry),
 		KEY idx_maxpos_ld_date (entity, date_entry)
 	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+	// Migración segura para instalaciones previas de llx_maxpos_ledger_day
+	$rCols = $db->query("SHOW COLUMNS FROM ".MAIN_DB_PREFIX."maxpos_ledger_day LIKE 'count_cash_business'");
+	if ($rCols && $db->num_rows($rCols) === 0) {
+		$db->query("ALTER TABLE ".MAIN_DB_PREFIX."maxpos_ledger_day
+			ADD COLUMN count_cash_business DOUBLE(24,2) NOT NULL DEFAULT 0 AFTER pct_expense_concept,
+			ADD COLUMN count_cash_drawer DOUBLE(24,2) NOT NULL DEFAULT 0 AFTER count_cash_business,
+			ADD COLUMN count_bold DOUBLE(24,2) NOT NULL DEFAULT 0 AFTER count_cash_drawer,
+			ADD COLUMN count_nequi DOUBLE(24,2) NOT NULL DEFAULT 0 AFTER count_bold");
+	}
 }

@@ -137,6 +137,10 @@ function buildLedgerSheetFromData() {
 			pct_amount: src ? Number(src.pct_amount || 0) : 0,
 			pct_expense: src ? Number(src.pct_expense || 0) : 0,
 			pct_expense_concept: src ? (src.pct_expense_concept || '') : '',
+			count_cash_business: src ? Number(src.count_cash_business || 0) : 0,
+			count_cash_drawer: src ? Number(src.count_cash_drawer || 0) : 0,
+			count_bold: src ? Number(src.count_bold || 0) : 0,
+			count_nequi: src ? Number(src.count_nequi || 0) : 0,
 			tpv_sales_total: src ? Number(src.tpv_sales_total || 0) : 0,
 			// computed
 			sales_total: 0,
@@ -260,6 +264,7 @@ function renderLedgerAll() {
 
 	updateLedgerKpisAndArqueo();
 	renderLedgerGrid();
+	populateGlobalDaySelector();
 }
 
 function updateLedgerKpisAndArqueo() {
@@ -560,6 +565,7 @@ function refreshCalculatedCellsOnly() {
 	setTxt('lg-tot-pctbal', cop(t.final_pct_balance));
 
 	updateLedgerKpisAndArqueo();
+	if (typeof recalcGlobalClose === 'function') recalcGlobalClose();
 }
 
 /* ==================== INTERACCIÓN EXCEL (EDITAR, ENTER, FLECHAS, AUTO-GUARDADO) ==================== */
@@ -722,6 +728,10 @@ async function saveLedgerRowAuto(day) {
 	fd.append('pct_amount', String(row.pct_amount));
 	fd.append('pct_expense', String(row.pct_expense));
 	fd.append('pct_expense_concept', (row.pct_expense_concept || '').trim());
+	fd.append('count_cash_business', String(row.count_cash_business || 0));
+	fd.append('count_cash_drawer', String(row.count_cash_drawer || 0));
+	fd.append('count_bold', String(row.count_bold || 0));
+	fd.append('count_nequi', String(row.count_nequi || 0));
 
 	try {
 		const r = await fetch('api_ledger.php', { method: 'POST', credentials: 'same-origin', body: fd });
@@ -860,4 +870,181 @@ function exportLedgerExcel() {
 	const ym = document.getElementById('lg-month').value || (new Date().toISOString().slice(0, 7));
 	window.location.href = 'api_ledger.php?action=export_xlsx&token=' + encodeURIComponent(TOKEN) + '&ym=' + encodeURIComponent(ym);
 	showToast('Descargando Cuaderno Contable en Excel (3 hojas)...');
+}
+
+/* ==================== CIERRE GLOBAL DEL DÍA (CUENTA GLOBAL DEL DUEÑO) ==================== */
+
+function getPrevBalancesBeforeDay(dayNum) {
+	if (!LEDGER_DATA) return { bus: 0, pct: 0 };
+	let prevBus = Number(LEDGER_DATA.config.initial_business_cash || 0);
+	let prevPct = Number(LEDGER_DATA.config.initial_pct_balance || 0);
+	for (let i = 0; i < LEDGER_SHEET.length; i++) {
+		const r = LEDGER_SHEET[i];
+		if (r.day >= dayNum) break;
+		if (r.hasData) {
+			prevBus = r.business_balance;
+			prevPct = r.pct_balance;
+		}
+	}
+	return { bus: prevBus, pct: prevPct };
+}
+
+function populateGlobalDaySelector() {
+	const sel = document.getElementById('lg-g-day');
+	if (!sel || !LEDGER_SHEET.length) return;
+	const todayIso = new Date().toISOString().slice(0, 10);
+	let targetDay = parseInt(sel.value, 10) || 0;
+	const inMonthToday = LEDGER_SHEET.find(r => r.date === todayIso);
+	if (!targetDay || targetDay > LEDGER_SHEET.length) {
+		targetDay = inMonthToday ? inMonthToday.day : LEDGER_SHEET[0].day;
+	}
+	sel.innerHTML = LEDGER_SHEET.map(r => {
+		const tag = r.date === todayIso ? ' (Hoy)' : (r.saved ? ' ✓' : '');
+		return `<option value="${r.day}">Día ${r.day} · ${r.dow}${tag}</option>`;
+	}).join('');
+	sel.value = String(targetDay);
+	loadGlobalFormForDay(targetDay);
+}
+
+function loadGlobalFormForDay(dayNum) {
+	const r = LEDGER_SHEET[dayNum - 1];
+	if (!r) return;
+	document.getElementById('lg-g-efneg').value = lgFmtRaw(r.count_cash_business);
+	document.getElementById('lg-g-efcaja').value = lgFmtRaw(r.count_cash_drawer);
+	document.getElementById('lg-g-base').value = lgFmtRaw(r.base_caja);
+	document.getElementById('lg-g-bold').value = lgFmtRaw(r.count_bold);
+	document.getElementById('lg-g-nequi').value = lgFmtRaw(r.count_nequi);
+	document.getElementById('lg-g-compras').value = lgFmtRaw(r.purchases_total);
+	document.getElementById('lg-g-exp').value = lgFmtRaw(r.pct_expense);
+	document.getElementById('lg-g-expc').value = r.pct_expense_concept || '';
+	recalcGlobalClose();
+}
+
+function clearGlobalForm() {
+	['lg-g-efneg', 'lg-g-efcaja', 'lg-g-base', 'lg-g-bold', 'lg-g-nequi', 'lg-g-compras', 'lg-g-exp', 'lg-g-expc'].forEach(id => {
+		const el = document.getElementById(id);
+		if (el) el.value = '';
+	});
+	recalcGlobalClose();
+	document.getElementById('lg-g-efneg')?.focus();
+}
+
+function lgGlobalKey(e, nextId) {
+	if (e.key === 'Enter') {
+		e.preventDefault();
+		const nx = document.getElementById(nextId);
+		if (nx) { nx.focus(); if (nx.select) nx.select(); }
+	}
+}
+
+function recalcGlobalClose() {
+	if (!LEDGER_DATA || !LEDGER_SHEET.length) return null;
+	const dayNum = parseInt(document.getElementById('lg-g-day')?.value || '1', 10) || 1;
+	const row = LEDGER_SHEET[dayNum - 1];
+	const prev = getPrevBalancesBeforeDay(dayNum);
+	const defPct = Number(LEDGER_DATA.config.default_pct || 15);
+	const rStep = parseInt(LEDGER_DATA.config.round_step, 10) || 100;
+
+	const efNeg = lgNum(document.getElementById('lg-g-efneg').value);
+	const efCaja = lgNum(document.getElementById('lg-g-efcaja').value);
+	const base = lgNum(document.getElementById('lg-g-base').value);
+	const bold = lgNum(document.getElementById('lg-g-bold').value);
+	const nequi = lgNum(document.getElementById('lg-g-nequi').value);
+	const compras = lgNum(document.getElementById('lg-g-compras').value);
+	const gastoPct = lgNum(document.getElementById('lg-g-exp').value);
+
+	// FÓRMULA GLOBAL EXACTA DEL DUEÑO:
+	// 1. Plata Global Hoy = Efectivo Negocio + Efectivo Caja + Base + Bold + Nequi
+	const plataGlobal = Math.round(efNeg + efCaja + base + bold + nequi);
+	// 2. Total con Compras = Plata Global + Compras pagadas hoy
+	const totalConCompras = Math.round(plataGlobal + compras);
+	// 3. Venta del Día = (Plata Global + Compras) - Efectivo Anterior del Negocio
+	const hasAnyInput = (plataGlobal > 0 || compras > 0);
+	const ventaDia = hasAnyInput ? Math.round(totalConCompras - prev.bus) : 0;
+	// 4. Porcentaje (15%) de esa Venta
+	const pctAmt = ventaDia > 0 ? lgRoundStep(ventaDia * (defPct / 100), rStep) : 0;
+	// 5. Efectivo del Negocio que queda en Cuaderno = Plata Global - Porcentaje (equivale exacto a Anterior + Venta - Compras - 15%)
+	const quedaNegocio = hasAnyInput ? Math.round(plataGlobal - pctAmt) : prev.bus;
+	const nuevoSaldoPct = Math.round(prev.pct + pctAmt - gastoPct);
+
+	document.getElementById('lg-g-prev-badge').textContent = `Efectivo Anterior (antes del día ${dayNum}): ${cop(prev.bus)}`;
+	document.getElementById('lg-g-res-global').textContent = cop(plataGlobal);
+	document.getElementById('lg-g-res-global-sub').textContent = `+ Compras (${cop(compras)}) = ${cop(totalConCompras)}`;
+
+	const vEl = document.getElementById('lg-g-res-venta');
+	vEl.textContent = cop(ventaDia);
+	vEl.style.color = ventaDia < 0 ? '#b91c1c' : '#111111';
+
+	let vSub = `(${cop(totalConCompras)} - ${cop(prev.bus)})`;
+	if (row && row.tpv_sales_total > 0 && hasAnyInput) {
+		const diffTpv = Math.round(ventaDia - row.tpv_sales_total);
+		vSub = `TPV: ${cop(row.tpv_sales_total)} · ` + (Math.abs(diffTpv) < 100 ? 'Cuadra exacto' : (diffTpv > 0 ? 'Sobra ' + cop(diffTpv) : 'Falta ' + cop(Math.abs(diffTpv))));
+	}
+	document.getElementById('lg-g-res-venta-sub').textContent = vSub;
+	document.getElementById('lg-g-res-pct-lbl').textContent = `Porcentaje (${defPct}%) a Sacar`;
+	document.getElementById('lg-g-res-pct').textContent = cop(pctAmt);
+	document.getElementById('lg-g-res-pct-sub').textContent = `Nuevo Saldo %: ${cop(nuevoSaldoPct)}`;
+	document.getElementById('lg-g-res-queda').textContent = cop(quedaNegocio);
+
+	return { dayNum, row, efNeg, efCaja, base, bold, nequi, compras, gastoPct, plataGlobal, ventaDia, pctAmt, quedaNegocio };
+}
+
+async function saveGlobalCloseToLedger() {
+	const calc = recalcGlobalClose();
+	if (!calc || !calc.row) return;
+	if (calc.plataGlobal <= 0 && calc.compras <= 0) {
+		showToast('Escribe los valores de tu conteo global (Efectivo, Base, Bold, Nequi, Compras).', 'err');
+		return;
+	}
+	if (calc.ventaDia < 0) {
+		if (!confirm(`Atención: la Venta calculada dio negativa (${cop(calc.ventaDia)}) porque tu Plata Global + Compras (${cop(calc.plataGlobal + calc.compras)}) es menor al Efectivo Anterior (${cop(getPrevBalancesBeforeDay(calc.dayNum).bus)}).\n\n¿Seguro que quieres guardarlo así? Revisa si te faltó escribir algún efectivo, Bold, Nequi o compra.`)) {
+			return;
+		}
+	}
+
+	const expConcept = (document.getElementById('lg-g-expc').value || '').trim();
+	lgSetSaveStatus('Guardando cierre global...', false);
+
+	const fd = new URLSearchParams();
+	fd.append('action', 'save_day');
+	fd.append('token', TOKEN);
+	fd.append('from_global', '1');
+	fd.append('date', calc.row.date);
+	fd.append('base_caja', String(calc.base));
+	fd.append('sales_cash', String(Math.max(0, calc.ventaDia)));
+	fd.append('sales_bold', '0');
+	fd.append('sales_nequi', '0');
+	fd.append('purchases_total', String(calc.compras));
+	fd.append('purchases_note', calc.row.purchases_note || '');
+	fd.append('capital_adjust', String(calc.row.capital_adjust || 0));
+	fd.append('pct_rate', String(LEDGER_DATA.config.default_pct || 15));
+	fd.append('pct_manual', '0');
+	fd.append('pct_amount', String(calc.pctAmt));
+	fd.append('pct_expense', String(calc.gastoPct));
+	fd.append('pct_expense_concept', expConcept);
+	fd.append('count_cash_business', String(calc.efNeg));
+	fd.append('count_cash_drawer', String(calc.efCaja));
+	fd.append('count_bold', String(calc.bold));
+	fd.append('count_nequi', String(calc.nequi));
+	fd.append('notes', 'Cierre Global');
+
+	try {
+		const r = await fetch('api_ledger.php', { method: 'POST', credentials: 'same-origin', body: fd });
+		const data = await r.json();
+		if (!data || !data.ok) {
+			showToast((data && data.error) || 'No se pudo guardar el Cierre Global.', 'err');
+			lgSetSaveStatus('Error', false);
+			return;
+		}
+		LEDGER_DATA = data;
+		buildLedgerSheetFromData();
+		renderLedgerAll();
+		document.getElementById('lg-g-day').value = String(calc.dayNum);
+		loadGlobalFormForDay(calc.dayNum);
+		lgSetSaveStatus('Guardado ✓', true);
+		showToast(`Día ${calc.dayNum} guardado: Venta ${cop(calc.ventaDia)} · 15% ${cop(calc.pctAmt)} · Queda en Cuaderno ${cop(calc.quedaNegocio)}.`);
+	} catch (e) {
+		showToast('Error de conexión guardando Cierre Global.', 'err');
+		lgSetSaveStatus('Sin conexión', false);
+	}
 }

@@ -2037,6 +2037,84 @@ td.xl-bal.xl-neg { color: #b91c1c; }
 			</div>
 		</div>
 
+		<!-- CIERRE GLOBAL DEL DÍA (CUENTA GLOBAL EXACTA DEL DUEÑO: EFECTIVO NEGOCIO + EFECTIVO CAJA + BASE + BOLD + NEQUI + COMPRAS -> VENTA, 15% Y SALDO) -->
+		<div class="card no-print" id="lg-global-card" style="border:1.5px solid #111111;padding:13px 16px;">
+			<div class="card-title" style="margin-bottom:10px;">
+				<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+					<span>Cierre Global del Día (Conteo de Plata → Saca Venta, 15% y Saldo al Cuaderno)</span>
+					<span id="lg-g-prev-badge" class="badge badge-gray" style="font-size:12px;">Efectivo Anterior: $ 0</span>
+				</div>
+				<div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap;">
+					<label style="font-size:12px;font-weight:700;">Día:</label>
+					<select id="lg-g-day" style="padding:5px 8px;font-weight:800;" onchange="loadGlobalFormForDay(parseInt(this.value,10))"></select>
+					<button type="button" class="btn btn-light btn-sm" onclick="clearGlobalForm()">Limpiar</button>
+				</div>
+			</div>
+
+			<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:9px;margin-bottom:9px;">
+				<div class="field">
+					<label>1. Efectivo del Negocio</label>
+					<input type="text" inputmode="numeric" id="lg-g-efneg" placeholder="Guardado" oninput="recalcGlobalClose()" onkeydown="lgGlobalKey(event,'lg-g-efcaja')">
+				</div>
+				<div class="field">
+					<label>2. Efectivo de Caja (venta)</label>
+					<input type="text" inputmode="numeric" id="lg-g-efcaja" placeholder="En gaveta" oninput="recalcGlobalClose()" onkeydown="lgGlobalKey(event,'lg-g-base')">
+				</div>
+				<div class="field">
+					<label>3. Base de Caja</label>
+					<input type="text" inputmode="numeric" id="lg-g-base" placeholder="Ej: 600000" oninput="recalcGlobalClose()" onkeydown="lgGlobalKey(event,'lg-g-bold')">
+				</div>
+				<div class="field">
+					<label>4. Bold (saldo hoy)</label>
+					<input type="text" inputmode="numeric" id="lg-g-bold" placeholder="Total en Bold" oninput="recalcGlobalClose()" onkeydown="lgGlobalKey(event,'lg-g-nequi')">
+				</div>
+				<div class="field">
+					<label>5. Nequi (saldo hoy)</label>
+					<input type="text" inputmode="numeric" id="lg-g-nequi" placeholder="Total en Nequi" oninput="recalcGlobalClose()" onkeydown="lgGlobalKey(event,'lg-g-compras')">
+				</div>
+				<div class="field">
+					<label>6. Compras del Día</label>
+					<input type="text" inputmode="numeric" id="lg-g-compras" placeholder="Pagadas hoy" oninput="recalcGlobalClose()" onkeydown="lgGlobalKey(event,'lg-g-exp')">
+				</div>
+			</div>
+
+			<div style="display:grid;grid-template-columns:160px 1fr auto;gap:9px;align-items:end;margin-bottom:10px;">
+				<div class="field">
+					<label>Gasto del % (opcional)</label>
+					<input type="text" inputmode="numeric" id="lg-g-exp" placeholder="0" oninput="recalcGlobalClose()" onkeydown="lgGlobalKey(event,'lg-g-expc')">
+				</div>
+				<div class="field">
+					<label>Concepto del Gasto (opcional)</label>
+					<input type="text" id="lg-g-expc" list="lg-exp-presets" placeholder="Ej: sueldo trabajo, internet, empleado, luz..." onkeydown="if(event.key==='Enter'){event.preventDefault();saveGlobalCloseToLedger();}">
+				</div>
+				<button type="button" class="btn btn-primary" style="height:36px;padding:0 18px;" onclick="saveGlobalCloseToLedger()">Guardar Cierre Global en el Cuaderno</button>
+			</div>
+
+			<!-- Resultado automático en vivo de los 4 pasos del método global -->
+			<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:9px;">
+				<div style="background:#f4f4f5;border:1px solid #e4e4e7;border-radius:8px;padding:9px 11px;">
+					<div style="font-size:10.5px;font-weight:700;color:#71717a;text-transform:uppercase;">Plata Global Hoy (sin compras)</div>
+					<div id="lg-g-res-global" style="font-size:18px;font-weight:900;color:#111111;">$ 0</div>
+					<div id="lg-g-res-global-sub" style="font-size:11px;color:#52525b;">+ Compras: $ 0</div>
+				</div>
+				<div style="background:#f4f4f5;border:1px solid #111111;border-radius:8px;padding:9px 11px;">
+					<div style="font-size:10.5px;font-weight:700;color:#52525b;text-transform:uppercase;">Venta Calculada del Día</div>
+					<div id="lg-g-res-venta" style="font-size:18px;font-weight:900;color:#111111;">$ 0</div>
+					<div id="lg-g-res-venta-sub" style="font-size:11px;color:#52525b;">Global + Compras - Anterior</div>
+				</div>
+				<div style="background:#f4f4f5;border:1px solid #e4e4e7;border-radius:8px;padding:9px 11px;">
+					<div style="font-size:10.5px;font-weight:700;color:#71717a;text-transform:uppercase;" id="lg-g-res-pct-lbl">Porcentaje (15%) a Sacar</div>
+					<div id="lg-g-res-pct" style="font-size:18px;font-weight:900;color:#111111;">$ 0</div>
+					<div id="lg-g-res-pct-sub" style="font-size:11px;color:#52525b;">Nuevo Saldo %: $ 0</div>
+				</div>
+				<div style="background:#111111;color:#ffffff;border-radius:8px;padding:9px 11px;">
+					<div style="font-size:10.5px;font-weight:700;color:#d4d4d8;text-transform:uppercase;">Queda en Cuaderno (Efectivo Negocio)</div>
+					<div id="lg-g-res-queda" style="font-size:18px;font-weight:900;color:#ffffff;">$ 0</div>
+					<div style="font-size:11px;color:#a1a1aa;">Plata Global - Porcentaje (15%)</div>
+				</div>
+			</div>
+		</div>
+
 		<!-- HOJA DE CÁLCULO EN CUADRÍCULA TIPO EXCEL (TODOS LOS DÍAS 1 AL 31 EDITABLES EN VIVO) -->
 		<div class="card" style="padding:12px 14px;">
 			<div class="card-title" style="margin-bottom:8px;">
@@ -4051,6 +4129,6 @@ window.addEventListener('keydown', e => {
 })();
 </script>
 <script src="erp_modules.js?v=7"></script>
-<script src="ledger_module.js?v=5"></script>
+<script src="ledger_module.js?v=6"></script>
 </body>
 </html>
