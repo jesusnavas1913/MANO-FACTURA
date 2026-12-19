@@ -417,6 +417,7 @@ function renderReceivablesTable() {
 			<td class="num" style="font-weight:800;color:#dc2626;">${cop(r.balance)}</td>
 			<td style="white-space:nowrap;">
 				<button type="button" class="btn btn-primary btn-sm" onclick="collectReceivablePrompt(${origIdx})">Abono / Pagar</button>
+				<button type="button" class="btn btn-light btn-sm" onclick="openEditInvoiceModal(${r.id})" title="Editar productos, cantidades o precios de esta factura">Editar</button>
 				<button type="button" class="btn btn-light btn-sm" onclick="printInvoiceDirectPos(${r.id}, '${esc(r.ref)}')" title="Imprimir directo en POS-80C">POS-80C</button>
 				<a class="btn btn-light btn-sm" href="${DOL_ROOT}/takepos/receipt.php?facid=${r.id}&forcenoautoopen=1" target="_blank">Tirilla</a>
 				<a class="btn btn-light btn-sm" href="invoice_print.php?facid=${r.id}" target="_blank">Carta</a>
@@ -950,4 +951,280 @@ async function runBackupNow() {
 	if (!res.ok) { showToast(res.error || 'Error generando respaldo', 'err'); return; }
 	showToast('✅ ' + res.message, 'ok');
 	loadBackupsList();
+}
+
+/* ==================== 9. EDITAR FACTURA GUARDADA (LÍNEAS, PRECIOS, STOCK Y PAGOS) ==================== */
+let editInvData = null;
+let editInvLines = [];
+let editInvCustomers = [];
+let editInvSearchTimer = null;
+let editInvSearchItems = [];
+
+async function openEditInvoiceModal(facid) {
+	const errBox = document.getElementById('ei-error-box');
+	if (errBox) { errBox.style.display = 'none'; errBox.textContent = ''; }
+	document.getElementById('ei-facid').value = String(facid);
+	document.getElementById('ei-title').textContent = 'Cargando factura...';
+	document.getElementById('ei-lines-tbody').innerHTML = '<tr><td colspan="5" style="text-align:center;padding:20px;color:#71717a;">Cargando productos de la factura...</td></tr>';
+	document.getElementById('ei-add-q').value = '';
+	document.getElementById('ei-search-results').style.display = 'none';
+	document.getElementById('edit-inv-modal').classList.add('open');
+
+	const res = await erpGet({ action: 'get_invoice', facid });
+	if (!res || !res.ok) {
+		closeModals();
+		showToast((res && res.error) || 'No se pudo cargar la factura.', 'err');
+		return;
+	}
+
+	editInvData = res.invoice;
+	editInvLines = (res.lines || []).map(l => ({ ...l }));
+	editInvCustomers = res.customers || [];
+
+	document.getElementById('ei-title').textContent = `Editar Factura ${editInvData.ref}`;
+	document.getElementById('ei-date').value = editInvData.date || '';
+	document.getElementById('ei-pay').value = ['LIQ', 'CB', 'VIR', 'CREDITO'].includes(editInvData.pay_code) ? editInvData.pay_code : 'LIQ';
+	document.getElementById('ei-note').value = editInvData.note_private || '';
+
+	const socSel = document.getElementById('ei-soc');
+	socSel.innerHTML = editInvCustomers.map(c =>
+		`<option value="${c.id}">${esc(c.name)}${c.price_level === 2 ? ' (L2 Mayorista)' : ''}</option>`
+	).join('');
+	if (!editInvCustomers.some(c => c.id === editInvData.fk_soc)) {
+		socSel.innerHTML = `<option value="${editInvData.fk_soc}">${esc(editInvData.customer_name)}</option>` + socSel.innerHTML;
+	}
+	socSel.value = String(editInvData.fk_soc);
+
+	const paidBan = document.getElementById('ei-paid-banner');
+	if (editInvData.pay_code === 'CREDITO' && editInvData.paid_amount > 0) {
+		paidBan.textContent = `Esta factura a crédito ya tiene abonos registrados por ${cop(editInvData.paid_amount)}. Si la dejas en Crédito, esos abonos se conservan automáticamente.`;
+		paidBan.style.display = 'block';
+	} else {
+		paidBan.style.display = 'none';
+	}
+
+	renderEditInvoiceLines();
+}
+
+function getEditInvPriceLevel() {
+	const socId = parseInt(document.getElementById('ei-soc')?.value, 10) || 0;
+	const found = editInvCustomers.find(c => c.id === socId);
+	return found ? (found.price_level || 1) : 1;
+}
+
+function renderEditInvoiceLines() {
+	const tb = document.getElementById('ei-lines-tbody');
+	if (!editInvLines.length) {
+		tb.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:18px;color:#b91c1c;font-weight:700;">Sin productos. Agrega al menos 1 producto arriba para guardar.</td></tr>';
+		recalcEditInvoiceTotals();
+		return;
+	}
+	tb.innerHTML = editInvLines.map((l, idx) => {
+		const sub = Math.round((Number(l.qty) || 0) * (Number(l.pu_ttc) || 0));
+		const nameCell = l.fk_product > 0
+			? `<div><b>${esc(l.label)}</b></div><div style="font-size:11px;color:#71717a;">Ref: ${esc(l.product_ref || '—')} · IVA ${l.tva_tx}%${l.is_kg ? ' · Pesable (kg)' : ''}</div>`
+			: `<input type="text" value="${esc(l.label)}" style="width:100%;padding:5px 7px;border:1px solid #d4d4d8;border-radius:6px;font-weight:700;" oninput="onEditInvLineChange(${idx}, 'label', this.value)">`;
+		return `
+		<tr>
+			<td>${nameCell}</td>
+			<td class="num">
+				<input type="number" step="any" min="0.001" value="${l.qty}" style="width:92px;padding:6px;text-align:right;font-weight:700;border:1px solid #d4d4d8;border-radius:6px;" oninput="onEditInvLineChange(${idx}, 'qty', this.value)">
+			</td>
+			<td class="num">
+				<input type="number" step="50" min="0" value="${Math.round(Number(l.pu_ttc) || 0)}" style="width:116px;padding:6px;text-align:right;font-weight:700;border:1px solid #d4d4d8;border-radius:6px;" oninput="onEditInvLineChange(${idx}, 'pu_ttc', this.value)">
+			</td>
+			<td class="num" style="font-weight:800;" id="ei-sub-${idx}">${cop(sub)}</td>
+			<td style="text-align:center;">
+				<button type="button" class="btn btn-red btn-sm" onclick="removeEditInvLine(${idx})" title="Quitar línea">&times;</button>
+			</td>
+		</tr>`;
+	}).join('');
+	recalcEditInvoiceTotals();
+}
+
+function onEditInvLineChange(idx, field, val) {
+	const ln = editInvLines[idx];
+	if (!ln) return;
+	if (field === 'label') {
+		ln.label = String(val || '');
+	} else if (field === 'qty') {
+		ln.qty = parseFloat(val) || 0;
+	} else if (field === 'pu_ttc') {
+		ln.pu_ttc = parseFloat(val) || 0;
+	}
+	const subEl = document.getElementById('ei-sub-' + idx);
+	if (subEl) subEl.textContent = cop((Number(ln.qty) || 0) * (Number(ln.pu_ttc) || 0));
+	recalcEditInvoiceTotals();
+}
+
+function removeEditInvLine(idx) {
+	editInvLines.splice(idx, 1);
+	renderEditInvoiceLines();
+}
+
+function addFreeLineToEditInv() {
+	editInvLines.push({
+		id: 0,
+		fk_product: 0,
+		product_ref: '',
+		label: 'Artículo libre',
+		qty: 1,
+		is_kg: 0,
+		tva_tx: 0,
+		pu_ttc: 0,
+		buy_price_ht: 0,
+		fk_unit: 28,
+	});
+	renderEditInvoiceLines();
+}
+
+function recalcEditInvoiceTotals() {
+	let sumHt = 0, sumTva = 0, sumTtc = 0;
+	editInvLines.forEach(l => {
+		const q = Number(l.qty) || 0;
+		const pu = Number(l.pu_ttc) || 0;
+		const iva = Number(l.tva_tx) || 0;
+		const lineTtc = q * pu;
+		const lineHt = iva > 0 ? (lineTtc / (1 + iva / 100)) : lineTtc;
+		sumTtc += lineTtc;
+		sumHt += lineHt;
+		sumTva += (lineTtc - lineHt);
+	});
+	document.getElementById('ei-sum-lines').textContent = String(editInvLines.length);
+	document.getElementById('ei-sum-ht').textContent = cop(sumHt);
+	document.getElementById('ei-sum-tva').textContent = cop(sumTva);
+	document.getElementById('ei-sum-ttc').textContent = cop(sumTtc);
+}
+
+function debounceEditInvSearch() {
+	clearTimeout(editInvSearchTimer);
+	editInvSearchTimer = setTimeout(searchEditInvProducts, 200);
+}
+
+async function onEditInvSearchKey(e) {
+	if (e.key === 'Escape') {
+		document.getElementById('ei-search-results').style.display = 'none';
+		return;
+	}
+	if (e.key === 'Enter') {
+		e.preventDefault();
+		clearTimeout(editInvSearchTimer);
+		await searchEditInvProducts(true);
+	}
+}
+
+async function searchEditInvProducts(autoPickIfSingle) {
+	const q = (document.getElementById('ei-add-q')?.value || '').trim();
+	const box = document.getElementById('ei-search-results');
+	if (!q) { box.style.display = 'none'; editInvSearchItems = []; return; }
+
+	const res = await apiGet({ action: 'search_products', q, page: 1 });
+	const items = (res && res.ok && Array.isArray(res.items)) ? res.items.slice(0, 12) : [];
+	editInvSearchItems = items;
+
+	if (autoPickIfSingle && items.length === 1) {
+		addProductToEditInv(0);
+		return;
+	}
+	if (autoPickIfSingle) {
+		const exact = items.findIndex(p => String(p.barcode) === q || String(p.ref) === q);
+		if (exact >= 0) { addProductToEditInv(exact); return; }
+	}
+	if (!items.length) {
+		box.innerHTML = '<div style="padding:10px 12px;color:#71717a;font-size:12.5px;">No se encontraron productos para "' + esc(q) + '".</div>';
+		box.style.display = 'block';
+		return;
+	}
+	const lvl = getEditInvPriceLevel();
+	box.innerHTML = items.map((p, idx) => {
+		const priceShow = (lvl === 2 && Number(p.mayorista_ttc) > 0) ? p.mayorista_ttc : p.detal_ttc;
+		return `<div style="padding:8px 12px;border-bottom:1px solid #f4f4f5;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:10px;" onmouseover="this.style.background='#f4f4f5'" onmouseout="this.style.background='#fff'" onclick="addProductToEditInv(${idx})">
+			<div><b>${esc(p.label)}</b> <small style="color:#71717a;">[${esc(p.ref)}] ${esc(p.barcode || '')}</small></div>
+			<div style="font-weight:800;white-space:nowrap;">${cop(priceShow)} <small style="color:#71717a;">${lvl === 2 ? 'May' : 'Det'}</small></div>
+		</div>`;
+	}).join('');
+	box.style.display = 'block';
+}
+
+function addProductToEditInv(idx) {
+	const p = editInvSearchItems[idx];
+	if (!p) return;
+	const lvl = getEditInvPriceLevel();
+	const pu = (lvl === 2 && Number(p.mayorista_ttc) > 0) ? Number(p.mayorista_ttc) : Number(p.detal_ttc || 0);
+	const iva = Number(p.iva !== undefined ? p.iva : (p.tva_tx || 0));
+	const costHt = Number(p.cost_ht || 0) > 0 ? Number(p.cost_ht) : (iva > 0 ? (Number(p.cost_ttc || 0) / (1 + iva / 100)) : Number(p.cost_ttc || 0));
+
+	// Si el mismo producto con el mismo precio ya existe en la factura, sumar +1
+	const existing = editInvLines.find(l => l.fk_product === p.id && Math.abs(Number(l.pu_ttc) - pu) < 0.01);
+	if (existing) {
+		existing.qty = Math.round((Number(existing.qty) + 1) * 1000) / 1000;
+	} else {
+		editInvLines.push({
+			id: 0,
+			fk_product: p.id,
+			product_ref: p.ref || '',
+			label: p.label || 'Producto',
+			qty: 1,
+			is_kg: p.is_kg ? 1 : 0,
+			tva_tx: iva,
+			pu_ttc: Math.round(pu),
+			buy_price_ht: Math.round(costHt * 10000) / 10000,
+			fk_unit: Number(p.fk_unit || (p.is_kg ? 2 : 28)),
+		});
+	}
+	document.getElementById('ei-add-q').value = '';
+	document.getElementById('ei-search-results').style.display = 'none';
+	renderEditInvoiceLines();
+	document.getElementById('ei-add-q').focus();
+}
+
+async function saveEditedInvoice(andPrintPos) {
+	const errBox = document.getElementById('ei-error-box');
+	errBox.style.display = 'none';
+	const facid = parseInt(document.getElementById('ei-facid').value, 10) || 0;
+	const validLines = editInvLines.filter(l => (Number(l.qty) || 0) > 0 && (Number(l.pu_ttc) || 0) >= 0);
+	if (!validLines.length) {
+		errBox.textContent = 'Debe quedar al menos 1 producto con cantidad mayor a 0.';
+		errBox.style.display = 'block';
+		return;
+	}
+
+	const btnSave = document.getElementById('ei-save-btn');
+	const btnPrint = document.getElementById('ei-save-print-btn');
+	btnSave.disabled = true;
+	btnPrint.disabled = true;
+	btnSave.textContent = 'Guardando...';
+
+	const res = await erpPost({
+		action: 'update_invoice',
+		facid,
+		date: document.getElementById('ei-date').value,
+		fk_soc: document.getElementById('ei-soc').value,
+		pay_mode: document.getElementById('ei-pay').value,
+		note_private: document.getElementById('ei-note').value.trim(),
+		lines: JSON.stringify(validLines),
+	});
+
+	btnSave.disabled = false;
+	btnPrint.disabled = false;
+	btnSave.textContent = 'Guardar Cambios';
+
+	if (!res || !res.ok) {
+		errBox.textContent = (res && res.error) ? res.error : 'No se pudo actualizar la factura.';
+		errBox.style.display = 'block';
+		return;
+	}
+
+	closeModals();
+	showToast('✅ ' + res.message, 'ok');
+
+	// Refrescar vistas abiertas automáticamente
+	if (typeof loadInvoicesList === 'function') loadInvoicesList(invPage || 1);
+	if (typeof loadReceivables === 'function') loadReceivables();
+	if (typeof loadDailySummary === 'function' && document.getElementById('tab-closure')?.classList.contains('active')) loadDailySummary();
+	if (typeof loadLedgerMonth === 'function' && document.getElementById('tab-ledger')?.classList.contains('active')) loadLedgerMonth();
+
+	if (andPrintPos && typeof printInvoiceDirectPos === 'function') {
+		printInvoiceDirectPos(res.id, res.ref);
+	}
 }

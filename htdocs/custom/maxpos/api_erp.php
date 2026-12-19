@@ -1117,4 +1117,377 @@ if ($action === 'annul_invoice') {
 	]);
 }
 
+/* ==================== 9. OBTENER DETALLE DE FACTURA PARA EDITAR ==================== */
+if ($action === 'get_invoice') {
+	if (!$user->admin && !$user->hasRight('facture', 'creer') && !$user->hasRight('produit', 'creer')) {
+		erp_json(['ok' => false, 'error' => 'Solo administradores pueden editar facturas.'], 403);
+	}
+	$facid = GETPOSTINT('facid');
+	$inv = new Facture($db);
+	if ($facid <= 0 || $inv->fetch($facid) <= 0 || (int) $inv->entity !== $entity) {
+		erp_json(['ok' => false, 'error' => 'Factura no encontrada.']);
+	}
+	if ((int) $inv->type === Facture::TYPE_CREDIT_NOTE) {
+		erp_json(['ok' => false, 'error' => 'No se puede editar una Nota Crédito.']);
+	}
+	if ((int) $inv->statut === 0) {
+		erp_json(['ok' => false, 'error' => 'Esta factura es un borrador activo en Caja. Edítala directamente en Caja TPV.']);
+	}
+	$rAnn = $db->query("SELECT rowid, ref FROM ".MAIN_DB_PREFIX."facture WHERE entity=".$entity." AND fk_facture_source=".$facid." AND type=2 AND fk_statut>=1 LIMIT 1");
+	if ($rAnn && ($oa = $db->fetch_object($rAnn))) {
+		erp_json(['ok' => false, 'error' => "Esta factura ya fue anulada ({$oa->ref}) y no se puede editar."]);
+	}
+
+	$inv->fetch_lines();
+
+	// Cliente actual y nivel de precio
+	$custName = 'Consumidor Final';
+	$custLevel = 1;
+	$rSoc = $db->query("SELECT nom, COALESCE(price_level, 1) AS pl FROM ".MAIN_DB_PREFIX."societe WHERE rowid=".(int) $inv->socid." LIMIT 1");
+	if ($rSoc && ($os = $db->fetch_object($rSoc))) {
+		$custName = (string) $os->nom;
+		$custLevel = (int) $os->pl;
+	}
+
+	// Medio de pago actual y monto abonado
+	$payCode = ((int) $inv->paye === 0) ? 'CREDITO' : 'LIQ';
+	$paidAmount = 0.0;
+	$rPay = $db->query("SELECT cp.code, COALESCE(SUM(pf.amount),0) AS amt
+		FROM ".MAIN_DB_PREFIX."paiement_facture pf
+		JOIN ".MAIN_DB_PREFIX."paiement p ON p.rowid=pf.fk_paiement
+		LEFT JOIN ".MAIN_DB_PREFIX."c_paiement cp ON cp.id=p.fk_paiement
+		WHERE pf.fk_facture=".$facid."
+		GROUP BY cp.code ORDER BY amt DESC");
+	$firstCode = '';
+	while ($rPay && ($op = $db->fetch_object($rPay))) {
+		$paidAmount += (float) $op->amt;
+		if ($firstCode === '' && !empty($op->code)) $firstCode = (string) $op->code;
+	}
+	if ((int) $inv->paye === 1 && $firstCode !== '') {
+		$payCode = $firstCode;
+	}
+
+	$linesOut = [];
+	foreach ($inv->lines as $ln) {
+		$qty = (float) $ln->qty;
+		$puTtc = (abs($qty) > 0.0001) ? round((float) $ln->total_ttc / $qty, 2) : round((float) $ln->subprice * (1 + (float) $ln->tva_tx / 100.0), 2);
+		$pRef = '';
+		$pLabel = (string) ($ln->product_label ?: $ln->label ?: $ln->desc);
+		$isKg = 0;
+		if ((int) $ln->fk_product > 0) {
+			$rPr = $db->query("SELECT ref, label, fk_unit FROM ".MAIN_DB_PREFIX."product WHERE rowid=".(int) $ln->fk_product." LIMIT 1");
+			if ($rPr && ($opr = $db->fetch_object($rPr))) {
+				$pRef = (string) $opr->ref;
+				if ($pLabel === '') $pLabel = (string) $opr->label;
+				$isKg = ((int) $opr->fk_unit === 2) ? 1 : 0;
+			}
+		}
+		$linesOut[] = [
+			'id' => (int) $ln->id,
+			'fk_product' => (int) $ln->fk_product,
+			'product_ref' => $pRef,
+			'label' => $pLabel,
+			'qty' => round($qty, 4),
+			'is_kg' => $isKg,
+			'tva_tx' => round((float) $ln->tva_tx, 2),
+			'pu_ttc' => $puTtc,
+			'total_ttc' => round((float) $ln->total_ttc, 2),
+			'buy_price_ht' => round((float) $ln->pa_ht, 4),
+			'fk_unit' => (int) $ln->fk_unit,
+		];
+	}
+
+	// Lista de clientes disponibles
+	$customers = [];
+	$rCust = $db->query("SELECT rowid, nom, COALESCE(price_level, 1) AS pl FROM ".MAIN_DB_PREFIX."societe WHERE entity=".$entity." AND client IN (1,3) AND status=1 ORDER BY CASE WHEN rowid IN (2, 59) THEN 0 ELSE 1 END, nom ASC LIMIT 300");
+	while ($rCust && ($oc = $db->fetch_object($rCust))) {
+		$customers[] = ['id' => (int) $oc->rowid, 'name' => (string) $oc->nom, 'price_level' => (int) $oc->pl];
+	}
+
+	erp_json([
+		'ok' => true,
+		'invoice' => [
+			'id' => (int) $inv->id,
+			'ref' => (string) $inv->ref,
+			'date' => dol_print_date($inv->date, '%Y-%m-%d'),
+			'fk_soc' => (int) $inv->socid,
+			'customer_name' => $custName,
+			'price_level' => $custLevel,
+			'pay_code' => $payCode,
+			'is_paid' => ((int) $inv->paye === 1) ? 1 : 0,
+			'paid_amount' => round($paidAmount, 2),
+			'total_ht' => round((float) $inv->total_ht, 2),
+			'total_tva' => round((float) $inv->total_tva, 2),
+			'total_ttc' => round((float) $inv->total_ttc, 2),
+			'note_private' => (string) ($inv->note_private ?? ''),
+		],
+		'lines' => $linesOut,
+		'customers' => $customers,
+	]);
+}
+
+/* ==================== 10. GUARDAR EDICIÓN DE FACTURA (STOCK + PAGOS + TOTALES ATÓMICO) ==================== */
+if ($action === 'update_invoice') {
+	if (!$user->admin && !$user->hasRight('facture', 'creer') && !$user->hasRight('produit', 'creer')) {
+		erp_json(['ok' => false, 'error' => 'Solo administradores pueden editar facturas.'], 403);
+	}
+	$facid = GETPOSTINT('facid');
+	$dateStr = erp_valid_date(GETPOST('date', 'alpha'));
+	$newSocId = GETPOSTINT('fk_soc');
+	$payMode = strtoupper(trim((string) GETPOST('pay_mode', 'aZ09')));
+	if (!in_array($payMode, ['LIQ', 'CB', 'VIR', 'CREDITO'], true)) $payMode = 'LIQ';
+	$notePriv = erp_clean(GETPOST('note_private', 'restricthtml'));
+	$linesRaw = json_decode((string) ($_POST['lines'] ?? '[]'), true);
+
+	if ($facid <= 0) erp_json(['ok' => false, 'error' => 'Factura inválida.']);
+	if (!is_array($linesRaw) || count($linesRaw) === 0) {
+		erp_json(['ok' => false, 'error' => 'La factura debe tener al menos 1 producto. Si deseas cancelarla completa, usa el botón Anular.']);
+	}
+
+	$inv = new Facture($db);
+	if ($inv->fetch($facid) <= 0 || (int) $inv->entity !== $entity) {
+		erp_json(['ok' => false, 'error' => 'Factura no encontrada.']);
+	}
+	if ((int) $inv->type === Facture::TYPE_CREDIT_NOTE || (int) $inv->statut === 0 || (int) $inv->statut === 3) {
+		erp_json(['ok' => false, 'error' => 'Esta factura no es editable en su estado actual.']);
+	}
+	$rAnn = $db->query("SELECT ref FROM ".MAIN_DB_PREFIX."facture WHERE entity=".$entity." AND fk_facture_source=".$facid." AND type=2 AND fk_statut>=1 LIMIT 1");
+	if ($rAnn && ($oa = $db->fetch_object($rAnn))) {
+		erp_json(['ok' => false, 'error' => "Factura anulada con Nota Crédito {$oa->ref}. No se puede editar."]);
+	}
+
+	$inv->fetch_lines();
+	$origRef = (string) $inv->ref;
+	$origWasPaid = ((int) $inv->paye === 1);
+	$origTotalTtc = (float) $inv->total_ttc;
+	if ($newSocId <= 0) $newSocId = (int) $inv->socid;
+
+	// Validar y normalizar nuevas líneas
+	$cleanLines = [];
+	$newStockMap = [];
+	foreach ($linesRaw as $lr) {
+		$qty = round((float) ($lr['qty'] ?? 0), 4);
+		$puTtc = round((float) ($lr['pu_ttc'] ?? 0), 2);
+		$fkProd = (int) ($lr['fk_product'] ?? 0);
+		$lbl = erp_clean((string) ($lr['label'] ?? ''));
+		$tva = round((float) ($lr['tva_tx'] ?? 0), 2);
+		$buyHt = round((float) ($lr['buy_price_ht'] ?? 0), 4);
+		$fkUnit = (int) ($lr['fk_unit'] ?? 0);
+		if ($qty <= 0 || $puTtc < 0) continue;
+
+		if ($fkProd > 0) {
+			$rP = $db->query("SELECT label, tva_tx, cost_price, pmp, fk_unit FROM ".MAIN_DB_PREFIX."product WHERE rowid=".$fkProd." LIMIT 1");
+			if ($rP && ($op = $db->fetch_object($rP))) {
+				if ($lbl === '') $lbl = (string) $op->label;
+				if (!isset($lr['tva_tx'])) $tva = (float) $op->tva_tx;
+				if ($buyHt <= 0) $buyHt = (float) ($op->cost_price > 0 ? $op->cost_price : $op->pmp);
+				if ($fkUnit <= 0) $fkUnit = (int) $op->fk_unit;
+			}
+			$newStockMap[$fkProd] = ($newStockMap[$fkProd] ?? 0.0) + $qty;
+		}
+		if ($lbl === '') $lbl = 'Producto';
+		$cleanLines[] = [
+			'fk_product' => $fkProd,
+			'label' => $lbl,
+			'qty' => $qty,
+			'pu_ttc' => $puTtc,
+			'tva_tx' => $tva,
+			'buy_price_ht' => $buyHt,
+			'fk_unit' => $fkUnit,
+		];
+	}
+	if (count($cleanLines) === 0) {
+		erp_json(['ok' => false, 'error' => 'Debe quedar al menos 1 producto con cantidad mayor a 0.']);
+	}
+
+	// Snapshot de cantidades anteriores por producto para ajustar stock por diferencia exacta
+	$oldStockMap = [];
+	foreach ($inv->lines as $ol) {
+		if ((int) $ol->fk_product > 0) {
+			$oldStockMap[(int) $ol->fk_product] = ($oldStockMap[(int) $ol->fk_product] ?? 0.0) + (float) $ol->qty;
+		}
+	}
+
+	// Leer pagos actuales de esta factura
+	$existingPayments = [];
+	$existingPaidSum = 0.0;
+	$rExP = $db->query("SELECT pf.fk_paiement, pf.amount,
+		(SELECT COUNT(*) FROM ".MAIN_DB_PREFIX."paiement_facture pf2 WHERE pf2.fk_paiement=pf.fk_paiement) AS shared_cnt,
+		p.fk_bank
+		FROM ".MAIN_DB_PREFIX."paiement_facture pf
+		JOIN ".MAIN_DB_PREFIX."paiement p ON p.rowid=pf.fk_paiement
+		WHERE pf.fk_facture=".$facid);
+	while ($rExP && ($op = $db->fetch_object($rExP))) {
+		$existingPayments[] = [
+			'pid' => (int) $op->fk_paiement,
+			'amount' => (float) $op->amount,
+			'shared_cnt' => (int) $op->shared_cnt,
+			'fk_bank' => (int) $op->fk_bank,
+		];
+		$existingPaidSum += (float) $op->amount;
+	}
+
+	$db->begin();
+
+	// 1. Abrir temporalmente en borrador dentro de la transacción (conservando ref TC1-...)
+	if (!$db->query("UPDATE ".MAIN_DB_PREFIX."facture SET fk_statut=0, paye=0, fk_soc=".$newSocId.", datef='".$db->escape($dateStr)."', note_private='".$db->escape($notePriv)."' WHERE rowid=".$facid)) {
+		$db->rollback();
+		erp_json(['ok' => false, 'error' => 'Error preparando factura para edición: '.$db->lasterror()]);
+	}
+
+	// 2. Reemplazar líneas con Facture::addline para recalcular HT, IVA y TTC exactos de Dolibarr
+	if (!$db->query("DELETE FROM ".MAIN_DB_PREFIX."facturedet WHERE fk_facture=".$facid)) {
+		$db->rollback();
+		erp_json(['ok' => false, 'error' => 'Error limpiando líneas anteriores: '.$db->lasterror()]);
+	}
+
+	$invEdit = new Facture($db);
+	$invEdit->fetch($facid);
+	foreach ($cleanLines as $cl) {
+		$puHt = round($cl['pu_ttc'] / (1.0 + ($cl['tva_tx'] / 100.0)), 6);
+		$resAdd = $invEdit->addline(
+			$cl['fk_product'] > 0 ? '' : $cl['label'],
+			$puHt,
+			$cl['qty'],
+			$cl['tva_tx'],
+			0,
+			0,
+			$cl['fk_product'],
+			0,
+			'',
+			'',
+			0,
+			0,
+			'',
+			'TTC',
+			$cl['pu_ttc'],
+			0,
+			-1,
+			0,
+			'',
+			0,
+			0,
+			null,
+			$cl['buy_price_ht'],
+			$cl['fk_product'] > 0 ? '' : $cl['label'],
+			[],
+			100,
+			'',
+			$cl['fk_unit'] > 0 ? $cl['fk_unit'] : null
+		);
+		if ($resAdd < 0) {
+			$db->rollback();
+			erp_json(['ok' => false, 'error' => 'Error guardando línea ('.$cl['label'].'): '.$invEdit->error.' '.implode('; ', $invEdit->errors)]);
+		}
+	}
+	$invEdit->update_price(1);
+	$invEdit->fetch($facid);
+	$newTotalTtc = round((float) $invEdit->total_ttc, 2);
+
+	// Helper para borrar pagos exclusivos de esta factura (limpiando también llx_bank)
+	$deleteExclusivePayments = function() use ($db, $existingPayments, $facid) {
+		foreach ($existingPayments as $ep) {
+			if ($ep['shared_cnt'] === 1) {
+				$db->query("DELETE FROM ".MAIN_DB_PREFIX."paiement_facture WHERE fk_paiement=".$ep['pid']." AND fk_facture=".$facid);
+				$db->query("DELETE FROM ".MAIN_DB_PREFIX."paiement WHERE rowid=".$ep['pid']);
+				if ($ep['fk_bank'] > 0) {
+					$db->query("DELETE FROM ".MAIN_DB_PREFIX."bank_url WHERE fk_bank=".$ep['fk_bank']);
+					$db->query("DELETE FROM ".MAIN_DB_PREFIX."bank WHERE rowid=".$ep['fk_bank']);
+				}
+			}
+		}
+	};
+
+	// 3. Reconciliar estado y pagos según medio de pago elegido
+	$finalStatut = 1;
+	$finalPaye = 0;
+	$finalPayCode = $payMode;
+	$payDateTs = strtotime($dateStr.' '.($dateStr === date('Y-m-d') ? date('H:i:s') : '12:00:00'));
+
+	if ($payMode === 'CREDITO') {
+		if ($origWasPaid) {
+			// Cambió de Contado a Crédito/Fiado: quitar el pago completo anterior
+			$deleteExclusivePayments();
+			$finalStatut = 1;
+			$finalPaye = 0;
+		} else {
+			// Ya era Crédito: conservar abonos parciales que ya haya hecho el cliente
+			if ($existingPaidSum >= ($newTotalTtc - 0.01) && $newTotalTtc > 0) {
+				$finalStatut = 2;
+				$finalPaye = 1;
+			} else {
+				$finalStatut = 1;
+				$finalPaye = 0;
+			}
+		}
+	} else {
+		// Contado: Efectivo (LIQ), Bold (CB) o Nequi (VIR)
+		$deleteExclusivePayments();
+		$db->query("UPDATE ".MAIN_DB_PREFIX."facture SET fk_statut=1, paye=0 WHERE rowid=".$facid);
+
+		$rPm = $db->query("SELECT id FROM ".MAIN_DB_PREFIX."c_paiement WHERE code='".$db->escape($payMode)."' AND active=1 LIMIT 1");
+		$pmId = ($rPm && ($opm = $db->fetch_object($rPm))) ? (int) $opm->id : 4;
+		$bankId = ($payMode === 'LIQ')
+			? getDolGlobalInt('CASHDESK_ID_BANKACCOUNT_CASH1', 2)
+			: getDolGlobalInt('CASHDESK_ID_BANKACCOUNT_CB1', 3);
+
+		if ($newTotalTtc > 0.01) {
+			$pay = new Paiement($db);
+			$pay->datepaye = $payDateTs;
+			$pay->amounts = [$facid => $newTotalTtc];
+			$pay->paiementid = $pmId;
+			$pay->num_payment = 'Edicion '.$origRef;
+			$pay->note_private = 'Pago actualizado al editar factura '.$origRef;
+			$newPid = $pay->create($user, 1);
+			if ($newPid <= 0) {
+				$db->rollback();
+				erp_json(['ok' => false, 'error' => 'Error registrando pago actualizado: '.$pay->error]);
+			}
+			$pay->addPaymentToBank($user, 'payment', '(CustomerInvoicePayment)', $bankId, '', '');
+		}
+		$finalStatut = 2;
+		$finalPaye = 1;
+	}
+
+	// Asegurar ref, estado y modo de pago final exacto
+	$rModeId = $db->query("SELECT id FROM ".MAIN_DB_PREFIX."c_paiement WHERE code='".$db->escape($payMode === 'CREDITO' ? 'LIQ' : $payMode)."' AND active=1 LIMIT 1");
+	$modeRegId = ($rModeId && ($omr = $db->fetch_object($rModeId))) ? (int) $omr->id : 4;
+	$db->query("UPDATE ".MAIN_DB_PREFIX."facture SET ref='".$db->escape($origRef)."', fk_statut=".$finalStatut.", paye=".$finalPaye.", fk_mode_reglement=".$modeRegId." WHERE rowid=".$facid);
+
+	// 4. Ajustar inventario (Kardex) exactamente por la diferencia (newQty - oldQty)
+	$allProdIds = array_unique(array_merge(array_keys($oldStockMap), array_keys($newStockMap)));
+	$stockChanges = 0;
+	foreach ($allProdIds as $pid) {
+		$oldQ = (float) ($oldStockMap[$pid] ?? 0.0);
+		$newQ = (float) ($newStockMap[$pid] ?? 0.0);
+		$delta = round($newQ - $oldQ, 4);
+		if (abs($delta) < 0.0001) continue;
+		$pr = new Product($db);
+		if ($pr->fetch($pid) > 0) {
+			$costHt = (float) ($pr->cost_price > 0 ? $pr->cost_price : $pr->pmp);
+			if ($delta > 0) {
+				// Se vendió más: descontar diferencia
+				$pr->correct_stock($user, $warehouseId, $delta, 1, 'Edición Factura '.$origRef.' (+'.$delta.')', $costHt);
+			} else {
+				// Se redujo o quitó línea: devolver diferencia a Bodega Principal
+				$pr->correct_stock($user, $warehouseId, abs($delta), 0, 'Edición Factura '.$origRef.' (-'.abs($delta).')', $costHt);
+			}
+			$stockChanges++;
+		}
+	}
+
+	$db->commit();
+	erp_json([
+		'ok' => true,
+		'id' => $facid,
+		'ref' => $origRef,
+		'total_ht' => round((float) $invEdit->total_ht, 2),
+		'total_tva' => round((float) $invEdit->total_tva, 2),
+		'total_ttc' => $newTotalTtc,
+		'pay_code' => $finalPayCode,
+		'stock_changes' => $stockChanges,
+		'message' => "Factura {$origRef} actualizada correctamente (Nuevo total: $ ".number_format(round($newTotalTtc), 0, ',', '.')."). Inventario ajustado en {$stockChanges} producto(s).",
+	]);
+}
+
 erp_json(['ok' => false, 'error' => 'Acción desconocida: '.$action]);

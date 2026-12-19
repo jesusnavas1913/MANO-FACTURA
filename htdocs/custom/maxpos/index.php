@@ -2552,6 +2552,88 @@ td.xl-bal.xl-neg { color: #b91c1c; }
 	</div>
 </div>
 
+<!-- ==================== MODAL EDITAR FACTURA GUARDADA ==================== -->
+<div id="edit-inv-modal" class="modal-bg">
+	<div class="modal-box" style="max-width:860px;">
+		<div class="modal-head">
+			<span id="ei-title">Editar Factura</span>
+			<button type="button" class="modal-close" onclick="closeModals()">&times;</button>
+		</div>
+		<div class="modal-body" style="max-height:76vh;overflow-y:auto;">
+			<input type="hidden" id="ei-facid" value="0">
+			<div id="ei-error-box" class="pm-err"></div>
+			<div id="ei-paid-banner" style="display:none;margin-bottom:10px;padding:8px 12px;border-radius:8px;background:#fffbeb;border:1px solid #fde68a;color:#92400e;font-size:12.5px;font-weight:600;"></div>
+
+			<div style="display:grid;grid-template-columns:150px 1fr 200px;gap:10px;margin-bottom:12px;">
+				<div class="field" style="margin:0;">
+					<label>Fecha</label>
+					<input type="date" id="ei-date">
+				</div>
+				<div class="field" style="margin:0;">
+					<label>Cliente</label>
+					<select id="ei-soc"></select>
+				</div>
+				<div class="field" style="margin:0;">
+					<label>Medio de Pago / Estado</label>
+					<select id="ei-pay">
+						<option value="LIQ">Efectivo (Contado)</option>
+						<option value="CB">Bold / Tarjeta</option>
+						<option value="VIR">Nequi / Transferencia</option>
+						<option value="CREDITO">Crédito / Fiado</option>
+					</select>
+				</div>
+			</div>
+
+			<div style="position:relative;margin-bottom:10px;">
+				<div style="display:flex;gap:8px;">
+					<input type="text" id="ei-add-q" style="flex:1;padding:9px 12px;border:1.5px solid #111111;border-radius:8px;font-size:13.5px;" placeholder="Agregar producto: escanea código de barras o escribe nombre y presiona Enter..." oninput="debounceEditInvSearch()" onkeydown="onEditInvSearchKey(event)">
+					<button type="button" class="btn btn-light btn-sm" onclick="addFreeLineToEditInv()" title="Agregar un renglón libre sin código">+ Línea libre</button>
+				</div>
+				<div id="ei-search-results" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:50;background:#ffffff;border:1px solid #111111;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,0.14);max-height:220px;overflow-y:auto;margin-top:3px;"></div>
+			</div>
+
+			<div class="table-wrap" style="border:1px solid #e4e4e7;border-radius:8px;">
+				<table>
+					<thead>
+						<tr>
+							<th>Producto</th>
+							<th class="num" style="width:105px;">Cant. / Peso</th>
+							<th class="num" style="width:130px;">P. Unit. (c/IVA)</th>
+							<th class="num" style="width:115px;">Subtotal</th>
+							<th style="width:52px;text-align:center;">Quitar</th>
+						</tr>
+					</thead>
+					<tbody id="ei-lines-tbody"></tbody>
+				</table>
+			</div>
+
+			<div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:10px 14px;background:#f4f4f5;border:1px solid #e4e4e7;border-radius:8px;">
+				<div style="font-size:12.5px;color:#52525b;">
+					Líneas: <b id="ei-sum-lines" style="color:#111111;">0</b> ·
+					Base: <b id="ei-sum-ht" style="color:#111111;">$ 0</b> ·
+					IVA: <b id="ei-sum-tva" style="color:#111111;">$ 0</b>
+				</div>
+				<div style="font-size:18px;font-weight:900;color:#111111;">
+					TOTAL: <span id="ei-sum-ttc">$ 0</span>
+				</div>
+			</div>
+
+			<div class="field" style="margin-top:10px;margin-bottom:0;">
+				<label>Nota / motivo de edición (opcional)</label>
+				<input type="text" id="ei-note" placeholder="Ej. Se corrigió cantidad o se agregó producto...">
+			</div>
+		</div>
+		<div class="modal-foot" style="justify-content:space-between;flex-wrap:wrap;gap:8px;">
+			<span style="font-size:11.5px;color:#71717a;">Ajusta inventario (Kardex), pagos y totales automáticamente.</span>
+			<div style="display:flex;gap:8px;">
+				<button type="button" class="btn btn-light" onclick="closeModals()">Cancelar</button>
+				<button type="button" class="btn btn-light" id="ei-save-btn" onclick="saveEditedInvoice(false)">Guardar Cambios</button>
+				<button type="button" class="btn btn-primary" id="ei-save-print-btn" onclick="saveEditedInvoice(true)">Guardar e Imprimir POS-80C</button>
+			</div>
+		</div>
+	</div>
+</div>
+
 <div id="toast"></div>
 
 <script>
@@ -3363,7 +3445,7 @@ async function loadDailySummary() {
 				<button type="button" class="btn btn-primary btn-sm" onclick="printInvoiceDirectPos(${i.id}, '${esc(i.ref)}')" title="Imprimir directo en POS-80C">POS-80C</button>
 				<a class="btn btn-light btn-sm" href="${DOL_ROOT}/takepos/receipt.php?facid=${i.id}&forcenoautoopen=1" target="_blank" title="Ver tirilla 80mm">Tirilla</a>
 				<a class="btn btn-light btn-sm" href="invoice_print.php?facid=${i.id}" target="_blank" title="Factura tamaño carta / PDF">Carta</a>
-				${(i.type !== 2 && !i.is_annulled) ? `<button type="button" class="btn btn-red btn-sm" onclick="annulInvoicePrompt(${i.id}, '${esc(i.ref)}')" title="Devolver / Anular factura">Anular</button>` : ''}
+				${(i.type !== 2 && !i.is_annulled) ? `<button type="button" class="btn btn-light btn-sm" onclick="openEditInvoiceModal(${i.id})" title="Editar productos, cantidades, precios, cliente o pago">Editar</button><button type="button" class="btn btn-red btn-sm" onclick="annulInvoicePrompt(${i.id}, '${esc(i.ref)}')" title="Devolver / Anular factura">Anular</button>` : ''}
 			</td>
 		</tr>
 	`).join('') : '<tr><td colspan="9" style="text-align:center;color:#64748b;">Sin facturas emitidas en esta fecha.</td></tr>';
@@ -3761,7 +3843,7 @@ async function loadInvoicesList(page) {
 				<button type="button" class="btn btn-primary btn-sm" onclick="printInvoiceDirectPos(${i.id}, '${esc(i.ref)}')" title="Imprimir directo en POS-80C">POS-80C</button>
 				<a class="btn btn-light btn-sm" href="${DOL_ROOT}/takepos/receipt.php?facid=${i.id}&forcenoautoopen=1" target="_blank">Tirilla</a>
 				<a class="btn btn-light btn-sm" href="invoice_print.php?facid=${i.id}" target="_blank">Carta</a>
-				${(i.type !== 2 && !i.is_annulled) ? `<button type="button" class="btn btn-red btn-sm" onclick="annulInvoicePrompt(${i.id}, '${esc(i.ref)}')">Anular</button>` : ''}
+				${(i.type !== 2 && !i.is_annulled) ? `<button type="button" class="btn btn-light btn-sm" onclick="openEditInvoiceModal(${i.id})" title="Editar productos, cantidades, precios, cliente o pago">Editar</button><button type="button" class="btn btn-red btn-sm" onclick="annulInvoicePrompt(${i.id}, '${esc(i.ref)}')">Anular</button>` : ''}
 			</td>
 		</tr>
 	`).join('') : '<tr><td colspan="8" style="text-align:center;color:#64748b;padding:24px;">Sin facturas guardadas para este filtro (día / mes / año).</td></tr>';
@@ -4049,7 +4131,7 @@ window.addEventListener('keydown', e => {
 	}
 })();
 </script>
-<script src="erp_modules.js?v=7"></script>
+<script src="erp_modules.js?v=8"></script>
 <script src="ledger_module.js?v=9"></script>
 </body>
 </html>
