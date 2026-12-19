@@ -2122,10 +2122,12 @@ td.xl-bal.xl-neg { color: #b91c1c; }
 					<div id="bot-last-err" style="display:none;margin-bottom:10px;padding:8px 10px;border-radius:7px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;font-size:12px;font-weight:600;"></div>
 
 					<div id="bot-qr-wrap" style="display:none;flex-direction:column;align-items:center;padding:14px;background:#fafafa;border:1.5px dashed #111111;border-radius:10px;margin-bottom:10px;">
+						<div id="bot-qr-loading" style="display:none;padding:24px 10px;font-size:13px;font-weight:700;color:#27272a;text-align:center;">Generando código QR...</div>
 						<img id="bot-qr-img" src="" alt="Código QR WhatsApp" style="width:240px;height:240px;border-radius:8px;background:#ffffff;padding:6px;border:1px solid #e4e4e7;">
 						<div style="font-size:12.5px;color:#27272a;text-align:center;margin-top:8px;">
 							En tu celular abre <b>WhatsApp (normal o Business) → ⋮ Dispositivos vinculados → Vincular un dispositivo</b> y escanea este QR.
 						</div>
+						<a href="http://127.0.0.1:3850/qr" target="_blank" style="margin-top:8px;font-size:12px;font-weight:700;color:#111111;text-decoration:underline;">Abrir QR en pantalla grande ↗</a>
 					</div>
 
 					<div style="font-size:12px;color:#52525b;line-height:1.55;background:#f4f4f5;padding:10px 12px;border-radius:8px;">
@@ -4324,7 +4326,12 @@ window.addEventListener('keydown', e => {
 	if (e.key === 'Escape') closeModals();
 });
 
-// Init (soporta ?tab=closure, ?tab=invoices, ?tab=monthly, ?tab=security, etc.)
+</script>
+<script src="erp_modules.js?v=10"></script>
+<script src="ledger_module.js?v=9"></script>
+<script src="bot_module.js?v=4"></script>
+<script>
+// Init (después de cargar TODOS los módulos para que ?tab=bot, ?tab=ledger, etc. inicialicen al instante)
 (async function init() {
 	await loadMeta();
 	const params = new URLSearchParams(window.location.search);
@@ -4359,8 +4366,5 @@ window.addEventListener('keydown', e => {
 	}
 })();
 </script>
-<script src="erp_modules.js?v=10"></script>
-<script src="ledger_module.js?v=9"></script>
-<script src="bot_module.js?v=3"></script>
 </body>
 </html>

@@ -122,7 +122,7 @@ function startBotPolling() {
 			return;
 		}
 		refreshBotStatus(false);
-	}, 3000);
+	}, 1800);
 }
 
 async function refreshBotStatus(populateForm) {
@@ -180,18 +180,28 @@ async function refreshBotStatus(populateForm) {
 		}
 	}
 
-	// Connect / Disconnect buttons
+	// Connect / Disconnect buttons (NUNCA ocultar el botón de QR mientras no esté conectado)
 	const btnConn = document.getElementById('bot-btn-connect');
 	const btnDisc = document.getElementById('bot-btn-disconnect');
 	const btnLog = document.getElementById('bot-btn-logout');
-	if (btnConn) btnConn.style.display = (res.wa_status === 'disconnected') ? 'inline-flex' : 'none';
+	if (btnConn) {
+		btnConn.style.display = (res.wa_status === 'connected') ? 'none' : 'inline-flex';
+		btnConn.textContent = (res.wa_status === 'qr' || res.wa_status === 'connecting') ? 'Nuevo QR WhatsApp' : 'Mostrar QR WhatsApp';
+	}
 	if (btnDisc) btnDisc.style.display = (res.wa_status !== 'disconnected') ? 'inline-flex' : 'none';
 	if (btnLog) btnLog.style.display = (res.wa_status === 'connected') ? 'inline-flex' : 'none';
 
-	// QR image
+	// QR image / loading state
+	const qrLoading = document.getElementById('bot-qr-loading');
 	if (qrWrap && qrImg) {
 		if (res.wa_status === 'qr' && res.qr_data_url) {
 			qrImg.src = res.qr_data_url;
+			qrImg.style.display = 'block';
+			if (qrLoading) qrLoading.style.display = 'none';
+			qrWrap.style.display = 'flex';
+		} else if (res.wa_status === 'connecting') {
+			qrImg.style.display = 'none';
+			if (qrLoading) { qrLoading.style.display = 'block'; qrLoading.textContent = 'Generando código QR con WhatsApp... espera 3 segundos...'; }
 			qrWrap.style.display = 'flex';
 		} else {
 			qrWrap.style.display = 'none';
@@ -324,10 +334,21 @@ async function botStartService() {
 }
 
 async function botConnectWA() {
-	const res = await botPost('connect', {});
+	const qrWrap = document.getElementById('bot-qr-wrap');
+	const qrImg = document.getElementById('bot-qr-img');
+	const qrLoading = document.getElementById('bot-qr-loading');
+	const forceNew = Boolean(botLastStatus && (botLastStatus.wa_status === 'qr' || botLastStatus.wa_status === 'connecting'));
+	if (qrWrap) {
+		qrWrap.style.display = 'flex';
+		if (qrImg) qrImg.style.display = 'none';
+		if (qrLoading) { qrLoading.style.display = 'block'; qrLoading.textContent = 'Generando código QR con WhatsApp... espera 3 segundos...'; }
+	}
+	startBotPolling();
+	const res = await botPost('connect', { force: forceNew });
 	if (!res || !res.ok) { showToast((res && res.error) || 'Error conectando WhatsApp', 'err'); return; }
-	showToast('Generando código QR... espera 2 segundos.', 'ok');
-	setTimeout(() => refreshBotStatus(false), 1800);
+	showToast('Generando código QR... aparecerá en 3 segundos.', 'ok');
+	setTimeout(() => refreshBotStatus(false), 1500);
+	setTimeout(() => refreshBotStatus(false), 3500);
 }
 
 async function botDisconnectWA(logout) {
@@ -428,3 +449,11 @@ async function botResetSim() {
 		log.innerHTML = '<div style="align-self:flex-start;background:#f4f4f5;color:#52525b;padding:8px 12px;border-radius:10px;font-size:12.5px;">Chat de prueba reiniciado. Escribe como un cliente (ej: <i>"Hola, a cómo el arroz Pinillar y cotízame 3 arroz Pinillar, 3 libras de papa y 2 de azúcar"</i>).</div>';
 	}
 }
+
+// Auto-cargar si la pestaña Bot ya está activa al terminar de cargar el script (?tab=bot)
+(function autoInitBotTab() {
+	const tab = document.getElementById('tab-bot');
+	if (tab && tab.classList.contains('active')) {
+		loadBotTab();
+	}
+})();

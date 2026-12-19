@@ -463,6 +463,43 @@ const server = http.createServer(async (req, res) => {
     const pathname = urlObj.pathname;
 
     try {
+        if (req.method === 'GET' && (pathname === '/qr' || pathname === '/qr.html')) {
+            if (waStatus === 'disconnected') connectWhatsApp();
+            const html = `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vincular WhatsApp — Max Ahorro</title>
+<style>body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#fafafa;color:#111;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:16px}.card{background:#fff;border:1px solid #e4e4e7;border-radius:14px;padding:24px;max-width:420px;width:100%;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.06)}h2{margin:0 0 8px;font-size:20px}.sub{color:#52525b;font-size:13.5px;margin-bottom:16px}#box{min-height:280px;display:flex;flex-direction:column;align-items:center;justify-content:center;border:1.5px dashed #111;border-radius:12px;padding:14px;background:#fafafa}img{width:270px;height:270px;background:#fff;padding:6px;border-radius:8px;border:1px solid #e4e4e7}.ok{color:#15803d;font-weight:800;font-size:18px}.btn{margin-top:14px;background:#111;color:#fff;border:0;padding:10px 16px;border-radius:8px;font-weight:700;cursor:pointer;font-size:13px}.btn2{margin-top:10px;display:inline-block;color:#111;font-size:13px;font-weight:700}</style></head><body>
+<div class="card"><h2>Vincular WhatsApp (Max Ahorro)</h2><div class="sub">Abre <b>WhatsApp</b> en tu celular → <b>⋮ Dispositivos vinculados</b> → <b>Vincular un dispositivo</b> y escanea el código:</div>
+<div id="box"><div id="msg">Generando código QR... espera 3 segundos</div><img id="qr" style="display:none" alt="QR WhatsApp"></div>
+<div id="err" style="color:#b91c1c;font-size:12.5px;margin-top:8px"></div>
+<div><button class="btn" onclick="regen()">Generar nuevo QR</button></div>
+<a class="btn2" href="http://localhost/dolibarr/htdocs/custom/maxpos/index.php?tab=bot">← Volver al Panel Bot en MaxPOS</a>
+</div>
+<script>
+async function poll(){
+  try{
+    const r = await fetch('/status'); const d = await r.json();
+    const img = document.getElementById('qr'), msg = document.getElementById('msg'), err = document.getElementById('err');
+    err.textContent = d.last_error || '';
+    if(d.wa_status === 'connected'){
+      img.style.display='none';
+      msg.innerHTML = '<div class="ok">✅ ¡WhatsApp Conectado!</div><div style="margin-top:6px;font-size:14px">+' + (d.wa_phone||'') + '</div><div style="margin-top:8px;font-size:12.5px;color:#52525b">Ya puedes volver al Panel de MaxPOS.</div>';
+    } else if(d.wa_status === 'qr' && d.qr_data_url){
+      msg.style.display='none'; img.src = d.qr_data_url; img.style.display='block';
+    } else {
+      img.style.display='none'; msg.style.display='block'; msg.textContent = 'Generando código QR con WhatsApp... espera unos segundos';
+    }
+  }catch(e){}
+}
+async function regen(){
+  await fetch('/connect',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({force:true})});
+  setTimeout(poll, 1200);
+}
+poll(); setInterval(poll, 2000);
+</script></body></html>`;
+            res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+            res.end(html);
+            return;
+        }
+
         if (req.method === 'GET' && pathname === '/status') {
             let stats = { active_products: 0, last_sync: null };
             try { stats = await catalog.getCatalogStats(); } catch (e) {}
@@ -545,10 +582,14 @@ const server = http.createServer(async (req, res) => {
         }
 
         if (req.method === 'POST' && pathname === '/connect') {
-            if (waStatus === 'disconnected') {
+            const body = await readJsonBody(req);
+            if (body.force && waStatus !== 'connected') {
+                await disconnectWhatsApp(false);
+                connectWhatsApp();
+            } else if (waStatus === 'disconnected') {
                 connectWhatsApp();
             }
-            return sendJson(res, 200, { ok: true, wa_status: waStatus, message: 'Generando conexión QR de WhatsApp...' });
+            return sendJson(res, 200, { ok: true, wa_status: waStatus, qr_data_url: qrDataUrl, message: 'Generando código QR de WhatsApp...' });
         }
 
         if (req.method === 'POST' && pathname === '/disconnect') {
