@@ -189,16 +189,26 @@ async function searchProducts(query, opts = {}) {
     for (const p of catalogCache) {
         let score = 0;
         let matchedTokens = 0;
+        const pWords = p.norm.split(' ');
+        const pWordSet = new Set(pWords);
         const pCompact = p.norm.replace(/\s+/g, '');
 
-        // Direct substring or joined brand boost
-        if (p.norm.includes(nq)) score += 20;
+        // Direct substring, prefix, or joined brand boost
+        if (p.norm.startsWith(nq)) score += 26;
+        else if (p.norm.includes(nq)) score += 18;
         else if (joinedQuery.length >= 6 && pCompact.includes(joinedQuery)) score += 16;
 
         for (const tok of rawTokens) {
             const w = idfWeight(tok);
+            if (pWordSet.has(tok)) {
+                score += w * 1.9 + (pWords[0] === tok ? 4 : 0);
+                matchedTokens++;
+                continue;
+            }
             if (p.norm.includes(tok)) {
-                score += w * 1.6;
+                // Only award strong substring score for joined brands/numbers (>= 4 chars) or word prefix
+                const isWordPrefix = pWords.some(pw => pw.startsWith(tok));
+                score += w * (isWordPrefix ? 1.35 : 0.9);
                 matchedTokens++;
                 continue;
             }

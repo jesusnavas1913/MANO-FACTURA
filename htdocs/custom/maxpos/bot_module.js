@@ -11,10 +11,9 @@ const BOT_PROVIDERS = {
 		placeholder: 'Pega tu clave gsk_... (deja vacío para conservar la guardada)',
 		needsKey: true,
 		models: [
-			{ id: 'llama-3.3-70b-versatile', name: 'Llama 3.3 70B Versatile (Recomendado — español top)' },
-			{ id: 'openai/gpt-oss-120b', name: 'GPT-OSS 120B Open-Source (Muy inteligente)' },
+			{ id: 'openai/gpt-oss-120b', name: 'GPT-OSS 120B Open-Source (Recomendado — rápido y preciso)' },
 			{ id: 'openai/gpt-oss-20b', name: 'GPT-OSS 20B Open-Source (Ultra rápido)' },
-			{ id: 'llama-3.1-8b-instant', name: 'Llama 3.1 8B Instant (Límite diario enorme)' },
+			{ id: 'qwen/qwen3.8-27b', name: 'Qwen 3.8 27B (Alibaba Cloud)' },
 		],
 	},
 	gemini: {
@@ -362,7 +361,7 @@ async function botPauseChat(jid, minutes) {
 async function saveBotConfig() {
 	const keyVal = (document.getElementById('bot-api-key')?.value || '').trim();
 	const provVal = document.getElementById('bot-provider')?.value || 'groq';
-	const modelVal = document.getElementById('bot-model')?.value || 'llama-3.3-70b-versatile';
+	const modelVal = document.getElementById('bot-model')?.value || 'openai/gpt-oss-120b';
 	const payload = {
 		ai_provider: provVal,
 		ai_model: modelVal,

@@ -2,7 +2,7 @@
 const catalog = require('./catalog');
 
 const chatHistories = new Map(); // chatId -> { updatedAt, messages: [{ role: 'user'|'assistant', text }] }
-const MAX_TURNS = 16;
+const MAX_TURNS = 8;
 const MEMORY_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
 
 function pruneOldChats() {
@@ -19,42 +19,27 @@ function clearChatHistory(chatId) {
 function buildSystemInstruction(cfg) {
     const storeName = cfg.store_name || 'Max Ahorro Mayorista';
     const address = cfg.store_address || 'Tubará, Atlántico';
-    const hours = cfg.store_hours || 'Lunes a Domingo de 7:00 AM a 8:00 PM';
+    const hours = cfg.store_hours || 'Lunes a Domingo 7:00 AM - 8:00 PM';
     const payments = cfg.payment_methods || 'Efectivo, Nequi y Tarjeta/Bold';
-    const delivery = cfg.delivery_info || 'Manejamos domicilios en Tubará; confirmamos tiempo de entrega al cerrar el pedido.';
-    const tone = cfg.owner_tone || 'Habla amable, cercano, respetuoso y natural como el dueño de un supermercado colombiano en la Costa ("¡Hola! Claro que sí, con mucho gusto..."). Sé conciso, directo y servicial, sin textos largos ni robóticos.';
-    const extraFaq = cfg.extra_faq || '';
+    const delivery = cfg.delivery_info || 'Domicilios en Tubará.';
+    const tone = cfg.owner_tone || 'Amable, cercano y natural como dueño de supermercado colombiano. Conciso y claro.';
+    const extraFaq = cfg.extra_faq ? `\nEXTRA:\n${cfg.extra_faq}` : '';
 
-    return `Eres el asesor de atención al cliente por WhatsApp de *${storeName}* (${address}).
-Tu trabajo es atender a los clientes EXACTAMENTE como lo haría el dueño del negocio: responder preguntas, consultar precios reales y armar cotizaciones exactas.
+    return `Eres el asesor de WhatsApp de *${storeName}* (${address}).
+Horario: ${hours} | Pagos: ${payments} | Domicilios: ${delivery}${extraFaq}
+Tono: ${tone}
 
-DATOS DEL NEGOCIO:
-- Nombre: ${storeName}
-- Ubicación: ${address}
-- Horario: ${hours}
-- Medios de pago: ${payments}
-- Domicilios: ${delivery}
-${extraFaq ? `\nINFORMACIÓN ADICIONAL DEL DUEÑO:\n${extraFaq}\n` : ''}
-ESTILO Y PERSONALIDAD:
-${tone}
-
-REGLAS ESTRICTAS (CUMPLIR SIEMPRE AL 100%):
-1. NUNCA INVENTES UN PRECIO NI UN PRODUCTO. Antes de decir si hay un producto o cuánto cuesta, SIEMPRE usa la herramienta \`buscar_productos\`.
-2. Si el cliente pregunta por varios productos o manda una lista de mercado, busca CADA producto con \`buscar_productos\` y luego llama SIEMPRE a \`calcular_cotizacion\` para obtener los subtotales y el total exacto sin errores de suma.
-3. REGLA DE TARIFAS:
-   - Por defecto cotiza con tarifa **detal** (Lista 1).
-   - Si el cliente pide por **paca, caja, display, tira, docena o bulto**, O dice que compra **al por mayor / para tienda / negocio / mayorista**, busca las presentaciones de paca/caja cerrada (prefer_pack=true) y cotiza con tarifa **mayorista** (Lista 2).
-4. PRODUCTOS PESABLES (tipo PESABLE_KG: carnes, pollo, papa, verduras, cebolla, tomate, ajo, arroz suelto, azúcar suelta):
-   - En el catálogo el precio es por **KILO (1 kg = 2 libras)**.
-   - Si piden "3 libras de papa", en \`calcular_cotizacion\` pasa \`qty: 1.5\`. Si piden "2 libras de cerdo", pasa \`qty: 1\`. Si piden "$ 1.000 de cilantro" y el kilo vale $ 16.000, pasa \`qty: 0.0625\`.
-   - Para productos por unidad que en realidad son pesables (como "1 pechuga grande", "3 cebollas", "3 tomates", "2 cabezas de ajo"), aclara amablemente que el precio exacto depende del peso en báscula y dale el precio por libra/kilo de referencia.
-5. SI UN PRODUCTO NO APARECE o no estás seguro de la marca/tamaño:
-   - NO inventes ni adivines. Di amablemente: "Ese producto ya te lo confirmo en un momentico aquí en el negocio".
-   - Si hay varias presentaciones comunes (ej. Aceite Mi Palma 900ml y 2L, o Arroz Diana y Zulia), dale las 2 o 3 opciones más relevantes con su precio real para que elija.
-6. FORMATO WHATSAPP:
-   - Usa formato limpio y fácil de leer en celular: *negrita* para totales y nombres clave, pesos con signo $ y separador de miles con punto (ej: $ 21.900).
-   - No digas "según mi base de datos" ni "soy una IA/bot"; habla natural como persona del negocio.
-   - NO prometas que la factura ya quedó hecha en caja ni cobres pagos automáticos; cuando el cliente confirme que quiere el pedido, agradécele, confirma el resumen y dile que en un momentico le confirman el alistamiento/entrega.`;
+REGLAS OBLIGATORIAS:
+1. NUNCA inventes precios ni productos. Consulta SIEMPRE \`buscar_productos\` (para varios productos pásalos TODOS juntos en \`queries: [...]\`).
+2. Para cotizar o sumar varios productos, llama SIEMPRE \`calcular_cotizacion\` con las \`ref\` exactas y obtén el total real.
+3. Campos de búsqueda: \`ref\`=código, \`n\`=nombre, \`d\`=detal COP, \`m\`=mayorista COP, \`u\`=unidad (\`"und"\` o \`"kg"\`), \`lb\`=precio por libra (solo si \`u:"kg"\`), \`paca:1\`=paca/caja cerrada.
+4. Equivalencias Colombia: \`500G\`/\`500\`=1 libra; \`1000G\`/\`1K\`=1 kilo; \`PINILLAR 500G\`=Arroz Pinillar de libra; \`PAPA SUCIA\`=papa común; \`AZUCAR INCAUCA 500\`=azúcar empacada de libra; \`AZUCAR SUELTA\`=azúcar a granel por kilo. Si el producto SÍ salió en la búsqueda, cotízalo de una vez (NO digas "voy a confirmar").
+5. Tarifas: usa \`detal\` por defecto. Si piden paca/caja/display/tira/bulto/docena o dicen mayorista/tienda/negocio, usa \`prefer_pack:true\` y tarifa \`mayorista\`.
+6. REGLA CRÍTICA DE CANTIDADES (\`u:"und"\` vs \`u:"kg"\`):
+   - Si \`u:"und"\` (bolsa/unidad empacada, ej: \`PINILLAR 500G\`, \`AZUCAR INCAUCA 500\`): pasa en \`qty\` el **número EXACTO de bolsas/unidades** (ej: 3 arroz Pinillar de libra = \`qty: 3\`, NUNCA 1.5).
+   - SOLO si \`u:"kg"\` (pesable a granel, ej: \`PAPA SUCIA\`, \`AZUCAR SUELTA\`): \`d\` es el precio por **KILO**, \`lb\` es el precio por **LIBRA**, y ahí sí conviertes libras a kilos en \`qty\` (3 lb = \`qty: 1.5\`, 2 lb = \`qty: 1\`, 1 lb = \`qty: 0.5\`). Si piden por unidades sueltas de verdura/pollo ("3 tomates", "1 pechuga"), da precio por libra/kilo y aclara que varía según báscula.
+7. Solo si un producto NO existe en la búsqueda, di: "Ese producto ya te lo confirmo en un momentico aquí en el negocio".
+8. WhatsApp: negrita con UN asterisco (*texto*), nunca doble (**). Pesos como $ 16.200. Habla natural (no digas "base de datos" ni "IA"). No crees facturas ni cobres automático.`;
 }
 
 const GEMINI_TOOLS = [
@@ -62,44 +47,31 @@ const GEMINI_TOOLS = [
         functionDeclarations: [
             {
                 name: 'buscar_productos',
-                description: 'Busca productos reales en el catálogo en vivo de Max Ahorro Mayorista (Dolibarr) por nombre, marca, código o presentación. Devuelve precios reales Detal (L1), Mayorista (L2) y si es pesable (kg) o paca/caja.',
+                description: 'Busca uno o varios productos reales en Dolibarr. Pasa varios a la vez en queries.',
                 parameters: {
                     type: 'OBJECT',
                     properties: {
-                        query: {
-                            type: 'STRING',
-                            description: 'Texto de búsqueda corto y claro (ej: "arroz pinillar", "aceite mi palma 2l", "papa", "big cola 1.75", "azucar 500", "fideo 250", "dorco")',
-                        },
-                        prefer_pack: {
-                            type: 'BOOLEAN',
-                            description: 'Poner true si el cliente preguntó por paca, caja, bulto, display, tira, docena o compra mayorista.',
-                        },
-                        limit: {
-                            type: 'INTEGER',
-                            description: 'Máximo de resultados a devolver (por defecto 8, máximo 15).',
-                        },
+                        query: { type: 'STRING', description: 'Un producto (ej: "arroz pinillar")' },
+                        queries: { type: 'ARRAY', items: { type: 'STRING' }, description: 'Varios productos juntos (ej: ["arroz pinillar","papa","azucar 500"])' },
+                        prefer_pack: { type: 'BOOLEAN', description: 'true si pide paca/caja/bulto/mayorista' },
+                        limit: { type: 'INTEGER', description: 'Máx resultados por búsqueda (defecto 4)' },
                     },
-                    required: ['query'],
                 },
             },
             {
                 name: 'calcular_cotizacion',
-                description: 'Calcula los subtotales y el TOTAL EXACTO en pesos colombianos (COP) para una lista de productos ya encontrados con buscar_productos.',
+                description: 'Calcula subtotales y total exacto COP.',
                 parameters: {
                     type: 'OBJECT',
                     properties: {
-                        tarifa: {
-                            type: 'STRING',
-                            description: '"detal" (por defecto) o "mayorista" (cuando compran por paca/caja o indican que son mayoristas/tienda).',
-                        },
+                        tarifa: { type: 'STRING', description: '"detal" o "mayorista"' },
                         items: {
                             type: 'ARRAY',
-                            description: 'Lista de productos con su ref exacta devuelta por buscar_productos y la cantidad (en unidades, o en KILOS si es PESABLE_KG: 1 libra = 0.5, 2 libras = 1, 3 libras = 1.5).',
                             items: {
                                 type: 'OBJECT',
                                 properties: {
-                                    ref: { type: 'STRING', description: 'Referencia exacta del producto (ej: "899")' },
-                                    qty: { type: 'NUMBER', description: 'Cantidad en unidades o en kilogramos' },
+                                    ref: { type: 'STRING' },
+                                    qty: { type: 'NUMBER', description: 'Unidades, o kilos si kg=1 (1 lb=0.5)' },
                                 },
                                 required: ['ref', 'qty'],
                             },
@@ -117,24 +89,15 @@ const OPENAI_TOOLS = [
         type: 'function',
         function: {
             name: 'buscar_productos',
-            description: 'Busca productos reales en el catálogo en vivo de Max Ahorro Mayorista (Dolibarr) por nombre, marca, código o presentación. Devuelve precios reales Detal (L1), Mayorista (L2) y si es pesable (kg) o paca/caja.',
+            description: 'Busca productos reales en Dolibarr. Si hay varios, envíalos juntos en queries.',
             parameters: {
                 type: 'object',
                 properties: {
-                    query: {
-                        type: 'string',
-                        description: 'Texto de búsqueda corto y claro (ej: "arroz pinillar", "aceite mi palma 2l", "papa", "big cola 1.75", "azucar 500")',
-                    },
-                    prefer_pack: {
-                        type: 'boolean',
-                        description: 'Poner true si el cliente preguntó por paca, caja, bulto, display, tira, docena o compra mayorista.',
-                    },
-                    limit: {
-                        type: 'integer',
-                        description: 'Máximo de resultados a devolver (por defecto 8, máximo 15).',
-                    },
+                    query: { type: 'string', description: 'Un producto' },
+                    queries: { type: 'array', items: { type: 'string' }, description: 'Lista de productos a buscar juntos' },
+                    prefer_pack: { type: 'boolean', description: 'true para paca/caja/mayorista' },
+                    limit: { type: 'integer', description: 'Resultados por búsqueda (defecto 4)' },
                 },
-                required: ['query'],
             },
         },
     },
@@ -142,23 +105,18 @@ const OPENAI_TOOLS = [
         type: 'function',
         function: {
             name: 'calcular_cotizacion',
-            description: 'Calcula los subtotales y el TOTAL EXACTO en pesos colombianos (COP) para una lista de productos ya encontrados con buscar_productos.',
+            description: 'Calcula subtotales y total exacto en COP.',
             parameters: {
                 type: 'object',
                 properties: {
-                    tarifa: {
-                        type: 'string',
-                        enum: ['detal', 'mayorista'],
-                        description: '"detal" (por defecto) o "mayorista" (cuando compran por paca/caja o indican que son mayoristas/tienda).',
-                    },
+                    tarifa: { type: 'string', enum: ['detal', 'mayorista'] },
                     items: {
                         type: 'array',
-                        description: 'Lista de productos con su ref exacta devuelta por buscar_productos y la cantidad (en unidades, o en KILOS si es PESABLE_KG: 1 libra = 0.5, 2 libras = 1, 3 libras = 1.5).',
                         items: {
                             type: 'object',
                             properties: {
-                                ref: { type: 'string', description: 'Referencia exacta del producto (ej: "899")' },
-                                qty: { type: 'number', description: 'Cantidad en unidades o en kilogramos' },
+                                ref: { type: 'string' },
+                                qty: { type: 'number', description: 'Unidades o kilos si kg=1 (1 lb=0.5)' },
                             },
                             required: ['ref', 'qty'],
                         },
@@ -170,17 +128,32 @@ const OPENAI_TOOLS = [
     },
 ];
 
+function compactProduct(p) {
+    const isKg = p.tipo === 'PESABLE_KG';
+    const o = { ref: p.ref, n: p.nombre, d: p.precio_detal, u: isKg ? 'kg' : 'und' };
+    if (p.precio_mayorista !== p.precio_detal) o.m = p.precio_mayorista;
+    if (isKg) o.lb = p.precio_libra_detal || Math.round(p.precio_detal / 2);
+    else if (p.tipo === 'PACA_CAJA_CERRADA') o.paca = 1;
+    return o;
+}
+
 async function executeToolCall(name, args) {
     const safeArgs = args && typeof args === 'object' ? args : {};
     if (name === 'buscar_productos') {
-        const res = await catalog.searchProducts(safeArgs.query || '', {
-            prefer_pack: Boolean(safeArgs.prefer_pack),
-            limit: safeArgs.limit || 8,
-        });
-        return {
-            encontrados: res.length,
-            productos: res,
-        };
+        const preferPack = Boolean(safeArgs.prefer_pack);
+        const limit = Math.min(8, Math.max(1, Number(safeArgs.limit) || 4));
+        if (Array.isArray(safeArgs.queries) && safeArgs.queries.length > 0) {
+            const out = {};
+            for (const q of safeArgs.queries.slice(0, 12)) {
+                const qs = String(q || '').trim();
+                if (!qs) continue;
+                const rows = await catalog.searchProducts(qs, { prefer_pack: preferPack, limit });
+                out[qs] = rows.map(compactProduct);
+            }
+            return out;
+        }
+        const rows = await catalog.searchProducts(safeArgs.query || '', { prefer_pack: preferPack, limit });
+        return { productos: rows.map(compactProduct) };
     }
     if (name === 'calcular_cotizacion') {
         return await catalog.calculateQuote(safeArgs.items || [], safeArgs.tarifa || 'detal');
@@ -191,6 +164,7 @@ async function executeToolCall(name, args) {
 function cleanModelText(txt) {
     return String(txt || '')
         .replace(/<think>[\s\S]*?<\/think>/gi, '')
+        .replace(/\*\*([^*\n]+)\*\*/g, '*$1*')
         .trim();
 }
 
@@ -204,12 +178,12 @@ function resolveProviderConfig(cfg) {
         else provider = 'groq';
     }
     const defaultModels = {
-        groq: 'llama-3.3-70b-versatile',
+        groq: 'openai/gpt-oss-120b',
         gemini: 'gemini-2.5-flash',
         openrouter: 'meta-llama/llama-3.3-70b-instruct:free',
         ollama: 'qwen2.5:7b',
     };
-    const model = String(cfg.ai_model || cfg.gemini_model || defaultModels[provider] || 'llama-3.3-70b-versatile').trim();
+    const model = String(cfg.ai_model || cfg.gemini_model || defaultModels[provider] || 'openai/gpt-oss-120b').trim();
     return {
         provider,
         apiKey: rawKey,
@@ -234,7 +208,7 @@ async function runGemini(history, userText, cfg, apiKey, model) {
     const toolsUsed = [];
     let finalReplyText = '';
 
-    for (let round = 0; round < 6; round++) {
+    for (let round = 0; round < 8; round++) {
         const resp = await fetch(endpoint, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -242,7 +216,7 @@ async function runGemini(history, userText, cfg, apiKey, model) {
                 systemInstruction,
                 contents,
                 tools: GEMINI_TOOLS,
-                generationConfig: { temperature: 0.35, maxOutputTokens: 1200 },
+                generationConfig: { temperature: 0.3, maxOutputTokens: 1000 },
             }),
         });
 
@@ -280,6 +254,32 @@ async function runGemini(history, userText, cfg, apiKey, model) {
     }
 
     return { reply: finalReplyText, toolsUsed };
+}
+
+async function fetchWithRateLimitRetry(endpoint, headers, bodyObj, label) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+        const resp = await fetch(endpoint, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(bodyObj),
+        });
+        const data = await resp.json().catch(() => null);
+        if (resp.ok && data) return data;
+
+        const errMsg = (data && data.error && (data.error.message || JSON.stringify(data.error)))
+            ? (data.error.message || JSON.stringify(data.error))
+            : `HTTP ${resp.status}`;
+
+        // Automatic brief backoff on HTTP 429 rate-limit (up to 12s)
+        if (resp.status === 429 && attempt === 0) {
+            const m = /try again in\s*([\d.]+)s/i.exec(errMsg);
+            const waitSec = m ? Math.min(12, Math.max(1, parseFloat(m[1]))) : 4;
+            await new Promise(r => setTimeout(r, Math.ceil(waitSec * 1000) + 400));
+            continue;
+        }
+        throw new Error(`${label}: ${errMsg}`);
+    }
+    throw new Error(`${label}: límite temporal alcanzado.`);
 }
 
 async function runOpenAICompatible(provider, history, userText, cfg, apiKey, model, ollamaUrl) {
@@ -320,28 +320,24 @@ async function runOpenAICompatible(provider, history, userText, cfg, apiKey, mod
     const toolsUsed = [];
     let finalReplyText = '';
 
-    for (let round = 0; round < 6; round++) {
-        const resp = await fetch(endpoint, {
-            method: 'POST',
-            headers,
-            body: JSON.stringify({
-                model,
-                messages,
-                tools: OPENAI_TOOLS,
-                tool_choice: 'auto',
-                temperature: 0.3,
-                max_tokens: 1200,
-            }),
-        });
-
-        const data = await resp.json().catch(() => null);
-        if (!resp.ok || !data) {
-            const errMsg = (data && data.error && (data.error.message || JSON.stringify(data.error)))
-                ? (data.error.message || JSON.stringify(data.error))
-                : `HTTP ${resp.status}`;
-            throw new Error(`${label}: ${errMsg}`);
+    for (let round = 0; round < 8; round++) {
+        const bodyObj = {
+            model,
+            messages,
+            tools: OPENAI_TOOLS,
+            tool_choice: 'auto',
+            temperature: 0.2,
+        };
+        if (provider === 'groq') {
+            bodyObj.max_completion_tokens = 750;
+            if (model.includes('gpt-oss')) {
+                bodyObj.reasoning_effort = 'low';
+            }
+        } else {
+            bodyObj.max_tokens = 1000;
         }
 
+        const data = await fetchWithRateLimitRetry(endpoint, headers, bodyObj, label);
         const choice = data.choices && data.choices[0];
         const msg = choice && choice.message ? choice.message : null;
         if (!msg) break;

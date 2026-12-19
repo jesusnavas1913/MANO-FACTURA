@@ -2178,10 +2178,9 @@ td.xl-bal.xl-neg { color: #b91c1c; }
 					<div class="field" style="margin:0;">
 						<label>Modelo de IA</label>
 						<select id="bot-model">
-							<option value="llama-3.3-70b-versatile">Llama 3.3 70B Versatile (Recomendado — español top)</option>
-							<option value="openai/gpt-oss-120b">GPT-OSS 120B Open-Source (Muy inteligente)</option>
+							<option value="openai/gpt-oss-120b">GPT-OSS 120B Open-Source (Recomendado — rápido y preciso)</option>
 							<option value="openai/gpt-oss-20b">GPT-OSS 20B Open-Source (Ultra rápido)</option>
-							<option value="llama-3.1-8b-instant">Llama 3.1 8B Instant (Límite diario enorme)</option>
+							<option value="qwen/qwen3.8-27b">Qwen 3.8 27B (Alibaba Cloud)</option>
 						</select>
 					</div>
 					<div class="field" style="margin:0;">
@@ -4362,6 +4361,6 @@ window.addEventListener('keydown', e => {
 </script>
 <script src="erp_modules.js?v=10"></script>
 <script src="ledger_module.js?v=9"></script>
-<script src="bot_module.js?v=2"></script>
+<script src="bot_module.js?v=3"></script>
 </body>
 </html>

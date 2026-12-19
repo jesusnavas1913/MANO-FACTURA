@@ -26,7 +26,7 @@ const DEFAULT_CONFIG = {
     bot_enabled: false,
     ai_provider: 'groq', // groq | gemini | openrouter | ollama
     ai_api_key: '',
-    ai_model: 'llama-3.3-70b-versatile',
+    ai_model: 'openai/gpt-oss-120b',
     ollama_url: 'http://127.0.0.1:11434',
     gemini_api_key: '',
     gemini_model: 'gemini-2.5-flash',
@@ -508,8 +508,8 @@ const server = http.createServer(async (req, res) => {
                 // Auto-detect provider + compatible default model from key prefix
                 if (incomingKey.startsWith('gsk_')) {
                     config.ai_provider = 'groq';
-                    if (!config.ai_model || config.ai_model.startsWith('gemini') || config.ai_model.includes(':free')) {
-                        config.ai_model = 'llama-3.3-70b-versatile';
+                    if (!config.ai_model || config.ai_model.startsWith('gemini') || config.ai_model.includes(':free') || config.ai_model.startsWith('llama-3.')) {
+                        config.ai_model = 'openai/gpt-oss-120b';
                     }
                 } else if (incomingKey.startsWith('AIza')) {
                     config.ai_provider = 'gemini';
