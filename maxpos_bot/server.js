@@ -26,10 +26,21 @@ const QRCode = require('qrcode');
 const {
     default: makeWASocket,
     useMultiFileAuthState,
+    makeCacheableSignalKeyStore,
     DisconnectReason,
     fetchLatestBaileysVersion,
     Browsers,
 } = require('@whiskeysockets/baileys');
+
+// Blindaje 24/7: evitar que promesas internas de Baileys (ej. bad-request en sendRetryRequest) tumben el bot
+process.on('unhandledRejection', (reason) => {
+    const msg = reason && reason.message ? reason.message : String(reason || '');
+    console.warn('[MaxPOS Bot] Aviso interno controlado (unhandledRejection):', msg);
+});
+process.on('uncaughtException', (err) => {
+    const msg = err && err.message ? err.message : String(err || '');
+    console.error('[MaxPOS Bot] Excepcion controlada (uncaughtException):', msg);
+});
 
 const catalog = require('./catalog');
 const aiAgent = require('./ai_agent');
@@ -336,14 +347,19 @@ async function connectWhatsApp() {
             version = [2, 3000, 1015901307];
         }
 
+        const waLogger = pino({ level: 'silent' });
         sock = makeWASocket({
             version,
-            auth: state,
-            logger: pino({ level: 'silent' }),
+            auth: {
+                creds: state.creds,
+                keys: makeCacheableSignalKeyStore(state.keys, waLogger),
+            },
+            logger: waLogger,
             printQRInTerminal: false,
             browser: Browsers.windows('Chrome'),
             syncFullHistory: false,
             markOnlineOnConnect: false,
+            shouldIgnoreJid: (jid) => !jid || jid === 'status@broadcast' || jid.endsWith('@newsletter') || jid.endsWith('@g.us'),
         });
 
         sock.ev.on('creds.update', saveCreds);
