@@ -42,10 +42,10 @@ function maxpos_lg_num($raw) {
 	if (is_int($raw) || is_float($raw)) return (float) $raw;
 	$s = preg_replace('/[^0-9.,-]/', '', (string) $raw);
 	if ($s === '' || $s === '-' || $s === '.' || $s === ',') return 0.0;
-	if (preg_match('/^-?\d{1,3}(\.\d{3})+(,\d+)?$/', $s)) {
+	if (preg_match('/^-?\d+(\.\d{3})+(,\d+)?$/', $s)) {
 		$s = str_replace('.', '', $s);
 		$s = str_replace(',', '.', $s);
-	} elseif (preg_match('/^-?\d{1,3}(,\d{3})+(\.\d+)?$/', $s)) {
+	} elseif (preg_match('/^-?\d+(,\d{3})+(\.\d+)?$/', $s)) {
 		$s = str_replace(',', '', $s);
 	} elseif (substr_count($s, '.') > 1) {
 		$s = str_replace('.', '', $s);

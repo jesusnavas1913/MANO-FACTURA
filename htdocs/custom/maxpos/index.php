@@ -791,7 +791,7 @@ td.xl-day-cell {
 }
 input.xl-in {
 	width: 100%;
-	min-width: 82px;
+	min-width: 74px;
 	height: 30px;
 	border: none;
 	background: transparent;
@@ -4000,6 +4000,6 @@ window.addEventListener('keydown', e => {
 })();
 </script>
 <script src="erp_modules.js?v=7"></script>
-<script src="ledger_module.js?v=8"></script>
+<script src="ledger_module.js?v=9"></script>
 </body>
 </html>

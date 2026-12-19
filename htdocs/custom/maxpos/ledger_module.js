@@ -28,9 +28,9 @@ function lgNum(val) {
 	if (typeof val === 'number') return isNaN(val) ? 0 : val;
 	let s = String(val || '').replace(/[^0-9.,-]/g, '');
 	if (!s || s === '-' || s === '.' || s === ',') return 0;
-	if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) {
+	if (/^-?\d+(\.\d{3})+(,\d+)?$/.test(s)) {
 		s = s.replace(/\./g, '').replace(',', '.');
-	} else if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) {
+	} else if (/^-?\d+(,\d{3})+(\.\d+)?$/.test(s)) {
 		s = s.replace(/,/g, '');
 	} else if ((s.match(/\./g) || []).length > 1) {
 		s = s.replace(/\./g, '');
@@ -138,6 +138,7 @@ function buildLedgerSheetFromData() {
 			isWeekend: (dowIdx === 0),
 			saved: !!(src && src.is_live_tpv !== 1),
 			isLiveTpv: !!(src && src.is_live_tpv === 1),
+			startedAsLiveTpv: !!(src && src.is_live_tpv === 1),
 			// 6 casillas de Conteo Global
 			count_cash_business: src ? Number(src.count_cash_business || 0) : 0,
 			count_cash_drawer: src ? Number(src.count_cash_drawer || 0) : 0,
@@ -413,11 +414,11 @@ function renderLedgerGrid() {
 		return;
 	}
 
-	// ===== VISTA PRINCIPAL: CUADRÍCULA GLOBAL ÚNICA (TUS 6 CASILLAS + FÓRMULAS AUTOMÁTICAS) =====
+	// ===== VISTA PRINCIPAL: CUADRÍCULA GLOBAL ÚNICA (TUS 6 CASILLAS + TOTAL PLATA + FÓRMULAS AUTOMÁTICAS) =====
 	thead.innerHTML = `
 		<tr class="xl-grp-row">
 			<th>DÍA</th>
-			<th colspan="6">TUS CASILLAS DE LA NOCHE (CONTEO GLOBAL + COMPRAS)</th>
+			<th colspan="7">TUS CASILLAS DE LA NOCHE (CONTEO GLOBAL + COMPRAS)</th>
 			<th colspan="2">CAPITAL NEGOCIO (AUTOMÁTICO)</th>
 			<th colspan="4">PORCENTAJE ${c.default_pct}% Y GASTOS (FOTO 1)</th>
 		</tr>
@@ -428,6 +429,7 @@ function renderLedgerGrid() {
 			<th>Base</th>
 			<th>Bold</th>
 			<th>Nequi</th>
+			<th>Total Plata</th>
 			<th>Compras</th>
 			<th>Venta Día</th>
 			<th>Queda Negocio</th>
@@ -439,7 +441,7 @@ function renderLedgerGrid() {
 
 	let html = `<tr class="xl-init-row">
 		<td class="xl-day-cell">INI</td>
-		<td colspan="7" style="padding:4px 8px;color:#52525b;">Saldos iniciales de ${esc(LEDGER_DATA.month_label)} (edita directo aquí):</td>
+		<td colspan="8" style="padding:4px 8px;color:#52525b;">Saldos iniciales de ${esc(LEDGER_DATA.month_label)} (edita directo aquí):</td>
 		<td><input type="text" inputmode="numeric" class="xl-in" style="font-weight:900;" data-init="bus" value="${lgFmtCell(c.initial_business_cash)}" onfocus="lgInitFocus(this,'bus')" oninput="lgInitInput(this,'bus')" onblur="lgInitBlur(this,'bus')" onkeydown="lgInitKey(event,this,'bus')" title="Efectivo inicial del negocio"></td>
 		<td colspan="3" style="padding:4px 8px;text-align:right;color:#52525b;font-size:11.5px;">Saldo Inicial % →</td>
 		<td><input type="text" inputmode="numeric" class="xl-in" style="font-weight:900;" data-init="pct" value="${lgFmtCell(c.initial_pct_balance)}" onfocus="lgInitFocus(this,'pct')" oninput="lgInitInput(this,'pct')" onblur="lgInitBlur(this,'pct')" onkeydown="lgInitKey(event,this,'pct')" title="Saldo inicial del porcentaje"></td>
@@ -451,7 +453,7 @@ function renderLedgerGrid() {
 			? 'background:#f4f4f5;font-weight:800;' + (r.sales_total < 0 ? 'color:#b91c1c;' : 'color:#111111;')
 			: (r.hasData ? 'font-weight:700;' : 'color:#a1a1aa;');
 		const saleTitle = r.is_global_mode
-			? `Venta automática: Plata Global (${cop(r.plata_global)}) + Compras (${cop(r.purchases_total)}) − Queda anterior` + (r.tpv_sales_total > 0 ? ` | TPV: ${cop(r.tpv_sales_total)}` : '')
+			? `Venta automática: Total Plata (${cop(r.plata_global)}) + Compras (${cop(r.purchases_total)}) − Queda anterior` + (r.tpv_sales_total > 0 ? ` | TPV: ${cop(r.tpv_sales_total)}` : '')
 			: 'Escribe Venta directa (si no llenas el conteo global de la izquierda)';
 
 		html += `<tr class="${cls}" data-day="${r.day}">
@@ -461,10 +463,11 @@ function renderLedgerGrid() {
 			<td><input type="text" inputmode="numeric" class="xl-in" data-day="${r.day}" data-col="base_caja" value="${lgFmtCell(r.base_caja)}" onfocus="lgCellFocus(this)" oninput="lgCellInput(this)" onblur="lgCellBlur(this)" onkeydown="lgCellKey(event,this)" title="Base de caja (si ya la incluiste en Ef. Caja, déjala en 0)"></td>
 			<td><input type="text" inputmode="numeric" class="xl-in" data-day="${r.day}" data-col="count_bold" value="${lgFmtCell(r.count_bold)}" onfocus="lgCellFocus(this)" oninput="lgCellInput(this)" onblur="lgCellBlur(this)" onkeydown="lgCellKey(event,this)" title="Saldo total que hay hoy en Bold"></td>
 			<td><input type="text" inputmode="numeric" class="xl-in" data-day="${r.day}" data-col="count_nequi" value="${lgFmtCell(r.count_nequi)}" onfocus="lgCellFocus(this)" oninput="lgCellInput(this)" onblur="lgCellBlur(this)" onkeydown="lgCellKey(event,this)" title="Saldo total que hay hoy en Nequi"></td>
+			<td class="xl-calc ${r.is_global_mode ? '' : 'xl-dim'}" data-calc-day="${r.day}" data-calc="plata" style="font-weight:800;background:#f4f4f5;" title="Ef. Negocio + Ef. Caja + Base + Bold + Nequi">${r.is_global_mode ? lgFmtCell(r.plata_global) : '—'}</td>
 			<td><input type="text" inputmode="numeric" class="xl-in" data-day="${r.day}" data-col="purchases_total" value="${lgFmtCell(r.purchases_total)}" onfocus="lgCellFocus(this)" oninput="lgCellInput(this)" onblur="lgCellBlur(this)" onkeydown="lgCellKey(event,this)" title="Compras pagadas hoy"></td>
-			<td style="background:#f4f4f5;"><input type="text" inputmode="numeric" class="xl-in" style="${saleCellStyle}" ${r.is_global_mode ? 'readonly' : ''} data-day="${r.day}" data-col="sales_direct" value="${r.hasData ? lgFmtCell(r.sales_total) : ''}" placeholder="—" onfocus="lgCellFocus(this)" oninput="lgCellInput(this)" onblur="lgCellBlur(this)" onkeydown="lgCellKey(event,this)" title="${esc(saleTitle)}"></td>
-			<td class="xl-bal ${r.hasData ? '' : 'xl-dim'} ${r.business_balance < 0 ? 'xl-neg' : ''}" data-calc-day="${r.day}" data-calc="bus" title="${r.is_global_mode ? 'Plata Global (' + cop(r.plata_global) + ') − 15% (' + cop(r.pct_amount) + ')' : 'Anterior + Venta − Compras − 15%'}">${r.hasData ? lgFmtCell(r.business_balance) : '—'}</td>
-			<td><input type="text" inputmode="numeric" class="xl-in ${r.pct_manual ? 'xl-pct-manual' : ''}" data-day="${r.day}" data-col="pct_amount" value="${lgFmtCell(r.pct_amount)}" onfocus="lgCellFocus(this)" oninput="lgCellInput(this)" onblur="lgCellBlur(this)" onkeydown="lgCellKey(event,this)" ondblclick="lgResetPctAuto(${r.day})" title="Automático ${c.default_pct}%. Doble clic lo devuelve a automático"></td>
+			<td style="background:#f4f4f5;"><input type="text" inputmode="numeric" class="xl-in" style="${saleCellStyle}" ${r.is_global_mode ? 'readonly' : ''} data-day="${r.day}" data-col="sales_direct" value="${r.hasData ? lgFmtCell(r.sales_total) : ''}" placeholder="—" onclick="lgSaleClick(this)" onfocus="lgCellFocus(this)" oninput="lgCellInput(this)" onblur="lgCellBlur(this)" onkeydown="lgCellKey(event,this)" title="${esc(saleTitle)}"></td>
+			<td class="xl-bal ${r.hasData ? '' : 'xl-dim'} ${r.business_balance < 0 ? 'xl-neg' : ''}" data-calc-day="${r.day}" data-calc="bus" title="${r.is_global_mode ? 'Total Plata (' + cop(r.plata_global) + ') − 15% (' + cop(r.pct_amount) + ')' : 'Anterior + Venta − Compras − 15%'}">${r.hasData ? lgFmtCell(r.business_balance) : '—'}</td>
+			<td><input type="text" inputmode="numeric" class="xl-in ${r.pct_manual ? 'xl-pct-manual' : ''}" data-day="${r.day}" data-col="pct_amount" value="${lgFmtCell(r.pct_amount)}" onfocus="lgCellFocus(this)" oninput="lgCellInput(this)" onblur="lgCellBlur(this)" onkeydown="lgCellKey(event,this)" ondblclick="lgResetPctAuto(${r.day})" title="Automático ${c.default_pct}%. Al editar cualquier casilla recalcula solo; doble clic también lo devuelve a automático"></td>
 			<td><input type="text" inputmode="numeric" class="xl-in" data-day="${r.day}" data-col="pct_expense" value="${lgFmtCell(r.pct_expense)}" onfocus="lgCellFocus(this)" oninput="lgCellInput(this)" onblur="lgCellBlur(this)" onkeydown="lgCellKey(event,this)"></td>
 			<td><input type="text" class="xl-in xl-txt" list="lg-exp-presets" data-day="${r.day}" data-col="pct_expense_concept" value="${esc(r.pct_expense_concept)}" oninput="lgCellInput(this)" onblur="lgCellBlur(this)" onkeydown="lgCellKey(event,this)"></td>
 			<td class="xl-bal ${r.hasData ? '' : 'xl-dim'} ${r.pct_balance < 0 ? 'xl-neg' : ''}" data-calc-day="${r.day}" data-calc="pctbal">${r.hasData ? lgFmtCell(r.pct_balance) : '—'}</td>
@@ -473,7 +476,7 @@ function renderLedgerGrid() {
 
 	html += `<tr class="xl-tot-row">
 		<td>TOTAL</td>
-		<td colspan="5" style="text-align:right;font-size:11px;color:#d4d4d8;">Totales del mes →</td>
+		<td colspan="6" style="text-align:right;font-size:11px;color:#d4d4d8;">Totales del mes →</td>
 		<td style="text-align:right;" id="lg-tot-pur">${cop(t.sum_purchases)}</td>
 		<td style="text-align:right;" id="lg-tot-sales">${cop(t.sum_sales_total)}</td>
 		<td style="text-align:right;" id="lg-tot-bus">${cop(t.final_business_cash)}</td>
@@ -497,6 +500,12 @@ function refreshCalculatedCellsOnly() {
 	for (let i = 0; i < LEDGER_SHEET.length; i++) {
 		const r = LEDGER_SHEET[i];
 
+		// Actualizar celda de Total Plata (Plata Global)
+		const cPlata = document.querySelector(`[data-calc-day="${r.day}"][data-calc="plata"]`);
+		if (cPlata) {
+			cPlata.textContent = r.is_global_mode ? lgFmtCell(r.plata_global) : '—';
+			cPlata.classList.toggle('xl-dim', !r.is_global_mode);
+		}
 		// Actualizar input/celda de Venta Día
 		const saleInp = document.querySelector(`input[data-day="${r.day}"][data-col="sales_direct"]`);
 		if (saleInp && saleInp !== activeEl) {
@@ -555,6 +564,11 @@ function refreshCalculatedCellsOnly() {
 
 /* ==================== INTERACCIÓN EXCEL (EDITAR, TAB, ENTER, FLECHAS, AUTO-GUARDADO) ==================== */
 
+function lgSaleClick(inp) {
+	if (!inp || !inp.readOnly) return;
+	showToast('Venta Día es automática con tus 6 casillas (Ef. Negocio, Ef. Caja, Base, Bold, Nequi y Compras). Edita cualquiera de esas casillas y Venta Día, 15%, Queda y Saldo % se recalculan solos.');
+}
+
 function lgCellFocus(inp) {
 	if (inp.readOnly) return;
 	const day = parseInt(inp.dataset.day, 10);
@@ -587,6 +601,12 @@ function lgCellInput(inp) {
 		}
 	} else {
 		row[col] = lgNum(inp.value);
+		// Al cambiar cualquier casilla de dinero, compras o venta directa, recalcular 15% y Saldo % automáticamente (no dejarlos congelados)
+		if (['count_cash_business', 'count_cash_drawer', 'base_caja', 'count_bold', 'count_nequi', 'purchases_total', 'sales_direct'].includes(col)) {
+			row.pct_manual = false;
+			const pctInpEl = document.querySelector(`input[data-day="${day}"][data-col="pct_amount"]`);
+			if (pctInpEl) pctInpEl.classList.remove('xl-pct-manual');
+		}
 	}
 	LEDGER_DIRTY[day] = true;
 	lgSetSaveStatus('Sin guardar...', false);
@@ -679,18 +699,30 @@ async function saveLedgerRowAuto(day) {
 	fd.append('token', TOKEN);
 	fd.append('date', row.date);
 
-	if (!row.hasData && row.saved) {
+	// Si el día venía en vivo del TPV y el usuario borró sus pruebas dejando todo en 0, devolverlo a modo VIVO (borrar fila fija)
+	const revertedToPureTpv = row.startedAsLiveTpv &&
+		!lgRowHasGlobalCount(row) &&
+		Math.abs(row.base_caja) < 0.01 &&
+		Math.abs(row.purchases_total) < 0.01 &&
+		Math.abs(row.capital_adjust) < 0.01 &&
+		Math.abs(row.pct_expense) < 0.01 &&
+		!row.pct_manual &&
+		(row.pct_expense_concept || '').trim() === '' &&
+		Math.abs(row.sales_direct - row.tpv_sales_total) < 0.01;
+
+	if ((!row.hasData || revertedToPureTpv) && row.saved) {
 		fd.append('action', 'delete_day');
 		try {
 			await fetch('api_ledger.php', { method: 'POST', credentials: 'same-origin', body: fd });
 			row.saved = false;
+			if (revertedToPureTpv) row.isLiveTpv = true;
 			lgSetSaveStatus('Guardado ✓', true);
 		} catch (e) {
 			lgSetSaveStatus('Error al guardar', false);
 		}
 		return;
 	}
-	if (!row.hasData) {
+	if (!row.hasData || revertedToPureTpv) {
 		lgSetSaveStatus('Guardado ✓', true);
 		return;
 	}
