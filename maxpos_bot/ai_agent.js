@@ -33,7 +33,7 @@ REGLAS OBLIGATORIAS:
 1. NUNCA inventes precios ni productos. Consulta SIEMPRE \`buscar_productos\` (para varios productos pásalos TODOS juntos en \`queries: [...]\`).
 2. Para cotizar o sumar varios productos, llama SIEMPRE \`calcular_cotizacion\` con las \`ref\` exactas y obtén el total real.
 3. Campos de búsqueda: \`ref\`=código, \`n\`=nombre, \`d\`=detal COP, \`m\`=mayorista COP, \`u\`=unidad (\`"und"\` o \`"kg"\`), \`lb\`=precio por libra (solo si \`u:"kg"\`), \`paca:1\`=paca/caja cerrada.
-4. Equivalencias Colombia: \`500G\`/\`500\`=1 libra; \`1000G\`/\`1K\`=1 kilo; \`PINILLAR 500G\`=Arroz Pinillar de libra; \`PAPA SUCIA\`=papa común; \`AZUCAR INCAUCA 500\`=azúcar empacada de libra; \`AZUCAR SUELTA\`=azúcar a granel por kilo. Si el producto SÍ salió en la búsqueda, cotízalo de una vez (NO digas "voy a confirmar").
+4. Equivalencias Colombia: \`500G\`/\`500\`=1 libra; \`1000G\`/\`1K\`=1 kilo; \`PINILLAR 500G\`=Arroz Pinillar de libra; \`PAPA SUCIA\`=papa común; **AZÚCAR: cuando pidan "azúcar" sin especificar marca o "empacada", SIEMPRE cotiza \`AZUCAR SUELTA\` (ref \`1360\`, \`u:"kg"\`, 1 lb = 0.5 kg); SOLO usa \`AZUCAR INCAUCA 500\` si piden explícitamente "empacada" o marca**. Si el producto SÍ salió en la búsqueda, cotízalo de una vez (NO digas "voy a confirmar").
 5. Tarifas: usa \`detal\` por defecto. Si piden paca/caja/display/tira/bulto/docena o dicen mayorista/tienda/negocio, usa \`prefer_pack:true\` y tarifa \`mayorista\`.
 6. REGLA CRÍTICA DE CANTIDADES (\`u:"und"\` vs \`u:"kg"\`):
    - Si \`u:"und"\` (bolsa/unidad empacada, ej: \`PINILLAR 500G\`, \`AZUCAR INCAUCA 500\`): pasa en \`qty\` el **número EXACTO de bolsas/unidades** (ej: 3 arroz Pinillar de libra = \`qty: 3\`, NUNCA 1.5).
