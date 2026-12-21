@@ -38,7 +38,7 @@ $action = GETPOST('action', 'aZ09');
 $entity = (int) $conf->entity;
 $warehouseId = getDolGlobalInt('CASHDESK_ID_WAREHOUSE1', 1);
 
-$posAllowedActions = ['ping', 'last_invoice', 'set_invoice_date', 'pos_scan', 'pos_search_both', 'switch_price_list', 'list_parked_tickets', 'mixed_checkout', 'pos_customers', 'pos_set_credit_customer'];
+$posAllowedActions = ['ping', 'last_invoice', 'set_invoice_date', 'pos_scan', 'pos_search_both', 'switch_price_list', 'list_parked_tickets', 'mixed_checkout', 'pos_customers', 'pos_set_credit_customer', 'pos_set_invoice_name'];
 if (!in_array($action, $posAllowedActions, true) && !$user->admin && !$user->hasRight('produit', 'creer')) {
 	http_response_code(403);
 	echo json_encode(['ok' => false, 'error' => 'Acceso solo para Administradores'], JSON_UNESCAPED_UNICODE);
@@ -1203,7 +1203,7 @@ if ($action === 'list_invoices') {
 	}
 	if ($q !== '') {
 		$escQ = $db->escape($q);
-		$where[] = "(f.ref LIKE '%".$escQ."%' OR COALESCE(s.nom,'') LIKE '%".$escQ."%' OR COALESCE(s.siren,'') LIKE '%".$escQ."%' OR f.datef LIKE '%".$escQ."%')";
+		$where[] = "(f.ref LIKE '%".$escQ."%' OR COALESCE(s.nom,'') LIKE '%".$escQ."%' OR COALESCE(s.siren,'') LIKE '%".$escQ."%' OR COALESCE(f.note_public,'') LIKE '%".$escQ."%' OR f.datef LIKE '%".$escQ."%')";
 	}
 
 	$payCodeExpr = "COALESCE((SELECT cp.code FROM ".MAIN_DB_PREFIX."paiement_facture pf JOIN ".MAIN_DB_PREFIX."paiement p ON p.rowid=pf.fk_paiement LEFT JOIN ".MAIN_DB_PREFIX."c_paiement cp ON cp.id=p.fk_paiement WHERE pf.fk_facture=f.rowid ORDER BY p.rowid DESC LIMIT 1), IF(f.paye=0 AND f.type=0, 'CREDITO', 'OTRO'))";
@@ -1245,7 +1245,7 @@ if ($action === 'list_invoices') {
 	}
 
 	$invList = [];
-	$sqlList = "SELECT f.rowid, f.ref, f.type, f.datef, f.tms, f.date_valid, f.total_ht, f.total_tva, f.total_ttc, f.paye,
+	$sqlList = "SELECT f.rowid, f.ref, f.type, f.datef, f.tms, f.date_valid, f.total_ht, f.total_tva, f.total_ttc, f.paye, f.note_public,
 		s.nom AS customer_name,
 		".$payCodeExpr." AS pay_code,
 		".$annulExpr." AS is_annulled
@@ -1257,6 +1257,9 @@ if ($action === 'list_invoices') {
 	$rInvL = $db->query($sqlList);
 	while ($rInvL && ($oi = $db->fetch_object($rInvL))) {
 		$tsVal = !empty($oi->date_valid) && strlen((string) $oi->date_valid) >= 19 ? (string) $oi->date_valid : (string) $oi->tms;
+		$custBase = $oi->customer_name ?: 'Consumidor Final';
+		$invAlias = trim((string) ($oi->note_public ?? ''));
+		$custDisplay = ($invAlias !== '') ? (($custBase === 'Consumidor Final') ? $invAlias : ($custBase.' · '.$invAlias)) : $custBase;
 		$invList[] = [
 			'id' => (int) $oi->rowid,
 			'ref' => $oi->ref,
@@ -1264,7 +1267,8 @@ if ($action === 'list_invoices') {
 			'is_annulled' => ((int) $oi->is_annulled === 1),
 			'date' => $oi->datef,
 			'time' => substr($tsVal, 11, 8),
-			'customer' => $oi->customer_name ?: 'Consumidor Final',
+			'customer' => $custDisplay,
+			'invoice_name' => $invAlias,
 			'total_ht' => round((float) $oi->total_ht, 2),
 			'total_tva' => round((float) $oi->total_tva, 2),
 			'total_ttc' => round((float) $oi->total_ttc, 2),
@@ -1508,7 +1512,7 @@ if ($action === 'switch_price_list') {
 if ($action === 'list_parked_tickets') {
 	$terminal = !empty($_SESSION['takeposterminal']) ? (int) $_SESSION['takeposterminal'] : 1;
 	$prefix = '(PROV-POS'.$terminal.'-';
-	$sql = "SELECT f.rowid, f.ref, f.total_ttc, f.tms, s.nom AS customer_name, COALESCE(s.price_level, 1) AS price_level,
+	$sql = "SELECT f.rowid, f.ref, f.total_ttc, f.tms, f.note_public, s.nom AS customer_name, COALESCE(s.price_level, 1) AS price_level,
 		(SELECT COUNT(*) FROM ".MAIN_DB_PREFIX."facturedet fd WHERE fd.fk_facture=f.rowid) AS lines_count
 		FROM ".MAIN_DB_PREFIX."facture f
 		LEFT JOIN ".MAIN_DB_PREFIX."societe s ON s.rowid=f.fk_soc
@@ -1517,7 +1521,8 @@ if ($action === 'list_parked_tickets') {
 	$res = $db->query($sql);
 	$items = [];
 	while ($res && ($o = $db->fetch_object($res))) {
-		if ((int) $o->lines_count <= 0) continue;
+		$invName = trim((string) ($o->note_public ?? ''));
+		if ((int) $o->lines_count <= 0 && $invName === '') continue;
 		$pl = '';
 		if (preg_match('/\(PROV-POS\d+-([^)]+)\)/', $o->ref, $m)) {
 			$pl = $m[1];
@@ -1527,6 +1532,7 @@ if ($action === 'list_parked_tickets') {
 			'place' => $pl,
 			'ref' => $o->ref,
 			'customer' => $o->customer_name ?: 'Consumidor Final',
+			'invoice_name' => $invName,
 			'price_level' => (int) $o->price_level,
 			'lines' => (int) $o->lines_count,
 			'total_ttc' => round((float) $o->total_ttc, 2),
@@ -1534,6 +1540,58 @@ if ($action === 'list_parked_tickets') {
 		];
 	}
 	maxpos_json(['ok' => true, 'items' => $items]);
+}
+
+/* ==================== 12b. SET INVOICE NAME / ALIAS IN POS (F6) ==================== */
+if ($action === 'pos_set_invoice_name') {
+	$terminal = !empty($_SESSION['takeposterminal']) ? (int) $_SESSION['takeposterminal'] : 1;
+	$pl = preg_replace('/[^a-zA-Z0-9_\-]/', '', (string) GETPOST('place', 'alphanohtml'));
+	if ($pl === '') $pl = '0';
+	$facid = GETPOSTINT('invoiceid');
+	$rawName = trim(preg_replace('/\s+/', ' ', strip_tags((string) GETPOST('name', 'alphanohtml'))));
+	if (function_exists('mb_substr')) $rawName = mb_substr($rawName, 0, 80, 'UTF-8');
+	else $rawName = substr($rawName, 0, 80);
+
+	$targetRef = '(PROV-POS'.$terminal.'-'.$pl.')';
+	$inv = new Facture($db);
+	$foundId = 0;
+
+	if ($facid > 0 && $inv->fetch($facid) > 0 && (int) $inv->entity === $entity) {
+		$foundId = (int) $inv->id;
+	} else {
+		$rFind = $db->query("SELECT rowid FROM ".MAIN_DB_PREFIX."facture WHERE entity=".$entity." AND ref='".$db->escape($targetRef)."' AND fk_statut=0 ORDER BY rowid DESC LIMIT 1");
+		if ($rFind && ($of = $db->fetch_object($rFind))) {
+			$foundId = (int) $of->rowid;
+		}
+	}
+
+	// Si la caja estaba vacía (sin borrador aún) y pusieron un nombre, creamos el borrador vacío para guardarlo ya
+	if ($foundId <= 0 && $rawName !== '') {
+		$socid = (int) getDolGlobalInt('CASHDESK_ID_THIRDPARTY'.$terminal, getDolGlobalInt('CASHDESK_ID_THIRDPARTY1', 1));
+		if ($socid <= 0) $socid = 1;
+		$invNew = new Facture($db);
+		$invNew->socid = $socid;
+		$invNew->type = Facture::TYPE_STANDARD;
+		$invNew->date = dol_now();
+		$invNew->module_source = 'takepos';
+		$invNew->pos_source = (string) $terminal;
+		$invNew->note_public = $rawName;
+		$newId = $invNew->create($user);
+		if ($newId > 0) {
+			$db->query("UPDATE ".MAIN_DB_PREFIX."facture SET ref='".$db->escape($targetRef)."', module_source='takepos', pos_source='".$db->escape((string) $terminal)."', note_public='".$db->escape($rawName)."' WHERE rowid=".(int) $newId);
+			$foundId = (int) $newId;
+		}
+	} elseif ($foundId > 0) {
+		$db->query("UPDATE ".MAIN_DB_PREFIX."facture SET note_public='".$db->escape($rawName)."' WHERE rowid=".(int) $foundId);
+	}
+
+	maxpos_json([
+		'ok' => true,
+		'id' => $foundId,
+		'place' => $pl,
+		'name' => $rawName,
+		'message' => $rawName !== '' ? ('Nombre guardado: '.$rawName) : 'Nombre eliminado de la factura',
+	]);
 }
 
 /* ==================== 13. MIXED PAYMENT CHECKOUT (EFECTIVO + TARJETA/NEQUI) ==================== */

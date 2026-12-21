@@ -791,6 +791,12 @@ html, body {
 			<td class="k">Cliente:</td>
 			<td class="v"><b><?php echo dolPrintHTML($customerName); ?></b></td>
 		</tr>
+		<?php $invNoteName = trim(preg_replace('/\s+/', ' ', strip_tags((string) ($object->note_public ?? '')))); if ($invNoteName !== '') { ?>
+		<tr>
+			<td class="k">Nombre / Ped:</td>
+			<td class="v"><b><?php echo dolPrintHTML($invNoteName); ?></b></td>
+		</tr>
+		<?php } ?>
 		<?php if ($customerNit !== '') { ?>
 		<tr>
 			<td class="k">NIT / C.C.:</td>

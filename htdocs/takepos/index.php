@@ -1432,7 +1432,7 @@ if (!getDolGlobalString('TAKEPOS_HIDE_HEAD_BAR')) {
 				<div id="maxpos-lcd-total" class="maxpos-lcd-total">$ 0</div>
 				<div class="maxpos-lcd-foot">
 					<span id="maxpos-lcd-count">0 productos</span>
-					<span id="maxpos-lcd-customer">Consumidor Final</span>
+					<button type="button" id="maxpos-lcd-customer" onclick="MaxPosOpenInvoiceName()" title="Poner o editar nombre a esta factura mientras facturas (F6)" style="background:rgba(255,255,255,0.12);color:#ffffff;border:1px solid rgba(255,255,255,0.22);border-radius:6px;padding:2px 8px;font-size:12px;font-weight:700;cursor:pointer;max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">✏️ Nombre (F6)</button>
 				</div>
 			</div>
 
@@ -1455,7 +1455,7 @@ if (!getDolGlobalString('TAKEPOS_HIDE_HEAD_BAR')) {
 				<button type="button" class="maxpos-kbtn" onclick="MaxPosOpenPrice()"><kbd>F7</kbd><span>Precio</span></button>
 				<button type="button" id="maxpos-edit-toggle-btn" class="maxpos-kbtn edit-key" onclick="MaxPosToggleEditMode()"><kbd>F4</kbd><span>Editar (↑↓)</span></button>
 				<button type="button" class="maxpos-kbtn danger-key" onclick="MaxPosDeleteSelectedLine()"><kbd>Supr</kbd><span>Quitar</span></button>
-				<button type="button" class="maxpos-kbtn" onclick="Customer()"><kbd>Cli</kbd><span>Cliente</span></button>
+				<button type="button" class="maxpos-kbtn" onclick="MaxPosOpenInvoiceName()" title="Poner o editar el nombre del cliente / pedido en esta factura (F6)"><kbd>F6</kbd><span>Nombre</span></button>
 			</div>
 
 			<div class="maxpos-sub-actions">
@@ -3181,6 +3181,27 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 	</div>
 </div>
 
+<!-- Modal F6: Nombre / Alias de la Factura o Pedido en Caja -->
+<div id="MaxPosNameModal" class="maxpos-overlay" role="dialog" aria-modal="true">
+	<div class="maxpos-dialog" style="max-width:440px;">
+		<div class="maxpos-dialog-header">
+			<span>✏️ Nombre en esta Factura / Pedido (F6)</span>
+			<button type="button" class="maxpos-dialog-close" onclick="MaxPosCloseModals()">&times;</button>
+		</div>
+		<div class="maxpos-dialog-body">
+			<div id="maxpos-name-caja-lbl" class="maxpos-prod-badge" style="margin-bottom:10px;">Caja 1</div>
+			<label for="maxpos-name-input" style="font-size:13px;font-weight:700;color:#27272a;display:block;margin-bottom:6px;">Nombre del cliente o pedido (sale en la pestaña de la caja y en la tirilla):</label>
+			<input type="text" id="maxpos-name-input" class="maxpos-input" maxlength="80" placeholder="Ej: Jise, Doña María, Tanque del agua..." autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();event.stopPropagation();MaxPosSaveInvoiceName();}">
+			<div id="maxpos-name-error" class="maxpos-error"></div>
+			<div class="maxpos-dialog-actions">
+				<button type="button" class="maxpos-btn-secondary" onclick="MaxPosSaveInvoiceName('')" title="Borrar nombre de esta factura">Quitar nombre</button>
+				<button type="button" class="maxpos-btn-cancel" onclick="MaxPosCloseModals()">Cancelar (Esc)</button>
+				<button type="button" class="maxpos-btn-primary" onclick="MaxPosSaveInvoiceName()">Guardar (Enter)</button>
+			</div>
+		</div>
+	</div>
+</div>
+
 <!-- Modal Cobrar y Facturar en Caja (Intro / Av Pág) -->
 <div id="MaxPosCheckoutModal" class="maxpos-overlay" role="dialog" aria-modal="true">
 	<div class="maxpos-dialog checkout">
@@ -3349,11 +3370,13 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 
 	window.MaxPosUpdateRegisterPanel = function() {
 		var pl = String(place || '0');
-		var st = maxposSlotState[pl] || { lines: 0, total_ttc: 0, price_level: window.maxposActivePriceLevel || 1, customer: 'Consumidor Final' };
-		$('#maxpos-lcd-caja').text(MaxPosPlaceLabel(pl));
+		var st = maxposSlotState[pl] || { lines: 0, total_ttc: 0, price_level: window.maxposActivePriceLevel || 1, customer: 'Consumidor Final', invoice_name: '' };
+		var invAlias = (st.invoice_name || '').trim();
+		$('#maxpos-lcd-caja').text(invAlias ? (MaxPosPlaceLabel(pl) + ' · ' + invAlias) : MaxPosPlaceLabel(pl));
 		$('#maxpos-lcd-total').text(MaxPosFormatCOP(st.total_ttc || 0));
 		$('#maxpos-lcd-count').text((st.lines || 0) + ((st.lines === 1) ? ' producto' : ' productos'));
-		$('#maxpos-lcd-customer').text(st.customer || 'Consumidor Final');
+		var custShown = invAlias ? ('✏️ ' + invAlias) : ((st.customer && st.customer !== 'Consumidor Final') ? ('✏️ ' + st.customer) : '✏️ Nombre (F6)');
+		$('#maxpos-lcd-customer').text(custShown);
 
 		var $lines = $('.posinvoiceline');
 		var $aiBox = $('#maxpos-active-item-box').toggleClass('editing', !!window.maxposEditMode);
@@ -3568,27 +3591,83 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 		var html = '';
 		for (var i = 0; i < maxposOpenPlaces.length; i++) {
 			var pl = String(maxposOpenPlaces[i]);
-			var st = maxposSlotState[pl] || { lines: 0, total_ttc: 0, price_level: 1, customer: 'Consumidor Final' };
+			var st = maxposSlotState[pl] || { lines: 0, total_ttc: 0, price_level: 1, customer: 'Consumidor Final', invoice_name: '' };
 			var isActive = (pl === curP);
 			var hasItems = (st.lines > 0);
 			var isL2 = (st.price_level === 2);
+			var invAlias = (st.invoice_name || '').trim();
 			var cls = 'maxpos-caja-tab' + (isActive ? ' active' : '') + (hasItems ? ' has-items' : '') + (isL2 ? ' is-mayor' : '');
 			var numShortcut = (i < 9) ? 'Alt+' + (i + 1) : '';
 			var infoHtml = hasItems
 				? '<span class="maxpos-caja-tot">' + MaxPosFormatCOP(st.total_ttc) + '</span> <span style="font-size:11px;opacity:0.9;">(' + st.lines + ')</span>'
 				: '<span class="maxpos-caja-empty">Libre</span>';
-			var closeBtn = (!hasItems && !isActive && parseInt(pl, 10) >= 3)
+			var aliasHtml = invAlias
+				? '<span style="max-width:95px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:800;opacity:0.95;">· ' + MaxPosEscapeHtml(invAlias) + '</span>'
+				: '';
+			var closeBtn = (!hasItems && !invAlias && !isActive && parseInt(pl, 10) >= 3)
 				? '<span class="maxpos-caja-close" title="Cerrar pestaña vacía" onclick="event.stopPropagation();MaxPosCloseFloatingCaja(\'' + MaxPosEscapeHtml(pl) + '\')">&times;</span>'
 				: '';
 
-			html += '<button type="button" class="' + cls + '" onclick="MaxPosSwitchFloatingCaja(\'' + MaxPosEscapeHtml(pl) + '\')" title="' + MaxPosEscapeHtml(MaxPosPlaceLabel(pl) + ' (' + numShortcut + ') — ' + (st.customer || '')) + '">'
+			html += '<button type="button" class="' + cls + '" onclick="MaxPosSwitchFloatingCaja(\'' + MaxPosEscapeHtml(pl) + '\')" ondblclick="event.stopPropagation();MaxPosOpenInvoiceName(\'' + MaxPosEscapeHtml(pl) + '\')" title="' + MaxPosEscapeHtml(MaxPosPlaceLabel(pl) + (invAlias ? (' · ' + invAlias) : '') + ' (' + numShortcut + ') — Doble clic o F6 para cambiar nombre') + '">'
 				+ '<span>🛒 ' + MaxPosEscapeHtml(MaxPosPlaceLabel(pl)) + '</span>'
+				+ aliasHtml
 				+ '<span class="maxpos-caja-lvl ' + (isL2 ? 'l2' : '') + '">' + (isL2 ? 'L2' : 'L1') + '</span>'
 				+ infoHtml
 				+ closeBtn
 				+ '</button>';
 		}
 		$list.html(html);
+	};
+
+	window.MaxPosOpenInvoiceName = function(targetPlace) {
+		var pl = String(targetPlace != null ? targetPlace : (place || '0'));
+		if (pl !== String(place || '0')) {
+			MaxPosSwitchFloatingCaja(pl);
+		}
+		var st = maxposSlotState[pl] || {};
+		MaxPosCloseModals();
+		$('#maxpos-name-caja-lbl').text(MaxPosPlaceLabel(pl) + (st.lines > 0 ? (' · ' + st.lines + ' producto(s) · ' + MaxPosFormatCOP(st.total_ttc || 0)) : ' · Caja libre'));
+		$('#maxpos-name-error').hide().text('');
+		$('#maxpos-name-input').val(st.invoice_name || '');
+		$('#MaxPosNameModal').addClass('open');
+		setTimeout(function() {
+			var inp = document.getElementById('maxpos-name-input');
+			if (inp) { inp.focus(); inp.select(); }
+		}, 40);
+	};
+
+	window.MaxPosSaveInvoiceName = function(forcedVal) {
+		var pl = String(place || '0');
+		var val = (forcedVal !== undefined) ? String(forcedVal) : String($('#maxpos-name-input').val() || '');
+		val = val.replace(/\s+/g, ' ').trim();
+		$.post('<?php echo DOL_URL_ROOT; ?>/custom/maxpos/api.php', {
+			action: 'pos_set_invoice_name',
+			token: '<?php echo currentToken(); ?>',
+			place: pl,
+			invoiceid: $('#invoiceid').val() || invoiceid || 0,
+			name: val
+		}, function(res) {
+			if (!res || !res.ok) {
+				$('#maxpos-name-error').text((res && res.error) ? res.error : 'No se pudo guardar el nombre.').show();
+				return;
+			}
+			if (!maxposSlotState[pl]) {
+				maxposSlotState[pl] = { lines: 0, total_ttc: 0, price_level: window.maxposActivePriceLevel || 1, customer: 'Consumidor Final', invoice_name: '' };
+			}
+			maxposSlotState[pl].invoice_name = res.name || '';
+			if (res.id && !$('#invoiceid').val()) {
+				$('#invoiceid').val(res.id);
+				invoiceid = res.id;
+			}
+			MaxPosCloseModals();
+			MaxPosRenderFloatingCajas();
+			MaxPosUpdateRegisterPanel();
+			MaxPosBeep(true);
+			MaxPosShowToast(res.name ? ('✏️ Nombre guardado en ' + MaxPosPlaceLabel(pl) + ': ' + res.name) : ('Nombre quitado de ' + MaxPosPlaceLabel(pl)));
+			if (typeof setFocusOnSearchField === 'function') setFocusOnSearchField();
+		}, 'json').fail(function() {
+			$('#maxpos-name-error').text('Error de conexión guardando el nombre.').show();
+		});
 	};
 
 	window.MaxPosOnInvoiceLoaded = function(info) {
@@ -3602,7 +3681,8 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 			lines: isDraft ? (parseInt(info.lines, 10) || 0) : 0,
 			total_ttc: isDraft ? (parseFloat(info.total_ttc) || 0) : 0,
 			price_level: parseInt(info.price_level, 10) === 2 ? 2 : 1,
-			customer: info.soc_name || 'Consumidor Final'
+			customer: info.soc_name || 'Consumidor Final',
+			invoice_name: isDraft ? (info.invoice_name || '') : ''
 		};
 		if (pl === String(place || '0')) {
 			MaxPosRenderPriceListUI(maxposSlotState[pl].price_level);
@@ -3635,7 +3715,8 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 					lines: parseInt(it.lines, 10) || 0,
 					total_ttc: parseFloat(it.total_ttc) || 0,
 					price_level: parseInt(it.price_level, 10) === 2 ? 2 : 1,
-					customer: it.customer || 'Consumidor Final'
+					customer: it.customer || 'Consumidor Final',
+					invoice_name: it.invoice_name || ''
 				};
 			}
 			// Clear stale slots that are no longer open drafts in DB
@@ -3643,9 +3724,11 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 				if (Object.prototype.hasOwnProperty.call(maxposSlotState, k) && !seen[k]) {
 					maxposSlotState[k].lines = 0;
 					maxposSlotState[k].total_ttc = 0;
+					maxposSlotState[k].invoice_name = '';
 				}
 			}
 			MaxPosRenderFloatingCajas();
+			MaxPosUpdateRegisterPanel();
 		});
 	};
 
@@ -5314,6 +5397,10 @@ body.maxpos-edit-mode #poslines .posinvoiceline.selected td:first-child::before 
 			e.preventDefault();
 			e.stopPropagation();
 			MaxPosOpenScale();
+		} else if (e.key === 'F6' || e.keyCode === 117) {
+			e.preventDefault();
+			e.stopPropagation();
+			MaxPosOpenInvoiceName();
 		} else if (e.key === 'F7' || e.keyCode === 118) {
 			e.preventDefault();
 			e.stopPropagation();

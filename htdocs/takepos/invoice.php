@@ -1657,6 +1657,7 @@ $(document).ready(function() {
 			total_ttc: <?php echo round((float) $invoice->total_ttc, 2); ?>,
 			socid: <?php echo (int) ($soc->id > 0 ? $soc->id : 0); ?>,
 			soc_name: <?php echo json_encode((string) ($soc->name ?: 'Consumidor Final')); ?>,
+			invoice_name: <?php echo json_encode(trim((string) ($invoice->note_public ?? ''))); ?>,
 			price_level: <?php echo (int) ($soc->price_level > 0 ? $soc->price_level : 1); ?>
 		});
 	}

@@ -411,6 +411,10 @@ if ($action === 'print_receipt') {
 	$addLine(maxpos_pr_lr('Fecha / Hora:', $invDateStr.' '.$invTimeStr, $cols));
 	$addLine(maxpos_pr_lr('Caja / Cajero:', $terminalLabel.' - '.$cashierName, $cols));
 	$addLine(maxpos_pr_lr('Cliente:', $customerName, $cols));
+	$invNoteName = trim(preg_replace('/\s+/', ' ', strip_tags((string) ($object->note_public ?? ''))));
+	if ($invNoteName !== '') {
+		$addLine(maxpos_pr_lr('Nombre/Ped:', $invNoteName, $cols), 'L', true);
+	}
 	if ($customerNit !== '') $addLine(maxpos_pr_lr('NIT / C.C.:', $customerNit, $cols));
 	$addLine(maxpos_pr_lr('Tarifa:', $priceListLabel, $cols), 'L', true);
 
